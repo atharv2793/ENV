@@ -1,0 +1,4 @@
+pymodbus==3.6.9
+psycopg[binary]>=3.2.10
+PyYAML>=6.0.3
+tzdata==2024.2

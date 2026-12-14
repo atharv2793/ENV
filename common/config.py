@@ -1,0 +1,151 @@
+"""Plant configuration model shared by the DAS simulator and the gateway."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Optional
+
+import yaml
+
+# Quality / status codes used in records, registers and the database
+STATUS_VALID = "U"
+STATUS_CALIBRATION = "C"
+STATUS_MAINTENANCE = "M"
+STATUS_FAULT = "D"          # fault / invalid / no data
+VALID_STATUS_CODES = frozenset({STATUS_VALID, STATUS_CALIBRATION, STATUS_MAINTENANCE, STATUS_FAULT})
+
+
+@dataclass(frozen=True)
+class ParameterConfig:
+    name: str
+    param_id: str
+    analyser_id: str
+    unit: str
+    baseline: float
+    min_val: float
+    max_val: float
+    calib_value: float
+    noise_sd: float
+    drift_sd: float
+    reversion: float
+    o2_correct: bool
+    load_follow: bool
+
+
+@dataclass(frozen=True)
+class StationConfig:
+    station_id: str
+    monitoring_type: str            # "STACK" or "EFFLUENT"
+    ref_o2: Optional[float]
+    params: tuple
+
+
+@dataclass(frozen=True)
+class Channel:
+    index: int                      # 0-based position across all stations
+    channel_no: str                 # "01".."99"
+    station: StationConfig
+    param: ParameterConfig
+
+
+@dataclass(frozen=True)
+class ValidityConfig:
+    minute_min_valid_fraction: float
+    block_min_valid_fraction: float
+    fault_o2_limit: float
+
+
+@dataclass(frozen=True)
+class CalibrationEvent:
+    station_id: str
+    start_s: int
+    duration_s: int
+    recovery_s: int
+
+
+@dataclass(frozen=True)
+class SimulationConfig:
+    poll_seconds: int
+    gap_probability: float
+    outage_probability_per_minute: float
+    outage_seconds: tuple
+    calibration_events: tuple
+    seed: Optional[int]
+
+
+@dataclass(frozen=True)
+class PlantConfig:
+    name: str
+    timezone: str
+    validity: ValidityConfig
+    simulation: SimulationConfig
+    stations: tuple
+    channels: tuple
+
+
+def _make_param(p: dict, prefix: str) -> ParameterConfig:
+    return ParameterConfig(
+        name=p["name"],
+        param_id=p["param_id"],
+        analyser_id=f"{prefix}_{p['analyser']}",
+        unit=p["unit"],
+        baseline=float(p["baseline"]),
+        min_val=float(p["min"]),
+        max_val=float(p["max"]),
+        calib_value=float(p["calib"]),
+        noise_sd=float(p.get("noise", 0.0)),
+        drift_sd=float(p.get("drift", 0.0)),
+        reversion=float(p.get("reversion", 0.02)),
+        o2_correct=bool(p.get("o2_correct", False)),
+        load_follow=bool(p.get("load_follow", False)),
+    )
+
+
+def load_plant_config(path: str | Path) -> PlantConfig:
+    raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+
+    stations = []
+    for s in raw["stations"]:
+        params = tuple(_make_param(p, s["analyser_prefix"]) for p in raw["templates"][s["template"]])
+        stations.append(StationConfig(
+            station_id=s["id"],
+            monitoring_type=s["type"],
+            ref_o2=float(s["ref_o2"]) if s.get("ref_o2") is not None else None,
+            params=params,
+        ))
+
+    channels = []
+    for st in stations:
+        for p in st.params:
+            idx = len(channels)
+            channels.append(Channel(index=idx, channel_no=f"{idx + 1:02d}", station=st, param=p))
+    if len(channels) > 99:
+        raise ValueError("Channel numbers are two digits, so the maximum is 99 channels")
+
+    sim = raw["simulation"]
+    events = tuple(
+        CalibrationEvent(
+            station_id=e["station"],
+            start_s=int(e["start_s"]),
+            duration_s=int(e["duration_s"]),
+            recovery_s=int(e.get("recovery_s", 30)),
+        )
+        for e in sim.get("calibration_schedule", [])
+    )
+    simulation = SimulationConfig(
+        poll_seconds=int(sim["poll_seconds"]),
+        gap_probability=float(sim["gap_probability"]),
+        outage_probability_per_minute=float(sim["outage_probability_per_minute"]),
+        outage_seconds=(int(sim["outage_seconds"][0]), int(sim["outage_seconds"][1])),
+        calibration_events=events,
+        seed=sim.get("seed"),
+    )
+
+    return PlantConfig(
+        name=raw["plant"]["name"],
+        timezone=raw["plant"]["timezone"],
+        validity=ValidityConfig(**raw["validity"]),
+        simulation=simulation,
+        stations=tuple(stations),
+        channels=tuple(channels),
+    )
