@@ -6,7 +6,7 @@ config/devices/<device>.yaml how to read that DAS over Modbus (addresses, types,
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
@@ -66,6 +66,8 @@ class Channel:
     minute_ts: DeviceTag
     block: DeviceTag
     block_ts: DeviceTag
+    pollutant: str = ""
+    process: str = ""
 
 
 @dataclass(frozen=True)
@@ -77,6 +79,9 @@ class SiteProfile:
     connection: Connection
     polling: Polling
     channels: tuple
+    industries: tuple = ()
+    industry_name: str = ""
+    attributes: dict = field(default_factory=dict)
 
 
 def _read_yaml(path) -> dict:
@@ -191,6 +196,8 @@ def load_site_profile(site_path) -> SiteProfile:
             minute_ts=refs["minute_ts"],
             block=refs["block"],
             block_ts=refs["block_ts"],
+            pollutant=str(c.get("pollutant", "")),
+            process=str(c.get("process", "")),
         ))
     if not channels:
         raise ValueError("site file has no channels")
@@ -203,4 +210,7 @@ def load_site_profile(site_path) -> SiteProfile:
         connection=_connection(d.get("connection"), site_raw.get("connection")),
         polling=_polling(d.get("polling")),
         channels=tuple(channels),
+        industries=tuple(str(x) for x in (s.get("industries") or [])),
+        industry_name=str(s.get("industry_name", "") or ""),
+        attributes={str(k): str(v) for k, v in (s.get("attributes") or {}).items()},
     )

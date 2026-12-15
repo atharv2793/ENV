@@ -21,28 +21,55 @@ ON CONFLICT (station_id) DO UPDATE SET
 """
 
 
-def read_station_labels(source: ModbusSource, site: SiteProfile) -> list:
-    """One label row per station. Channel i of the logger's metadata is channel i of the site file."""
-    industry = mm.regs_to_text(source._read_with_retry(mm.INDUSTRY_BASE, mm.INDUSTRY_REGS))
-    span = mm.TYPE_OFF + mm.TYPE_REGS
-
+def labels_from_site(site: SiteProfile) -> list:
+    """Labels typed in the onboarding/site file, for a real DAS with no metadata registers."""
+    if not site.industry_name and not site.industries:
+        return []
+    industry = site.industry_name or ", ".join(site.industries) or site.name
     rows, seen = [], set()
-    for i, ch in enumerate(site.channels):
+    for ch in site.channels:
         if ch.station_id in seen:
             continue
         seen.add(ch.station_id)
-
-        regs = source._read_with_retry(mm.ch_meta_base(i), span)
-        station = mm.regs_to_text(regs[mm.STATION_OFF:mm.STATION_OFF + mm.STATION_REGS])
-        process = mm.regs_to_text(regs[mm.PROCESS_OFF:mm.PROCESS_OFF + mm.PROCESS_REGS])
-        stype = mm.regs_to_text(regs[mm.TYPE_OFF:mm.TYPE_OFF + mm.TYPE_REGS])
-
-        if station != ch.station_id:
-            raise ValueError(f"channel {i + 1}: logger says station '{station}', "
-                             f"site file says '{ch.station_id}'")
         rows.append({"station_id": ch.station_id, "industry_name": industry,
-                     "station_type": stype, "process_name": process})
+                     "station_type": ch.station_type,
+                     "process_name": ch.process or ""})
     return rows
+
+
+def read_station_labels(source: ModbusSource, site: SiteProfile) -> list:
+    """One label row per station. Channel i of the logger's metadata is channel i of the site file.
+    If the DAS has no metadata registers (real loggers usually do not), falls back to the
+    labels stored in the site file by the onboarding UI."""
+    try:
+        industry = mm.regs_to_text(source._read_with_retry(mm.INDUSTRY_BASE, mm.INDUSTRY_REGS))
+        span = mm.TYPE_OFF + mm.TYPE_REGS
+
+        rows, seen = [], set()
+        for i, ch in enumerate(site.channels):
+            if ch.station_id in seen:
+                continue
+            seen.add(ch.station_id)
+
+            regs = source._read_with_retry(mm.ch_meta_base(i), span)
+            station = mm.regs_to_text(regs[mm.STATION_OFF:mm.STATION_OFF + mm.STATION_REGS])
+            process = mm.regs_to_text(regs[mm.PROCESS_OFF:mm.PROCESS_OFF + mm.PROCESS_REGS])
+            stype = mm.regs_to_text(regs[mm.TYPE_OFF:mm.TYPE_OFF + mm.TYPE_REGS])
+
+            if station != ch.station_id:
+                raise ValueError(f"channel {i + 1}: logger says station '{station}', "
+                                 f"site file says '{ch.station_id}'")
+            rows.append({"station_id": ch.station_id, "industry_name": industry,
+                         "station_type": stype, "process_name": process})
+        return rows
+    except ValueError:
+        # Station mismatch between DAS metadata and site file: keep it visible.
+        raise
+    except Exception:
+        rows = labels_from_site(site)
+        if rows:
+            return rows
+        raise
 
 
 def store_labels(conn, rows: list) -> int:

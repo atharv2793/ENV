@@ -220,6 +220,28 @@ Expect `stored 31 channels (0 faulty)` every 10 seconds.
 - 1-minute values appear within about a minute.
 - 15-minute blocks appear after the block has ended plus the grace period (for example, the 15:30 block appears at about 15:47).
 
+**8. Open the receiver console** (Terminal 3, read-only live view of the DAS + stored data):
+
+    streamlit run tools/receiver_ui.py
+
+It shows the industry name, each station's process, pollutants, 1-min/15-min values with flags and timestamps, Modbus register addresses and raw registers, and the rows stored in PostgreSQL.
+
+## Onboarding a real factory (replace `config_ui.py`)
+
+    streamlit run tools/onboarding_ui.py
+
+The wizard collects what a real DAS cannot tell us automatically:
+factory name, state rules, timezone, industry, attributes, connection (TCP/RTU),
+and per-channel register addresses/status maps/scale/range + station, process,
+pollutant and unit. Then: **1. Validate** -> **2. Test connection (read-only)** ->
+**3. Save files** (`config/devices/<device>.yaml`, `config/sites/<site>.yaml`).
+
+- Station/process/industry labels typed in the wizard are saved in the site file;
+  the collector uses them for `station_metadata` when the DAS has no metadata registers.
+- The sidebar **Register scanner** reads holding registers (read-only) and shows raw
+  words plus float32 big/little interpretations to help find addresses on an unknown DAS.
+- `sql/metadata_schema.sql` must be run once if `station_metadata` does not exist yet.
+
 ## How to add a new customer (plug and play)
 
 1. **Get the DAS details** from the vendor's Modbus document or a Protocol Inspector session.
@@ -393,7 +415,7 @@ python -m gateway.collector config/sites/simulator_site.yaml
    │   tools/check_scenario.py compares verdicts with planned events         │
    └───────────────────────────────────┬────────────────────────────────────┘
                                        ▼
-   PGAdmin (tools/verify_queries.sql)      Config UI (tools/config_ui.py)
+   PGAdmin (tools/verify_queries.sql)      Onboarding UI (tools/onboarding_ui.py)
    checks the database                      tests and saves device/site files
 
    PLANNED, NOT BUILT: validation gate (tools/validate_site.py) that checks
