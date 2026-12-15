@@ -1,17 +1,27 @@
-# Limits. Only the PM value for DISTILLERY comes from the CPCB CEMS Guidelines 2017 (p. 66).
+# Limits per industry. Only limit_min and limit_max are used today (simulator targets
+# and plausible ranges). The report rules (basis, metrics, coverage) will be added later.
+#
+# Only the PM value for DISTILLERY comes from the CPCB CEMS Guidelines 2017 (p. 66).
 # Effluent limits are PLACEHOLDERS until replaced from the effluent notification or state consent.
-# basis: block (any usable 15-min block outside limit = EXCEEDED) or daily (day's average outside limit)
+# SUGAR tracks only the boiler stack PM limit (150 mg/Nm3).
 
 industries:
   DISTILLERY:
     name: Distillery (boiler stack and effluent)
     source: "PM: CPCB CEMS Guidelines 2017, p. 66. Effluent limits: PLACEHOLDER, replace from the effluent notification or state consent before use."
-    min_coverage: 0.75
     variants:
       - when: {commissioned: any}
         requirements:
-          PM:  {limit_max: 150, basis: block, metrics: [block_max, exceedance_blocks, daily_average, availability_pct, percent_of_limit]}
-          pH:  {limit_min: 6.5, limit_max: 8.5, basis: block, metrics: [block_max, exceedance_blocks, availability_pct]}
-          COD: {limit_max: 250, basis: daily, metrics: [daily_average, block_max, percent_of_limit, availability_pct]}
-          BOD: {limit_max: 30, basis: daily, metrics: [daily_average, block_max, percent_of_limit, availability_pct]}
-          TSS: {limit_max: 100, basis: daily, metrics: [daily_average, block_max, percent_of_limit, availability_pct]}
+          PM:  {limit_max: 150}
+          pH:  {limit_min: 6.5, limit_max: 8.5}
+          COD: {limit_max: 250}
+          BOD: {limit_max: 30}
+          TSS: {limit_max: 100}
+
+  SUGAR:
+    name: Sugar (bagasse-fired boiler stack, PM only)
+    source: "PM: CPCB boiler standard 150 mg/Nm3 (as specified). Only PM is tracked for this site."
+    variants:
+      - when: {commissioned: any}
+        requirements:
+          PM: {limit_max: 150}

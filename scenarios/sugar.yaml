@@ -1,0 +1,21 @@
+# Scenario: sugar mill, bagasse-fired boiler stack (air), PM only.
+# PM limit is 150 mg/Nm3. No other pollutants or effluent channels are tracked.
+scenario:
+  name: sugar_demo
+  industry: SUGAR
+  industry_name: "Sugar (cane crushing and processing, bagasse-fired boiler)"
+  timezone: Asia/Kolkata
+  state: CPCB_MPCB
+  site_name: "Demo sugar mill (simulated)"
+  attributes:
+    commissioned: after_2014_08_25
+
+units_of_operation:
+  - station: SUGAR_BOILER_STACK
+    type: STACK
+    process: "Bagasse-fired boiler (steam and power generation)"
+    parameters:
+      - {name: PM, pollutant: PM, unit: mg/Nm3, operating_fraction: 0.6, max_fraction: 1.4}
+
+planned_excursions:
+  - {station: SUGAR_BOILER_STACK, pollutant: PM, start_minute: 120, duration_minutes: 60, level_fraction: 1.15}

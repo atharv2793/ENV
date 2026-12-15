@@ -360,8 +360,8 @@ python -m gateway.collector config/sites/simulator_site.yaml
    CONFIG (edit these, not the code)
    ┌────────────────────────────────────────────────────────────────────────┐
    │ scenarios/distillery.yaml        operations, parameters, planned events│
+   │ scenarios/sugar.yaml              sugar boiler stack, PM only            │
    │ config/compliance/industries.yaml  limits per industry (PM, pH, COD...) │
-   │ config/compliance/pollutants.yaml  pollutant codes, units, station type │
    │ config/states/cpcb_mpcb.yaml       flags, 75% rules, 15-min block, grace│
    └───────────────────────────┬────────────────────────────────────────────┘
                                │ tools/build_scenario.py (generates these)

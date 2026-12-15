@@ -86,3 +86,19 @@ dist/
 # Python package manager
 # ==============================
 pip-wheel-metadata/
+
+# ==============================
+# Project scratch / dumps / reports
+# ==============================
+project_dump.txt
+structure.txt
+reports/out/
+
+# ==============================
+# Streamlit and tool caches
+# ==============================
+.streamlit/
+.ruff_cache/
+.mypy_cache/
+.pyright/
+.coverage.*

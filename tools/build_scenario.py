@@ -1,7 +1,7 @@
 """Builds the simulator config from a scenario. Baselines, plausible ranges and planned
 excursions are derived from the government limits in config/compliance/industries.yaml.
 
-    python -m tools.build_scenario scenarios/distillery.yaml
+    python -m tools.build_scenario scenarios/distillery.yaml [--port 5020]
 
 Writes:
   config/plant_config.yaml          simulator plant (raw, pre-O2-correction values)
@@ -184,7 +184,7 @@ def _param_template(p: dict) -> dict:
     }
 
 
-def build_device(plant_channels: list) -> tuple:
+def build_device(plant_channels: list, port: int = 5020) -> tuple:
     tags, channels = [], []
     for ch in plant_channels:
         base = f"ch{ch['no']}"
@@ -211,7 +211,7 @@ def build_device(plant_channels: list) -> tuple:
     device = {
         "device": {
             "name": "DAS simulator (scenario)",
-            "connection": {"type": "tcp", "host": "127.0.0.1", "port": 5020, "timeout_s": 3, "unit_id": 1},
+            "connection": {"type": "tcp", "host": "127.0.0.1", "port": int(port), "timeout_s": 3, "unit_id": 1},
             "polling": {"interval_s": 10, "retries": 3, "backoff_s": 1},
         },
         "tags": tags,
@@ -232,10 +232,16 @@ def print_summary(raw: dict) -> None:
 
 
 def main() -> None:
-    if len(sys.argv) < 2:
-        print("usage: python -m tools.build_scenario scenarios/<scenario>.yaml")
+    args = sys.argv[1:]
+    if not args:
+        print("usage: python -m tools.build_scenario scenarios/<scenario>.yaml [--port 5020]")
         sys.exit(1)
-    raw = resolve_scenario(sys.argv[1])
+    port = 5020
+    if "--port" in args:
+        i = args.index("--port")
+        port = int(args[i + 1])
+        args = args[:i] + args[i + 2:]
+    raw = resolve_scenario(args[0])
     sc = raw["scenario"]
 
     plant = build_plant(raw)
@@ -253,7 +259,7 @@ def main() -> None:
             })
             idx += 1
 
-    device, channels = build_device(plant_channels)
+    device, channels = build_device(plant_channels, port)
     site = {
         "site": {
             "name": sc["site_name"], "state": sc["state"], "timezone": sc["timezone"],

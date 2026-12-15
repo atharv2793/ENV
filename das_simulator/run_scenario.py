@@ -74,7 +74,8 @@ async def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
     # Writes config/plant_config.yaml, config/devices/simulator.yaml and config/sites/simulator_site.yaml
-    subprocess.run([sys.executable, "-m", "tools.build_scenario", a.scenario], check=True)
+    subprocess.run([sys.executable, "-m", "tools.build_scenario", a.scenario,
+                    "--port", str(a.port)], check=True)
 
     raw = resolve_scenario(a.scenario)
     sc = raw["scenario"]
