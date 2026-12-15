@@ -2,10 +2,10 @@ plant:
   name: "Demo Plant (simulated)"
   timezone: "Asia/Kolkata"
 
-validity:
-  minute_min_valid_fraction: 0.75   # share of valid 10-s samples needed for a valid 1-min average
-  block_min_valid_fraction: 0.75    # share of valid minutes needed for a valid 15-min block
-  fault_o2_limit: 19.0              # O2 at/above this makes stack O2 correction invalid
+# validity:
+#   minute_min_valid_fraction: 0.75   # share of valid 10-s samples needed for a valid 1-min average
+#   block_min_valid_fraction: 0.75    # share of valid minutes needed for a valid 15-min block
+#   fault_o2_limit: 19.0              # O2 at/above this makes stack O2 correction invalid
 
 simulation:
   poll_seconds: 10

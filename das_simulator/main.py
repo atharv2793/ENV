@@ -1,4 +1,9 @@
-"""Run the DAS simulator: plant model + DAS engine + Modbus TCP server."""
+
+
+"""Run the DAS simulator: plant model + DAS engine + Modbus TCP server.
+
+    python -m das_simulator.main --port 5020
+"""
 import argparse
 import asyncio
 import logging
@@ -7,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 from common import register_map as rm
 from common.config import load_plant_config
+from common.state_rules import load_state_rules
 from das_simulator.das_engine import DasEngine
 from das_simulator.modbus_server import ModbusDatastore, run_server
 from das_simulator.simulator import PlantSimulator
@@ -25,6 +31,7 @@ async def simulation_loop(sim: PlantSimulator, das: DasEngine, poll_seconds: int
 async def main() -> None:
     parser = argparse.ArgumentParser(description="DAS simulator (Modbus TCP)")
     parser.add_argument("--config", default="config/plant_config.yaml")
+    parser.add_argument("--state", default="config/states/cpcb_mpcb.yaml")
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=5020)
     args = parser.parse_args()
@@ -32,14 +39,15 @@ async def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
     plant = load_plant_config(args.config)
-    tz = ZoneInfo(plant.timezone)
+    rules = load_state_rules(args.state)
+    tz = ZoneInfo(rules.timezone)
 
     datastore = ModbusDatastore(rm.register_count(len(plant.channels)))
-    das = DasEngine(plant, datastore.write)
+    das = DasEngine(plant, rules, datastore.write)
     sim = PlantSimulator(plant)
 
-    log.info("DAS simulator on %s:%d - %d stations, %d channels",
-             args.host, args.port, len(plant.stations), len(plant.channels))
+    log.info("DAS simulator on %s:%d - %d stations, %d channels, state %s",
+             args.host, args.port, len(plant.stations), len(plant.channels), rules.state)
 
     await asyncio.gather(
         run_server(datastore, args.host, args.port),

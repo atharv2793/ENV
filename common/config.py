@@ -1,4 +1,7 @@
-"""Plant configuration model shared by the DAS simulator and the gateway."""
+
+
+"""Simulator plant configuration (stations, parameter templates, simulation settings).
+Real sites do not use this file; they use config/sites and config/devices."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -7,12 +10,14 @@ from typing import Optional
 
 import yaml
 
-# Quality / status codes used in records, registers and the database
-STATUS_VALID = "U"
-STATUS_CALIBRATION = "C"
-STATUS_MAINTENANCE = "M"
-STATUS_FAULT = "D"          # fault / invalid / no data
-VALID_STATUS_CODES = frozenset({STATUS_VALID, STATUS_CALIBRATION, STATUS_MAINTENANCE, STATUS_FAULT})
+# Status codes used by the simulator and the database
+STATUS_VALID = "U"          # Usable
+STATUS_CALIBRATION = "C"    # Calibration (span)
+STATUS_MAINTENANCE = "M"    # Maintenance
+STATUS_FAULT = "F"          # Faulty / no data
+STATUS_ZERO = "Z"           # Zero calibration
+STATUS_DRIFT = "D"          # Calibration drift (post-calibration recovery)
+VALID_STATUS_CODES = frozenset({"U", "C", "Z", "M", "D", "F"})
 
 
 @dataclass(frozen=True)
@@ -42,17 +47,10 @@ class StationConfig:
 
 @dataclass(frozen=True)
 class Channel:
-    index: int                      # 0-based position across all stations
+    index: int
     channel_no: str                 # "01".."99"
     station: StationConfig
     param: ParameterConfig
-
-
-@dataclass(frozen=True)
-class ValidityConfig:
-    minute_min_valid_fraction: float
-    block_min_valid_fraction: float
-    fault_o2_limit: float
 
 
 @dataclass(frozen=True)
@@ -61,6 +59,7 @@ class CalibrationEvent:
     start_s: int
     duration_s: int
     recovery_s: int
+    kind: str = "SPAN"              # "ZERO" or "SPAN"
 
 
 @dataclass(frozen=True)
@@ -77,7 +76,6 @@ class SimulationConfig:
 class PlantConfig:
     name: str
     timezone: str
-    validity: ValidityConfig
     simulation: SimulationConfig
     stations: tuple
     channels: tuple
@@ -120,7 +118,7 @@ def load_plant_config(path: str | Path) -> PlantConfig:
             idx = len(channels)
             channels.append(Channel(index=idx, channel_no=f"{idx + 1:02d}", station=st, param=p))
     if len(channels) > 99:
-        raise ValueError("Channel numbers are two digits, so the maximum is 99 channels")
+        raise ValueError("channel numbers are two digits, so the maximum is 99 channels")
 
     sim = raw["simulation"]
     events = tuple(
@@ -129,6 +127,7 @@ def load_plant_config(path: str | Path) -> PlantConfig:
             start_s=int(e["start_s"]),
             duration_s=int(e["duration_s"]),
             recovery_s=int(e.get("recovery_s", 30)),
+            kind=str(e.get("kind", "SPAN")).upper(),
         )
         for e in sim.get("calibration_schedule", [])
     )
@@ -144,7 +143,6 @@ def load_plant_config(path: str | Path) -> PlantConfig:
     return PlantConfig(
         name=raw["plant"]["name"],
         timezone=raw["plant"]["timezone"],
-        validity=ValidityConfig(**raw["validity"]),
         simulation=simulation,
         stations=tuple(stations),
         channels=tuple(channels),
