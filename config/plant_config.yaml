@@ -1,44 +1,115 @@
 plant:
-  name: "Demo Plant (simulated)"
-  timezone: "Asia/Kolkata"
-
-# validity:
-#   minute_min_valid_fraction: 0.75   # share of valid 10-s samples needed for a valid 1-min average
-#   block_min_valid_fraction: 0.75    # share of valid minutes needed for a valid 15-min block
-#   fault_o2_limit: 19.0              # O2 at/above this makes stack O2 correction invalid
-
+  name: Demo distillery (simulated)
+  timezone: Asia/Kolkata
 simulation:
   poll_seconds: 10
-  seed: null
-  gap_probability: 0.005            # chance a single sample is missing (no data)
-  outage_probability_per_minute: 0.002
-  outage_seconds: [60, 240]         # communication outage length range
-  calibration_schedule:
-    - {station: STACK_BOILER_02, start_s: 90, duration_s: 25, recovery_s: 30}
-
+  seed: 42
+  gap_probability: 0.002
+  outage_probability_per_minute: 0.0
+  outage_seconds:
+  - 60
+  - 120
+  calibration_schedule: []
 templates:
-  STACK:
-    - {name: PM,   param_id: PARAM_PM,   analyser: DUST, unit: "mg/Nm3", baseline: 28,    min: 12,    max: 65,    calib: 0,     noise: 0.3,  drift: 0.2,  reversion: 0.02, o2_correct: true,  load_follow: true}
-    - {name: SO2,  param_id: PARAM_SO2,  analyser: GAS,  unit: "mg/Nm3", baseline: 110,   min: 55,    max: 220,   calib: 400,   noise: 1.0,  drift: 0.8,  reversion: 0.02, o2_correct: true,  load_follow: true}
-    - {name: NOx,  param_id: PARAM_NOX,  analyser: GAS,  unit: "mg/Nm3", baseline: 85,    min: 45,    max: 180,   calib: 300,   noise: 0.8,  drift: 0.6,  reversion: 0.02, o2_correct: true,  load_follow: true}
-    - {name: O2,   param_id: PARAM_O2,   analyser: GAS,  unit: "%",      baseline: 7.5,   min: 5.0,   max: 12.0,  calib: 20.9,  noise: 0.05, drift: 0.02, reversion: 0.02, o2_correct: false, load_follow: false}
-    - {name: FLOW, param_id: PARAM_FLOW, analyser: FLW,  unit: "Nm3/hr", baseline: 42000, min: 32000, max: 52000, calib: 42000, noise: 50,   drift: 60,   reversion: 0.02, o2_correct: false, load_follow: false}
-  ETP:
-    - {name: pH,   param_id: PARAM_PH,   analyser: PH,   unit: "pH",     baseline: 7.3,   min: 6.2,   max: 8.8,   calib: 7.0,   noise: 0.02, drift: 0.01, reversion: 0.02, o2_correct: false, load_follow: false}
-    - {name: COD,  param_id: PARAM_COD,  analyser: UV,   unit: "mg/L",   baseline: 142,   min: 75,    max: 265,   calib: 250,   noise: 1.5,  drift: 0.8,  reversion: 0.02, o2_correct: false, load_follow: false}
-    - {name: BOD,  param_id: PARAM_BOD,  analyser: UV,   unit: "mg/L",   baseline: 18.5,  min: 8,     max: 35,    calib: 30,    noise: 0.5,  drift: 0.2,  reversion: 0.02, o2_correct: false, load_follow: false}
-    - {name: TSS,  param_id: PARAM_TSS,  analyser: UV,   unit: "mg/L",   baseline: 44,    min: 18,    max: 105,   calib: 100,   noise: 0.8,  drift: 0.5,  reversion: 0.02, o2_correct: false, load_follow: false}
-    - {name: FLOW, param_id: PARAM_FLOW, analyser: MAG,  unit: "m3/d",   baseline: 85,    min: 40,    max: 145,   calib: 85,    noise: 0.5,  drift: 0.4,  reversion: 0.02, o2_correct: false, load_follow: false}
-  STP:
-    - {name: COD,  param_id: PARAM_COD,  analyser: UV,   unit: "mg/L",   baseline: 26,    min: 10,    max: 55,    calib: 50,    noise: 0.6,  drift: 0.4,  reversion: 0.02, o2_correct: false, load_follow: false}
-    - {name: TSS,  param_id: PARAM_TSS,  analyser: SOL,  unit: "mg/L",   baseline: 11.5,  min: 4,     max: 24,    calib: 20,    noise: 0.3,  drift: 0.2,  reversion: 0.02, o2_correct: false, load_follow: false}
-    - {name: FLOW, param_id: PARAM_FLOW, analyser: MAG,  unit: "m3/d",   baseline: 42,    min: 15,    max: 75,    calib: 42,    noise: 0.4,  drift: 0.3,  reversion: 0.02, o2_correct: false, load_follow: false}
-
+  SCN_1:
+  - name: PM
+    param_id: PARAM_PM
+    analyser: PM
+    unit: mg/Nm3
+    baseline: 90.0
+    min: 36.0
+    max: 210.0
+    calib: 90.0
+    noise: 0.9
+    drift: 0.36
+    reversion: 0.02
+    o2_correct: false
+    load_follow: true
+  - name: FLOW
+    param_id: PARAM_FLOW
+    analyser: FLOW
+    unit: Nm3/hr
+    baseline: 60000.0
+    min: 45000.0
+    max: 75000.0
+    calib: 60000.0
+    noise: 200.0
+    drift: 150.0
+    reversion: 0.02
+    o2_correct: false
+    load_follow: true
+  SCN_2:
+  - name: pH
+    param_id: PARAM_pH
+    analyser: pH
+    unit: pH
+    baseline: 7.5
+    min: 6.1
+    max: 8.9
+    calib: 7.5
+    noise: 0.075
+    drift: 0.03
+    reversion: 0.02
+    o2_correct: false
+    load_follow: false
+  - name: COD
+    param_id: PARAM_COD
+    analyser: COD
+    unit: mg/L
+    baseline: 150.0
+    min: 60.0
+    max: 350.0
+    calib: 150.0
+    noise: 1.5
+    drift: 0.6
+    reversion: 0.02
+    o2_correct: false
+    load_follow: false
+  - name: BOD
+    param_id: PARAM_BOD
+    analyser: BOD
+    unit: mg/L
+    baseline: 18.0
+    min: 7.199999999999999
+    max: 42.0
+    calib: 18.0
+    noise: 0.18
+    drift: 0.07200000000000001
+    reversion: 0.02
+    o2_correct: false
+    load_follow: false
+  - name: TSS
+    param_id: PARAM_TSS
+    analyser: TSS
+    unit: mg/L
+    baseline: 60.0
+    min: 24.0
+    max: 140.0
+    calib: 60.0
+    noise: 0.6
+    drift: 0.24
+    reversion: 0.02
+    o2_correct: false
+    load_follow: false
+  - name: FLOW
+    param_id: PARAM_FLOW
+    analyser: FLOW
+    unit: m3/d
+    baseline: 1200.0
+    min: 800.0
+    max: 1500.0
+    calib: 1200.0
+    noise: 10.0
+    drift: 8.0
+    reversion: 0.02
+    o2_correct: false
+    load_follow: true
 stations:
-  - {id: STACK_BOILER_01, type: STACK,    template: STACK, analyser_prefix: ABB_01,  ref_o2: 11.0}
-  - {id: STACK_BOILER_02, type: STACK,    template: STACK, analyser_prefix: ABB_02,  ref_o2: 11.0}
-  - {id: STACK_KILN_01,   type: STACK,    template: STACK, analyser_prefix: SICK_01, ref_o2: 10.0}
-  - {id: ETP_MAIN_01,     type: EFFLUENT, template: ETP,   analyser_prefix: SCAN_01}
-  - {id: ETP_PROCESS_02,  type: EFFLUENT, template: ETP,   analyser_prefix: SCAN_02}
-  - {id: STP_COLONY_01,   type: EFFLUENT, template: STP,   analyser_prefix: HACH_01}
-  - {id: STP_PLANT_02,    type: EFFLUENT, template: STP,   analyser_prefix: HACH_02}
+- id: DIST_BOILER_STACK
+  type: STACK
+  template: SCN_1
+  analyser_prefix: SCN01
+- id: DIST_ETP_OUTLET
+  type: EFFLUENT
+  template: SCN_2
+  analyser_prefix: SCN02

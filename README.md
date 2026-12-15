@@ -326,3 +326,75 @@ Terminal 2: collector
 
 $env:DB_DSN="postgresql://ocems:ocems@localhost:5432/ocems"
 python -m gateway.collector config/sites/simulator_site.yaml
+
+
+
+
+
+
+
+ 
+
+   CONFIG (edit these, not the code)
+   ┌────────────────────────────────────────────────────────────────────────┐
+   │ scenarios/distillery.yaml        operations, parameters, planned events│
+   │ config/compliance/industries.yaml  limits per industry (PM, pH, COD...) │
+   │ config/compliance/pollutants.yaml  pollutant codes, units, station type │
+   │ config/states/cpcb_mpcb.yaml       flags, 75% rules, 15-min block, grace│
+   └───────────────────────────┬────────────────────────────────────────────┘
+                               │ tools/build_scenario.py (generates these)
+                               ▼
+   ┌────────────────────────────────────────────────────────────────────────┐
+   │ GENERATED: config/plant_config.yaml                                     │
+   │            config/devices/simulator.yaml   (Modbus map)                 │
+   │            config/sites/simulator_site.yaml (channels, pollutant, industry)│
+   └───────────────────────────┬────────────────────────────────────────────┘
+                               │
+                               ▼
+╔═══════════════ DISTILLERY SIMULATOR (das_simulator/run_scenario.py) ═══════╗
+║                                                                           ║
+║  simulator.py        plant model: values drift around limit-based targets ║
+║         │            (typical 60% of limit, excursions above the limit)     ║
+║         ▼                                                                 ║
+║  PlannedEvents       applies planned excursions and gaps                  ║
+║         ▼                                                                 ║
+║  das_engine.py       1-min average (75% rule), 15-min block (12 of 15)    ║
+║         ▼                                                                 ║
+║  metadata_map.py     industry name, station ID, type, process name        ║
+║         ▼                                                                 ║
+║  modbus_server.py    Modbus TCP, port 5020, unit 1                        ║
+║                      per channel: 1-min value/flag/time, 15-min value/flag/time║
+║                      units at 7000+, industry at 8000+, process names 8100+║
+╚═══════════════════════════════════╤═══════════════════════════════════════╝
+                                    │ Modbus TCP, holding registers, READ ONLY
+                                    ▼
+   ┌────────────────────────────────────────────────────────────────────────┐
+   │ COLLECTOR (gateway/collector.py), every 10 s                            │
+   │   modbus_source.py   reads each channel using the device + site files   │
+   │                      decodes float32/uint32, status map, range check,   │
+   │                      stale check, failed read -> F with reason          │
+   │   store new 1-min values once           ──▶ minute_values               │
+   │   store logger's 15-min values once     ──▶ das_block_values            │
+   │   rollup.py: our 15-min blocks from     ──▶ block_15min_readings        │
+   │              minute_values (clock-aligned, 2-min grace)                 │
+   └───────────────────────────────────┬────────────────────────────────────┘
+                                       ▼
+   ┌────────────────────────────────────────────────────────────────────────┐
+   │ POSTGRESQL "ocems" (sql/schema.sql)                                     │
+   │   minute_values, das_block_values, block_15min_readings                 │
+   │   v_daily_availability, v_block_compare (views)                         │
+   │   NOT STORED YET: industry name and process labels (Modbus only)         │
+   └───────────────────────────────────┬────────────────────────────────────┘
+                                       ▼
+   ┌────────────────────────────────────────────────────────────────────────┐
+   │ COMPLIANCE REPORT (reports/engine.py, tools/report.py)                  │
+   │   reads block_15min_readings + industries.yaml                          │
+   │   verdict per station, pollutant, day -> reports/out/*.csv              │
+   │   tools/check_scenario.py compares verdicts with planned events         │
+   └───────────────────────────────────┬────────────────────────────────────┘
+                                       ▼
+   PGAdmin (tools/verify_queries.sql)      Config UI (tools/config_ui.py)
+   checks the database                      tests and saves device/site files
+
+   PLANNED, NOT BUILT: validation gate (tools/validate_site.py) that checks
+   industry identity and operation codes before any verdict is issued.

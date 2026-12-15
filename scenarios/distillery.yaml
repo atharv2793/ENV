@@ -1,0 +1,37 @@
+# Scenario: distillery, one boiler stack (air) and one effluent outlet (water).
+# Boiler stack follows CPCB CEMS Guidelines 2017, p. 66: PM is the only regulated parameter.
+# FLOW is kept as the supporting measurement. Limits come from config/compliance/industries.yaml.
+scenario:
+  name: distillery_demo
+  industry: DISTILLERY
+  industry_name: "Distillery (molasses-based alcohol, with effluent treatment)"
+  timezone: Asia/Kolkata
+  state: CPCB_MPCB
+  site_name: "Demo distillery (simulated)"
+  attributes:
+    commissioned: after_2014_08_25
+
+units_of_operation:
+  - station: DIST_BOILER_STACK
+    type: STACK
+    process: "Boiler (steam generation for process)"
+    parameters:
+      - {name: PM,   pollutant: PM,   unit: mg/Nm3, operating_fraction: 0.6, max_fraction: 1.4}
+      - {name: FLOW, pollutant: FLOW, unit: Nm3/hr, baseline: 60000, min: 45000, max: 75000, noise: 200, drift: 150}
+
+  - station: DIST_ETP_OUTLET
+    type: EFFLUENT
+    process: "Effluent treatment plant (spent wash, biomethanation), final outlet"
+    parameters:
+      - {name: pH,   pollutant: pH,   unit: pH}
+      - {name: COD,  pollutant: COD,  unit: mg/L, operating_fraction: 0.6, max_fraction: 1.4}
+      - {name: BOD,  pollutant: BOD,  unit: mg/L, operating_fraction: 0.6, max_fraction: 1.4}
+      - {name: TSS,  pollutant: TSS,  unit: mg/L, operating_fraction: 0.6, max_fraction: 1.4}
+      - {name: FLOW, pollutant: FLOW, unit: m3/d, baseline: 1200, min: 800, max: 1500, noise: 10, drift: 8}
+
+planned_excursions:
+  - {station: DIST_BOILER_STACK, pollutant: PM, start_minute: 120, duration_minutes: 60, level_fraction: 1.15}
+  - {station: DIST_ETP_OUTLET,   pollutant: pH, start_minute: 300, duration_minutes: 45, level_fraction: 1.05}
+
+planned_gaps:
+  - {station: DIST_ETP_OUTLET, pollutant: COD, start_minute: 30, duration_minutes: 420}

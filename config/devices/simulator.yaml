@@ -1,5 +1,5 @@
 device:
-  name: DAS simulator (1-min and 15-min values)
+  name: DAS simulator (scenario)
   connection:
     type: tcp
     host: 127.0.0.1
@@ -24,8 +24,8 @@ tags:
     3: F
     4: Z
     5: D
-  min: 12.0
-  max: 65.0
+  min: 36.0
+  max: 210.0
 - key: ch01_min_ts
   address: 3
   count: 2
@@ -44,8 +44,8 @@ tags:
     3: F
     4: Z
     5: D
-  min: 12.0
-  max: 65.0
+  min: 36.0
+  max: 210.0
 - key: ch01_blk_ts
   address: 8
   count: 2
@@ -64,8 +64,8 @@ tags:
     3: F
     4: Z
     5: D
-  min: 55.0
-  max: 220.0
+  min: 45000.0
+  max: 75000.0
 - key: ch02_min_ts
   address: 13
   count: 2
@@ -84,8 +84,8 @@ tags:
     3: F
     4: Z
     5: D
-  min: 55.0
-  max: 220.0
+  min: 45000.0
+  max: 75000.0
 - key: ch02_blk_ts
   address: 18
   count: 2
@@ -104,8 +104,8 @@ tags:
     3: F
     4: Z
     5: D
-  min: 45.0
-  max: 180.0
+  min: 6.1
+  max: 8.9
 - key: ch03_min_ts
   address: 23
   count: 2
@@ -124,8 +124,8 @@ tags:
     3: F
     4: Z
     5: D
-  min: 45.0
-  max: 180.0
+  min: 6.1
+  max: 8.9
 - key: ch03_blk_ts
   address: 28
   count: 2
@@ -144,8 +144,8 @@ tags:
     3: F
     4: Z
     5: D
-  min: 5.0
-  max: 12.0
+  min: 60.0
+  max: 350.0
 - key: ch04_min_ts
   address: 33
   count: 2
@@ -164,8 +164,8 @@ tags:
     3: F
     4: Z
     5: D
-  min: 5.0
-  max: 12.0
+  min: 60.0
+  max: 350.0
 - key: ch04_blk_ts
   address: 38
   count: 2
@@ -184,8 +184,8 @@ tags:
     3: F
     4: Z
     5: D
-  min: 32000.0
-  max: 52000.0
+  min: 7.199999999999999
+  max: 42.0
 - key: ch05_min_ts
   address: 43
   count: 2
@@ -204,8 +204,8 @@ tags:
     3: F
     4: Z
     5: D
-  min: 32000.0
-  max: 52000.0
+  min: 7.199999999999999
+  max: 42.0
 - key: ch05_blk_ts
   address: 48
   count: 2
@@ -224,8 +224,8 @@ tags:
     3: F
     4: Z
     5: D
-  min: 12.0
-  max: 65.0
+  min: 24.0
+  max: 140.0
 - key: ch06_min_ts
   address: 53
   count: 2
@@ -244,8 +244,8 @@ tags:
     3: F
     4: Z
     5: D
-  min: 12.0
-  max: 65.0
+  min: 24.0
+  max: 140.0
 - key: ch06_blk_ts
   address: 58
   count: 2
@@ -264,8 +264,8 @@ tags:
     3: F
     4: Z
     5: D
-  min: 55.0
-  max: 220.0
+  min: 800.0
+  max: 1500.0
 - key: ch07_min_ts
   address: 63
   count: 2
@@ -284,970 +284,10 @@ tags:
     3: F
     4: Z
     5: D
-  min: 55.0
-  max: 220.0
+  min: 800.0
+  max: 1500.0
 - key: ch07_blk_ts
   address: 68
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch08_min
-  address: 70
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 72
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 45.0
-  max: 180.0
-- key: ch08_min_ts
-  address: 73
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch08_blk
-  address: 75
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 77
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 45.0
-  max: 180.0
-- key: ch08_blk_ts
-  address: 78
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch09_min
-  address: 80
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 82
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 5.0
-  max: 12.0
-- key: ch09_min_ts
-  address: 83
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch09_blk
-  address: 85
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 87
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 5.0
-  max: 12.0
-- key: ch09_blk_ts
-  address: 88
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch10_min
-  address: 90
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 92
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 32000.0
-  max: 52000.0
-- key: ch10_min_ts
-  address: 93
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch10_blk
-  address: 95
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 97
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 32000.0
-  max: 52000.0
-- key: ch10_blk_ts
-  address: 98
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch11_min
-  address: 100
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 102
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 12.0
-  max: 65.0
-- key: ch11_min_ts
-  address: 103
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch11_blk
-  address: 105
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 107
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 12.0
-  max: 65.0
-- key: ch11_blk_ts
-  address: 108
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch12_min
-  address: 110
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 112
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 55.0
-  max: 220.0
-- key: ch12_min_ts
-  address: 113
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch12_blk
-  address: 115
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 117
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 55.0
-  max: 220.0
-- key: ch12_blk_ts
-  address: 118
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch13_min
-  address: 120
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 122
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 45.0
-  max: 180.0
-- key: ch13_min_ts
-  address: 123
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch13_blk
-  address: 125
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 127
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 45.0
-  max: 180.0
-- key: ch13_blk_ts
-  address: 128
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch14_min
-  address: 130
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 132
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 5.0
-  max: 12.0
-- key: ch14_min_ts
-  address: 133
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch14_blk
-  address: 135
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 137
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 5.0
-  max: 12.0
-- key: ch14_blk_ts
-  address: 138
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch15_min
-  address: 140
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 142
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 32000.0
-  max: 52000.0
-- key: ch15_min_ts
-  address: 143
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch15_blk
-  address: 145
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 147
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 32000.0
-  max: 52000.0
-- key: ch15_blk_ts
-  address: 148
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch16_min
-  address: 150
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 152
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 6.2
-  max: 8.8
-- key: ch16_min_ts
-  address: 153
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch16_blk
-  address: 155
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 157
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 6.2
-  max: 8.8
-- key: ch16_blk_ts
-  address: 158
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch17_min
-  address: 160
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 162
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 75.0
-  max: 265.0
-- key: ch17_min_ts
-  address: 163
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch17_blk
-  address: 165
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 167
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 75.0
-  max: 265.0
-- key: ch17_blk_ts
-  address: 168
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch18_min
-  address: 170
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 172
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 8.0
-  max: 35.0
-- key: ch18_min_ts
-  address: 173
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch18_blk
-  address: 175
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 177
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 8.0
-  max: 35.0
-- key: ch18_blk_ts
-  address: 178
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch19_min
-  address: 180
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 182
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 18.0
-  max: 105.0
-- key: ch19_min_ts
-  address: 183
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch19_blk
-  address: 185
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 187
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 18.0
-  max: 105.0
-- key: ch19_blk_ts
-  address: 188
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch20_min
-  address: 190
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 192
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 40.0
-  max: 145.0
-- key: ch20_min_ts
-  address: 193
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch20_blk
-  address: 195
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 197
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 40.0
-  max: 145.0
-- key: ch20_blk_ts
-  address: 198
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch21_min
-  address: 200
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 202
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 6.2
-  max: 8.8
-- key: ch21_min_ts
-  address: 203
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch21_blk
-  address: 205
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 207
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 6.2
-  max: 8.8
-- key: ch21_blk_ts
-  address: 208
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch22_min
-  address: 210
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 212
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 75.0
-  max: 265.0
-- key: ch22_min_ts
-  address: 213
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch22_blk
-  address: 215
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 217
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 75.0
-  max: 265.0
-- key: ch22_blk_ts
-  address: 218
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch23_min
-  address: 220
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 222
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 8.0
-  max: 35.0
-- key: ch23_min_ts
-  address: 223
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch23_blk
-  address: 225
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 227
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 8.0
-  max: 35.0
-- key: ch23_blk_ts
-  address: 228
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch24_min
-  address: 230
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 232
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 18.0
-  max: 105.0
-- key: ch24_min_ts
-  address: 233
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch24_blk
-  address: 235
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 237
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 18.0
-  max: 105.0
-- key: ch24_blk_ts
-  address: 238
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch25_min
-  address: 240
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 242
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 40.0
-  max: 145.0
-- key: ch25_min_ts
-  address: 243
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch25_blk
-  address: 245
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 247
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 40.0
-  max: 145.0
-- key: ch25_blk_ts
-  address: 248
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch26_min
-  address: 250
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 252
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 10.0
-  max: 55.0
-- key: ch26_min_ts
-  address: 253
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch26_blk
-  address: 255
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 257
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 10.0
-  max: 55.0
-- key: ch26_blk_ts
-  address: 258
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch27_min
-  address: 260
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 262
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 4.0
-  max: 24.0
-- key: ch27_min_ts
-  address: 263
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch27_blk
-  address: 265
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 267
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 4.0
-  max: 24.0
-- key: ch27_blk_ts
-  address: 268
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch28_min
-  address: 270
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 272
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 15.0
-  max: 75.0
-- key: ch28_min_ts
-  address: 273
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch28_blk
-  address: 275
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 277
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 15.0
-  max: 75.0
-- key: ch28_blk_ts
-  address: 278
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch29_min
-  address: 280
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 282
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 10.0
-  max: 55.0
-- key: ch29_min_ts
-  address: 283
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch29_blk
-  address: 285
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 287
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 10.0
-  max: 55.0
-- key: ch29_blk_ts
-  address: 288
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch30_min
-  address: 290
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 292
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 4.0
-  max: 24.0
-- key: ch30_min_ts
-  address: 293
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch30_blk
-  address: 295
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 297
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 4.0
-  max: 24.0
-- key: ch30_blk_ts
-  address: 298
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch31_min
-  address: 300
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 302
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 15.0
-  max: 75.0
-- key: ch31_min_ts
-  address: 303
-  count: 2
-  datatype: uint32
-  word_order: big
-- key: ch31_blk
-  address: 305
-  count: 2
-  datatype: float32
-  word_order: big
-  status_address: 307
-  status_map:
-    0: U
-    1: C
-    2: M
-    3: F
-    4: Z
-    5: D
-  min: 15.0
-  max: 75.0
-- key: ch31_blk_ts
-  address: 308
   count: 2
   datatype: uint32
   word_order: big

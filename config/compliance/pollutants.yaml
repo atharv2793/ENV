@@ -1,0 +1,20 @@
+# Canonical pollutant codes. A site channel declares one of these codes in its "pollutant" field.
+# unit          : the unit limits are written in
+# accepted_units: units the DAS may report in, with the factor to convert to the canonical unit
+pollutants:
+  PM:    {name: Particulate matter, applies_to: [STACK], unit: mg/Nm3, accepted_units: {mg/Nm3: 1.0}}
+  SO2:   {name: Sulphur dioxide, applies_to: [STACK], unit: mg/Nm3, accepted_units: {mg/Nm3: 1.0}}
+  NOx:   {name: Oxides of nitrogen, applies_to: [STACK], unit: mg/Nm3, accepted_units: {mg/Nm3: 1.0}}
+  O2:    {name: Oxygen, applies_to: [STACK], unit: "%", accepted_units: {"%": 1.0}}
+  FLOW:  {name: Stack flow, applies_to: [STACK], unit: Nm3/hr, accepted_units: {Nm3/hr: 1.0}}
+  CO:    {name: Carbon monoxide, applies_to: [STACK], unit: "%", accepted_units: {"%": 1.0}}
+  HCl:   {name: Hydrogen chloride, applies_to: [STACK], unit: mg/Nm3, accepted_units: {mg/Nm3: 1.0}}
+  Cl2:   {name: Chlorine, applies_to: [STACK], unit: mg/Nm3, accepted_units: {mg/Nm3: 1.0}}
+  HF:    {name: Hydrogen fluoride, applies_to: [STACK], unit: mg/Nm3, accepted_units: {mg/Nm3: 1.0}}
+  TF:    {name: Total fluorides, applies_to: [STACK], unit: mg/Nm3, accepted_units: {mg/Nm3: 1.0}}
+  TOC:   {name: Total organic carbon, applies_to: [STACK], unit: mg/Nm3, accepted_units: {mg/Nm3: 1.0}}
+  Hg:    {name: Mercury and compounds, applies_to: [STACK], unit: mg/Nm3, accepted_units: {mg/Nm3: 1.0}}
+  pH:    {name: pH, applies_to: [EFFLUENT], unit: pH, accepted_units: {pH: 1.0}}
+  COD:   {name: Chemical oxygen demand, applies_to: [EFFLUENT], unit: mg/L, accepted_units: {mg/L: 1.0}}
+  BOD:   {name: Biochemical oxygen demand, applies_to: [EFFLUENT], unit: mg/L, accepted_units: {mg/L: 1.0}}
+  TSS:   {name: Total suspended solids, applies_to: [EFFLUENT], unit: mg/L, accepted_units: {mg/L: 1.0}}
