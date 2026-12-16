@@ -8,6 +8,7 @@ Writes:
   config/devices/simulator.yaml     Modbus map (published values)
   config/sites/simulator_site.yaml  channels, pollutant codes, attributes, industry
 """
+import re
 import sys
 from pathlib import Path
 
@@ -25,14 +26,49 @@ DEFAULT_DRIFT_REL = 0.004
 RANGE_MARGIN = 0.2
 
 
+def _norm_key(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", str(text).strip().lower()).strip("_")
+
+
+def _extract_limits(raw_limits: dict, attr_keys: set[str], pol_id: str) -> tuple:
+    """Resolve (limit_min, limit_max) from a monitoring parameter's limits mapping."""
+    lo = next((raw_limits[k] for k in ("min", "min_exclusive", "limit_min") if raw_limits.get(k) is not None), None)
+    hi = next((raw_limits[k] for k in ("max", "max_exclusive", "limit_max") if raw_limits.get(k) is not None), None)
+    if hi is None:
+        for k, v in raw_limits.items():
+            if _norm_key(k) in attr_keys and v is not None:
+                hi = v
+                break
+    if lo is None and hi is None:
+        raise ValueError(f"{pol_id}: no matching limit in {list(raw_limits.keys())} for scenario attributes")
+    return (None if lo is None else float(lo), None if hi is None else float(hi))
+
+
 def load_limits(industry: str, attributes: dict) -> dict:
-    """pollutant code -> (limit_min, limit_max) for the variant matching the site attributes."""
+    """pollutant code -> (limit_min, limit_max) for the industry and site attributes."""
     data = yaml.safe_load(INDUSTRIES_FILE.read_text(encoding="utf-8")) or {}
     industries = data.get("industries") or {}
     if industry not in industries:
         raise ValueError(f"industry {industry} is not in {INDUSTRIES_FILE}")
+    entry = industries[industry]
     attrs = {str(k): str(v) for k, v in (attributes or {}).items()}
-    for v in industries[industry].get("variants") or []:
+
+    if "monitoring" in entry:
+        attr_keys = {_norm_key(v) for v in attrs.values() if v is not None}
+        out = {}
+        for section in (entry.get("monitoring") or {}).values():
+            if not isinstance(section, dict):
+                continue
+            for unit in section.get("units_of_operation") or []:
+                for station in unit.get("stations") or []:
+                    for p in station.get("parameters") or []:
+                        pol_id = str(p["id"])
+                        raw_limits = p.get("limits") or {}
+                        if raw_limits:
+                            out[pol_id] = _extract_limits(raw_limits, attr_keys, pol_id)
+        return out
+
+    for v in entry.get("variants") or []:
         when = v.get("when") or {}
         if all(want == "any" or attrs.get(k) == str(want) for k, want in when.items()):
             out = {}

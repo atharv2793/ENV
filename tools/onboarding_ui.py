@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import re
 import struct
 import sys
 import tempfile
@@ -595,6 +596,257 @@ def show_readings(profile):
     return live
 
 
+def _norm_key(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", str(text).strip().lower()).strip("_")
+
+
+def _pretty_label(field: str) -> str:
+    return field.replace("_", " ").strip().title()
+
+
+def _parse_condition_spec(field: str, spec) -> dict | None:
+    """Normalize any condition entry from industries.yaml into a UI widget descriptor."""
+    if isinstance(spec, list):
+        if not spec:
+            return None
+        return {
+            "field": field,
+            "label": _pretty_label(field),
+            "input_type": "multiselect" if len(spec) > 12 else "select",
+            "options": [str(x) for x in spec],
+            "unit": "",
+            "default": None,
+            "help": "",
+        }
+    if isinstance(spec, dict):
+        unit = str(spec.get("unit") or "").strip()
+        label = str(spec.get("label") or _pretty_label(field)).strip()
+        if unit and f"({unit})" not in label:
+            label = f"{label} ({unit})"
+        options = spec.get("options")
+        raw_type = str(spec.get("input_type") or "").strip().lower()
+        if isinstance(options, list) and options:
+            input_type = "multiselect" if raw_type == "multiselect" or (not raw_type and len(options) > 12) else "select"
+            return {
+                "field": field,
+                "label": label,
+                "input_type": input_type,
+                "options": [str(x) for x in options],
+                "unit": unit,
+                "default": spec.get("default"),
+                "help": str(spec.get("description") or spec.get("help") or "").strip(),
+            }
+        if raw_type in ("number", "float", "int") or "unit" in spec or "value" in spec:
+            return {
+                "field": field,
+                "label": label,
+                "input_type": "number",
+                "options": [],
+                "unit": unit,
+                "default": spec.get("value"),
+                "help": str(spec.get("description") or spec.get("help") or "").strip(),
+            }
+        if raw_type == "text":
+            return {
+                "field": field,
+                "label": label,
+                "input_type": "text",
+                "options": [],
+                "unit": unit,
+                "default": str(spec.get("value") or ""),
+                "help": str(spec.get("description") or spec.get("help") or "").strip(),
+            }
+    return None
+
+
+def _industry_conditions(industry_code: str) -> dict | None:
+    """Read monitoring conditions for an industry from industries.yaml.
+
+    Supports plain option lists, {label, input_type, options} dicts, and {unit, value} specs.
+    """
+    ind = template_industries().get(str(industry_code or "").upper())
+    if not ind:
+        return None
+    mon = ind.get("monitoring") or {}
+    result = {}
+    for section, sec in mon.items():
+        if not isinstance(sec, dict):
+            continue
+        conds = sec.get("conditions") or {}
+        specs = []
+        for field, raw_spec in conds.items():
+            parsed = _parse_condition_spec(str(field), raw_spec)
+            if parsed is not None:
+                specs.append(parsed)
+        if specs:
+            result[str(section)] = specs
+    return result or None
+
+
+def _selected_keys_for_section(selected_conditions: dict, section: str) -> set[str]:
+    """Normalized condition values for a monitoring section (with cross-section fallback)."""
+    keys: set[str] = set()
+    sec_vals = (selected_conditions or {}).get(section) or {}
+    sources = [sec_vals] if sec_vals else list((selected_conditions or {}).values())
+    for group in sources:
+        if not isinstance(group, dict):
+            continue
+        for val in group.values():
+            if isinstance(val, list):
+                keys.update(_norm_key(v) for v in val if v is not None and str(v).strip())
+            elif val is not None and str(val).strip():
+                keys.add(_norm_key(val))
+    return keys
+
+
+def _resolve_param_limits(raw_limits, selected_keys: set[str]) -> tuple[float | None, float | None]:
+    """Resolve (min, max) from fixed or condition-keyed limits in industries.yaml."""
+    if raw_limits is None:
+        return None, None
+    if isinstance(raw_limits, (int, float)):
+        return None, float(raw_limits)
+    if not isinstance(raw_limits, dict):
+        return None, None
+
+    lo = next((raw_limits[k] for k in ("min", "min_exclusive", "limit_min")
+               if raw_limits.get(k) is not None), None)
+    hi = next((raw_limits[k] for k in ("max", "max_exclusive", "limit_max")
+               if raw_limits.get(k) is not None), None)
+    lo_f = None if lo is None else float(lo)
+    hi_f = None if hi is None else float(hi)
+
+    for k, v in raw_limits.items():
+        if _norm_key(k) in selected_keys and v is not None:
+            sub_lo, sub_hi = _resolve_param_limits(v, selected_keys)
+            if sub_lo is not None:
+                lo_f = sub_lo
+            if sub_hi is not None:
+                hi_f = sub_hi
+    return lo_f, hi_f
+
+
+def industry_parameter_preview(industry_code: str, selected_conditions: dict) -> list[dict]:
+    """Return resolved stations, parameters, units, and compliance limits for the selected industry."""
+    ind = template_industries().get(str(industry_code or "").upper())
+    if not ind:
+        return []
+    mon = ind.get("monitoring") or {}
+    out = []
+    for section, sec in mon.items():
+        if not isinstance(sec, dict):
+            continue
+        keys = _selected_keys_for_section(selected_conditions, str(section))
+        for unit in sec.get("units_of_operation") or []:
+            for station in unit.get("stations") or []:
+                mtype = str(station.get("monitoring_type") or "")
+                stype = "STACK" if str(section).upper() == "STACK" or mtype.upper() == "CEMS" else "EFFLUENT"
+                station_name = str(station.get("station_name") or unit.get("unit_name") or stype)
+                for p in station.get("parameters") or []:
+                    pol_id = str(p["id"])
+                    lo, hi = _resolve_param_limits(p.get("limits"), keys)
+                    out.append({
+                        "section": str(section),
+                        "type": stype,
+                        "unit_name": str(unit.get("unit_name") or ""),
+                        "station_name": station_name,
+                        "parameter": pol_id.upper() if pol_id.islower() else pol_id,
+                        "pollutant": pol_id,
+                        "name": str(p.get("name") or pol_id),
+                        "unit": str(p.get("unit") or ""),
+                        "min": lo,
+                        "max": hi,
+                        "raw_limits": p.get("limits") or {},
+                    })
+    return out
+
+
+def _short_station_id(industry_code: str, station_name: str, seen: set[str]) -> str:
+    prefix = re.sub(r"[^A-Z0-9]+", "_", industry_code.upper()).strip("_")[:6]
+    body = re.sub(r"[^A-Z0-9]+", "_", station_name.upper()).strip("_")
+    cand = f"{prefix}_{body}" if prefix and not body.startswith(prefix) else body
+    cand = (cand or "STATION")[:20].rstrip("_")
+    if cand not in seen:
+        seen.add(cand)
+        return cand
+    n = 2
+    while True:
+        suffix = f"_{n}"
+        numbered = f"{cand[:20 - len(suffix)]}{suffix}"
+        if numbered not in seen:
+            seen.add(numbered)
+            return numbered
+        n += 1
+
+
+def industry_channel_rows(industry_code: str, selected_conditions: dict) -> list[dict]:
+    """Build channel editor rows for the selected industry with resolved limits."""
+    items = industry_parameter_preview(industry_code, selected_conditions)
+    if not items:
+        return default_rows()
+    station_ids: dict[tuple[str, str], str] = {}
+    seen_ids: set[str] = set()
+    rows = []
+    for idx, item in enumerate(items):
+        key = (item["section"], item["station_name"])
+        if key not in station_ids:
+            station_ids[key] = _short_station_id(industry_code, item["station_name"], seen_ids)
+        base = idx * 10
+        rows.append({
+            "station": station_ids[key],
+            "type": item["type"],
+            "process": item["station_name"],
+            "parameter": item["parameter"],
+            "pollutant": item["pollutant"],
+            "unit": item["unit"],
+            "minute_addr": base,
+            "minute_status_addr": base + 2,
+            "minute_ts_addr": base + 3,
+            "block_addr": base + 5,
+            "block_status_addr": base + 7,
+            "block_ts_addr": base + 8,
+            "datatype": "float32",
+            "word_order": "ABCD",
+            "status_map": DEFAULT_STATUS_MAP,
+            "scale": 1.0,
+            "offset": 0.0,
+            "min": item["min"],
+            "max": item["max"],
+        })
+    return rows
+
+
+def _sync_industry_defaults() -> None:
+    """Keep industry_name and industry_codes synced when the user switches industry."""
+    ind = st.session_state.get("industry", "(none)")
+    industries = template_industries()
+    if ind != "(none)" and ind in industries:
+        st.session_state["industry_name"] = str(industries[ind].get("name") or ind)
+        st.session_state["industry_codes"] = ind
+    else:
+        st.session_state["industry_name"] = ""
+        st.session_state["industry_codes"] = ""
+    st.session_state.pop("tested_for", None)
+    st.session_state.pop("validated_for", None)
+
+
+def sync_channel_limits(rows: list[dict], industry_code: str, selected_conditions: dict) -> list[dict]:
+    """Update min/max on existing channel rows from the resolved industry limits without touching registers."""
+    preview = industry_parameter_preview(industry_code, selected_conditions)
+    by_key = {(item["type"], item["pollutant"].lower()): item for item in preview}
+    by_pol = {item["pollutant"].lower(): item for item in preview}
+    updated = []
+    for r in rows:
+        row = dict(r)
+        pol = str(row.get("pollutant") or row.get("parameter") or "").strip().lower()
+        stype = str(row.get("type") or "").strip().upper()
+        match = by_key.get((stype, pol)) or by_pol.get(pol)
+        if match is not None:
+            row["min"] = match["min"]
+            row["max"] = match["max"]
+        updated.append(row)
+    return updated
+
+
 def page_onboarding() -> None:
     st.caption("Fill in what the DAS cannot tell us: factory details, connection, and channel register "
                "addresses. Validate, test the connection read-only, then save.")
@@ -624,7 +876,8 @@ def page_onboarding() -> None:
             device_label = st.text_input("Logger display name", value="Factory DAS", key="device_label")
             industries = template_industries()
             ind_options = ["(none)"] + sorted(industries.keys())
-            industry = st.selectbox("Industry (compliance limits)", ind_options, key="industry")
+            industry = st.selectbox("Industry (compliance limits)", ind_options, key="industry",
+                                    on_change=_sync_industry_defaults)
             industry_name = st.text_input("Industry label stored in DB",
                                           value="", key="industry_name")
 
@@ -632,12 +885,82 @@ def page_onboarding() -> None:
         with c3:
             industry_codes = st.text_input("Industry codes (comma separated, for site file)",
                                            value="", key="industry_codes",
-                                           help="e.g. DISTILLERY. Leave blank if not using compliance limits.")
+                                           help="e.g. SUGAR or DISTILLERY. Leave blank if not using compliance limits.")
         with c4:
-            attributes = st.text_input("Variant attributes (key=value, comma separated)",
+            attributes = st.text_input("Extra site attributes (key=value, comma separated)",
                                        value="", key="attributes",
-                                       help="e.g. commissioned=after_2014_08_25")
+                                       help="Optional extra attributes; industry conditions below are saved automatically.")
         st.caption("Process names are entered per channel in tab 3; they are stored in station_metadata.")
+
+        selected_conditions: dict = {}
+        if industry and industry != "(none)":
+            conds = _industry_conditions(industry)
+            if conds:
+                with st.expander(f"{industries[industry].get('name', industry)} — conditions", expanded=True):
+                    for section, specs in conds.items():
+                        st.markdown(f"**{section}**")
+                        sec_selected = {}
+                        cols = st.columns(2)
+                        for idx, spec in enumerate(specs):
+                            field = spec["field"]
+                            wkey = f"cond_{industry}_{section}_{field}"
+                            with cols[idx % 2]:
+                                if spec["input_type"] == "multiselect":
+                                    val = st.multiselect(
+                                        spec["label"], spec["options"],
+                                        key=wkey, help=spec["help"] or None,
+                                    )
+                                    if val:
+                                        sec_selected[field] = val
+                                elif spec["input_type"] == "select":
+                                    opts = spec["options"]
+                                    d_idx = opts.index(spec["default"]) if spec["default"] in opts else 0
+                                    val = st.selectbox(
+                                        spec["label"], opts, index=d_idx,
+                                        key=wkey, help=spec["help"] or None,
+                                    )
+                                    sec_selected[field] = val
+                                elif spec["input_type"] == "number":
+                                    d_val = float(spec["default"]) if spec["default"] is not None else 0.0
+                                    val = st.number_input(
+                                        spec["label"], min_value=0.0, value=d_val, step=1.0,
+                                        key=wkey, help=spec["help"] or None,
+                                    )
+                                    if val > 0:
+                                        sec_selected[field] = val
+                                else:
+                                    val = st.text_input(
+                                        spec["label"], value=str(spec["default"] or ""),
+                                        key=wkey, help=spec["help"] or None,
+                                    )
+                                    if val.strip():
+                                        sec_selected[field] = val.strip()
+                        if sec_selected:
+                            selected_conditions[section] = sec_selected
+            else:
+                st.info(f"{industries[industry].get('name', industry)} has no selectable conditions; fixed compliance limits apply.")
+
+            preview = industry_parameter_preview(industry, selected_conditions)
+            if preview:
+                with st.expander("Applicable parameters & compliance limits (live preview)", expanded=True):
+                    st.dataframe(pd.DataFrame([{
+                        "Section": p["section"],
+                        "Type": p["type"],
+                        "Station": p["station_name"],
+                        "Parameter": p["parameter"],
+                        "Pollutant": p["pollutant"],
+                        "Unit": p["unit"],
+                        "Min": p["min"],
+                        "Max": p["max"],
+                    } for p in preview]), width="stretch", hide_index=True)
+                    if st.button("Load these channels & limits into Tab 3", key="load_ind_t1"):
+                        st.session_state.rows_df = _rows_df(industry_channel_rows(industry, selected_conditions))
+                        st.session_state.ch_version += 1
+                        st.session_state.pop("tested_for", None)
+                        st.session_state.pop("validated_for", None)
+                        st.success(f"Loaded {len(preview)} channels for {industry} into Tab 3 (Stations & channels).")
+
+        st.session_state["industry_conditions"] = selected_conditions
 
     with t2:
         c1, c2, c3 = st.columns(3)
@@ -681,14 +1004,20 @@ def page_onboarding() -> None:
         if "rows_df" not in st.session_state:
             st.session_state.rows_df = _rows_df(default_rows())
 
-        b1, b2 = st.columns([1, 1])
+        b1, b2, b3 = st.columns([1.4, 1.4, 1])
         with b1:
+            if st.button("Load from selected industry", disabled=(industry == "(none)")):
+                st.session_state.rows_df = _rows_df(industry_channel_rows(industry, selected_conditions))
+                st.session_state.ch_version += 1
+                st.session_state.pop("tested_for", None)
+                st.session_state.pop("validated_for", None)
+        with b2:
             if st.button("Load example from simulator files"):
                 st.session_state.rows_df = _rows_df(example_rows())
                 st.session_state.ch_version += 1
                 st.session_state.pop("tested_for", None)
                 st.session_state.pop("validated_for", None)
-        with b2:
+        with b3:
             if st.button("Clear rows"):
                 st.session_state.rows_df = _rows_df(default_rows())
                 st.session_state.ch_version += 1
@@ -711,6 +1040,13 @@ def page_onboarding() -> None:
             },
         )
         channel_rows = edited.to_dict("records")
+        if industry != "(none)" and st.button("Sync min/max limits from Tab 1 conditions"):
+            st.session_state.rows_df = _rows_df(
+                sync_channel_limits(channel_rows, industry, selected_conditions))
+            st.session_state.ch_version += 1
+            st.session_state.pop("tested_for", None)
+            st.session_state.pop("validated_for", None)
+            st.rerun()
 
     with t4:
         conn_cfg = {
@@ -729,12 +1065,16 @@ def page_onboarding() -> None:
             "site_id": site_id, "name": site_name, "state": state, "timezone": timezone,
             "device_label": device_label,
             "industries": industry_codes.strip() or (industry if industry != "(none)" else ""),
-            "industry_name": industry_name,
+            "industry_name": (industry_name.strip()
+                              or (industries[industry].get("name", "") if industry != "(none)" else "")),
             "attributes": attributes,
         }
 
         try:
             device_dict, site_dict = build_configs(channel_rows, device_name, site_cfg, conn_cfg)
+            ic = st.session_state.get("industry_conditions") or {}
+            if ic:
+                site_dict.setdefault("site", {})["conditions"] = ic
             site_text = yaml.safe_dump(site_dict, sort_keys=False, allow_unicode=True)
             device_text = yaml.safe_dump(device_dict, sort_keys=False, allow_unicode=True)
         except Exception as exc:

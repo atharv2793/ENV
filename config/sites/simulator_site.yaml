@@ -1,17 +1,17 @@
 site:
-  site_id: distillery_demo
-  name: Demo distillery (simulated)
+  site_id: sugar_demo
+  name: Demo sugar mill (simulated)
   state: CPCB_MPCB
   timezone: Asia/Kolkata
   device: simulator
   industries:
-  - DISTILLERY
-  industry_name: Distillery (molasses-based alcohol, with effluent treatment)
+  - SUGAR
+  industry_name: Sugar Industry
   attributes:
-    commissioned: after_2014_08_25
+    discharge_type: Disposal in Surface Water
 channels:
 - index: 0
-  station: DIST_BOILER_STACK
+  station: SUGAR_BOILER_STACK
   type: STACK
   parameter: PM
   pollutant: PM
@@ -19,50 +19,42 @@ channels:
   min: 36.0
   max: 210.0
 - index: 1
-  station: DIST_BOILER_STACK
-  type: STACK
-  parameter: FLOW
-  pollutant: FLOW
-  unit: Nm3/hr
-  min: 45000.0
-  max: 75000.0
-- index: 2
-  station: DIST_ETP_OUTLET
+  station: SUGAR_ETP_OUTLET
   type: EFFLUENT
   parameter: pH
   pollutant: pH
   unit: pH
-  min: 6.1
-  max: 8.9
-- index: 3
-  station: DIST_ETP_OUTLET
+  min: 4.9
+  max: 9.1
+- index: 2
+  station: SUGAR_ETP_OUTLET
   type: EFFLUENT
-  parameter: COD
-  pollutant: COD
+  parameter: TSS
+  pollutant: TSS
   unit: mg/L
-  min: 60.0
-  max: 350.0
-- index: 4
-  station: DIST_ETP_OUTLET
+  min: 7.199999999999999
+  max: 42.0
+- index: 3
+  station: SUGAR_ETP_OUTLET
   type: EFFLUENT
   parameter: BOD
   pollutant: BOD
   unit: mg/L
   min: 7.199999999999999
   max: 42.0
-- index: 5
-  station: DIST_ETP_OUTLET
+- index: 4
+  station: SUGAR_ETP_OUTLET
   type: EFFLUENT
-  parameter: TSS
-  pollutant: TSS
+  parameter: OIL_GREASE
+  pollutant: oil_grease
   unit: mg/L
-  min: 24.0
-  max: 140.0
-- index: 6
-  station: DIST_ETP_OUTLET
+  min: 2.4
+  max: 14.0
+- index: 5
+  station: SUGAR_ETP_OUTLET
   type: EFFLUENT
-  parameter: FLOW
-  pollutant: FLOW
-  unit: m3/d
-  min: 800.0
-  max: 1500.0
+  parameter: TDS
+  pollutant: TDS
+  unit: mg/L
+  min: 504.0
+  max: 2940.0

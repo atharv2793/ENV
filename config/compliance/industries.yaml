@@ -1,27 +1,214 @@
-# Limits per industry. Only limit_min and limit_max are used today (simulator targets
-# and plausible ranges). The report rules (basis, metrics, coverage) will be added later.
-#
-# Only the PM value for DISTILLERY comes from the CPCB CEMS Guidelines 2017 (p. 66).
-# Effluent limits are PLACEHOLDERS until replaced from the effluent notification or state consent.
-# SUGAR tracks only the boiler stack PM limit (150 mg/Nm3).
-
 industries:
   DISTILLERY:
-    name: Distillery (boiler stack and effluent)
-    source: "PM: CPCB CEMS Guidelines 2017, p. 66. Effluent limits: PLACEHOLDER, replace from the effluent notification or state consent before use."
-    variants:
-      - when: {commissioned: any}
-        requirements:
-          PM:  {limit_max: 150}
-          pH:  {limit_min: 6.5, limit_max: 8.5}
-          COD: {limit_max: 250}
-          BOD: {limit_max: 30}
-          TSS: {limit_max: 100}
+    name: "Distillery Industry"
+
+    monitoring:
+
+      # -------------------------------------------------------
+      # 1. STACK EMISSION – CEMS
+      # -------------------------------------------------------
+      STACK:
+        conditions:
+          area_category:
+            - "General Area"
+            - "Critically Polluted Area"
+            - "Severely Polluted Area"
+          fuel_type:
+            - "Coal"
+            - "Bagasse"
+            - "Biomass"
+          boiler_type:
+            - "AFBC"
+            - "CFBC"
+            - "Travelling Grate"
+            - "Other"
+
+        units_of_operation:
+          - unit_name: "Boiler"
+            stations:
+              - station_name: "Boiler Stack"
+                monitoring_type: "CEMS"
+                parameters:
+                  - id: "PM"
+                    name: "Particulate Matter"
+                    unit: "mg/Nm3"
+                    limits:
+                      max_exclusive: 150
+
+      # -------------------------------------------------------
+      # 2. EFFLUENT – ETP
+      # -------------------------------------------------------
+      EFFLUENT:
+        conditions:
+          area_category:
+            - "General Area"
+            - "Critically Polluted Area"
+            - "Severely Polluted Area"
+          plant_capacity:
+            unit: "KLD"
+            value: null
+          discharge_type:
+            - "Inland Surface Water"
+            - "Public Sewer"
+            - "Land for Irrigation"
+            - "Marine/Coastal Area"
+            - "Zero Liquid Discharge"
+          treatment_type:
+            - "Primary Treatment"
+            - "Secondary Treatment"
+            - "Tertiary Treatment"
+            - "Zero Liquid Discharge"
+          receiving_environment:
+            - "River"
+            - "Lake"
+            - "Land"
+            - "Sea"
+            - "Public Sewer"
+
+        units_of_operation:
+          - unit_name: "Effluent Treatment Plant"
+            stations:
+              - station_name: "ETP Outlet"
+                monitoring_type: "Effluent"
+                parameters:
+                  - id: "pH"
+                    name: "pH"
+                    unit: "pH"
+                    limits:
+                      min: 6.5
+                      max: 8.5
+
+                  - id: "COD"
+                    name: "Chemical Oxygen Demand"
+                    unit: "mg/L"
+                    limits:
+                      max: 250
+
+                  - id: "BOD"
+                    name: "Biochemical Oxygen Demand"
+                    unit: "mg/L"
+                    limits:
+                      max: 30
+
+                  - id: "TSS"
+                    name: "Total Suspended Solids"
+                    unit: "mg/L"
+                    limits:
+                      max: 100
 
   SUGAR:
-    name: Sugar (bagasse-fired boiler stack, PM only)
-    source: "PM: CPCB boiler standard 150 mg/Nm3 (as specified). Only PM is tracked for this site."
-    variants:
-      - when: {commissioned: any}
-        requirements:
-          PM: {limit_max: 150}
+    name: "Sugar Industry"
+
+    monitoring:
+
+      # ==================================================
+      # 1. STACK EMISSION MONITORING - CEMS
+      # ==================================================
+
+      STACK:
+
+        units_of_operation:
+
+          - unit_name: "Stack"
+            stations:
+
+              - station_name: "Stack Emission Monitoring"
+                monitoring_type: "CEMS"
+
+                parameters:
+
+                  - id: "PM"
+                    name: "Particulate Matter"
+                    unit: "mg/Nm3"
+                    limits:
+                      max_exclusive: 150
+
+      # ==================================================
+      # 2. EFFLUENT MONITORING
+      # ==================================================
+
+      EFFLUENT:
+
+        conditions:
+
+          discharge_type:
+
+            label: "Effluent Disposal Type"
+
+            input_type: "select"
+
+            options:
+
+              - "Disposal on Land"
+
+              - "Disposal in Surface Water"
+
+        units_of_operation:
+
+          - unit_name: "Effluent Treatment Plant"
+
+            stations:
+
+              - station_name: "Final Treated Effluent Outlet"
+
+                monitoring_type: "Effluent"
+
+                parameters:
+
+                  - id: "pH"
+
+                    name: "pH"
+
+                    unit: "pH"
+
+                    limits:
+
+                      min: 5.5
+
+                      max: 8.5
+
+                  - id: "TSS"
+
+                    name: "Total Suspended Solids"
+
+                    unit: "mg/L"
+
+                    limits:
+
+                      disposal_on_land: 100
+
+                      disposal_in_surface_water: 30
+
+                  - id: "BOD"
+
+                    name: "Biochemical Oxygen Demand"
+
+                    description: "3 days at 27 degree Celsius"
+
+                    unit: "mg/L"
+
+                    limits:
+
+                      disposal_on_land: 100
+
+                      disposal_in_surface_water: 30
+
+                  - id: "oil_grease"
+
+                    name: "Oil and Grease"
+
+                    unit: "mg/L"
+
+                    limits:
+
+                      max: 10
+
+                  - id: "TDS"
+
+                    name: "Total Dissolved Solids"
+
+                    unit: "mg/L"
+
+                    limits:
+
+                      max: 2100

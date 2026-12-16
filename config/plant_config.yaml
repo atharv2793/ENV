@@ -1,5 +1,5 @@
 plant:
-  name: Demo distillery (simulated)
+  name: Demo sugar mill (simulated)
   timezone: Asia/Kolkata
 simulation:
   poll_seconds: 10
@@ -25,43 +25,30 @@ templates:
     reversion: 0.02
     o2_correct: false
     load_follow: true
-  - name: FLOW
-    param_id: PARAM_FLOW
-    analyser: FLOW
-    unit: Nm3/hr
-    baseline: 60000.0
-    min: 45000.0
-    max: 75000.0
-    calib: 60000.0
-    noise: 200.0
-    drift: 150.0
-    reversion: 0.02
-    o2_correct: false
-    load_follow: true
   SCN_2:
   - name: pH
     param_id: PARAM_pH
     analyser: pH
     unit: pH
-    baseline: 7.5
-    min: 6.1
-    max: 8.9
-    calib: 7.5
-    noise: 0.075
-    drift: 0.03
+    baseline: 7.0
+    min: 4.9
+    max: 9.1
+    calib: 7.0
+    noise: 0.07
+    drift: 0.028
     reversion: 0.02
     o2_correct: false
     load_follow: false
-  - name: COD
-    param_id: PARAM_COD
-    analyser: COD
+  - name: TSS
+    param_id: PARAM_TSS
+    analyser: TSS
     unit: mg/L
-    baseline: 150.0
-    min: 60.0
-    max: 350.0
-    calib: 150.0
-    noise: 1.5
-    drift: 0.6
+    baseline: 18.0
+    min: 7.199999999999999
+    max: 42.0
+    calib: 18.0
+    noise: 0.18
+    drift: 0.07200000000000001
     reversion: 0.02
     o2_correct: false
     load_follow: false
@@ -78,38 +65,38 @@ templates:
     reversion: 0.02
     o2_correct: false
     load_follow: false
-  - name: TSS
-    param_id: PARAM_TSS
-    analyser: TSS
+  - name: OIL_GREASE
+    param_id: PARAM_oil_grease
+    analyser: OIL_GREASE
     unit: mg/L
-    baseline: 60.0
-    min: 24.0
-    max: 140.0
-    calib: 60.0
-    noise: 0.6
-    drift: 0.24
+    baseline: 6.0
+    min: 2.4
+    max: 14.0
+    calib: 6.0
+    noise: 0.06
+    drift: 0.024
     reversion: 0.02
     o2_correct: false
     load_follow: false
-  - name: FLOW
-    param_id: PARAM_FLOW
-    analyser: FLOW
-    unit: m3/d
-    baseline: 1200.0
-    min: 800.0
-    max: 1500.0
-    calib: 1200.0
-    noise: 10.0
-    drift: 8.0
+  - name: TDS
+    param_id: PARAM_TDS
+    analyser: TDS
+    unit: mg/L
+    baseline: 1260.0
+    min: 504.0
+    max: 2940.0
+    calib: 1260.0
+    noise: 12.6
+    drift: 5.04
     reversion: 0.02
     o2_correct: false
-    load_follow: true
+    load_follow: false
 stations:
-- id: DIST_BOILER_STACK
+- id: SUGAR_BOILER_STACK
   type: STACK
   template: SCN_1
   analyser_prefix: SCN01
-- id: DIST_ETP_OUTLET
+- id: SUGAR_ETP_OUTLET
   type: EFFLUENT
   template: SCN_2
   analyser_prefix: SCN02

@@ -1,22 +1,35 @@
-# Scenario: sugar mill, bagasse-fired boiler stack (air), PM only.
-# PM limit is 150 mg/Nm3. No other pollutants or effluent channels are tracked.
+# Scenario: sugar mill, boiler stack (CEMS) and final treated effluent outlet (ETP).
+# Parameters and limits come from config/compliance/industries.yaml (SUGAR).
+# Change attributes.discharge_type to "Disposal on Land" or "Disposal in Surface Water"
+# to switch TSS and BOD limits (100 mg/L vs 30 mg/L).
 scenario:
   name: sugar_demo
   site_id: sugar_demo
   industry: SUGAR
-  industry_name: "Sugar (cane crushing and processing, bagasse-fired boiler)"
+  industry_name: "Sugar Industry"
   timezone: Asia/Kolkata
   state: CPCB_MPCB
   site_name: "Demo sugar mill (simulated)"
   attributes:
-    commissioned: after_2014_08_25
+    discharge_type: "Disposal in Surface Water"
 
 units_of_operation:
   - station: SUGAR_BOILER_STACK
     type: STACK
-    process: "Bagasse-fired boiler (steam and power generation)"
+    process: "Stack Emission Monitoring"
     parameters:
       - {name: PM, pollutant: PM, unit: mg/Nm3, operating_fraction: 0.6, max_fraction: 1.4}
 
+  - station: SUGAR_ETP_OUTLET
+    type: EFFLUENT
+    process: "Final Treated Effluent Outlet"
+    parameters:
+      - {name: pH,         pollutant: pH,         unit: pH}
+      - {name: TSS,        pollutant: TSS,        unit: mg/L, operating_fraction: 0.6, max_fraction: 1.4}
+      - {name: BOD,        pollutant: BOD,        unit: mg/L, operating_fraction: 0.6, max_fraction: 1.4}
+      - {name: OIL_GREASE, pollutant: oil_grease, unit: mg/L, operating_fraction: 0.6, max_fraction: 1.4}
+      - {name: TDS,        pollutant: TDS,        unit: mg/L, operating_fraction: 0.6, max_fraction: 1.4}
+
 planned_excursions:
-  - {station: SUGAR_BOILER_STACK, pollutant: PM, start_minute: 120, duration_minutes: 60, level_fraction: 1.15}
+  - {station: SUGAR_BOILER_STACK, pollutant: PM,  start_minute: 120, duration_minutes: 60, level_fraction: 1.15}
+  - {station: SUGAR_ETP_OUTLET,   pollutant: BOD, start_minute: 240, duration_minutes: 45, level_fraction: 1.15}
