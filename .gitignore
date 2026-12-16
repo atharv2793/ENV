@@ -98,6 +98,7 @@ reports/out/
 # Streamlit and tool caches
 # ==============================
 .streamlit/
+.runtime/
 .ruff_cache/
 .mypy_cache/
 .pyright/

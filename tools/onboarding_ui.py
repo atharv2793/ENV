@@ -1143,7 +1143,7 @@ def page_onboarding() -> None:
                 saved_site = SITES_DIR / f"{site_file}.yaml"
             rel = saved_site.relative_to(ROOT) if str(saved_site).startswith(str(ROOT)) else saved_site
             st.success(f"Saved {site_path_preview} and {device_path_preview}. "
-                       f"Run: python -m gateway.collector {rel}")
+                       f"Start collecting from '3. Collector & Simulator' (or run: python -m gateway.collector {rel})")
             st.caption("The collector upserts the site row, station labels, minute values and DAS "
                        "blocks into PostgreSQL. Run sql/schema.sql once to create the tables.")
 

@@ -1,6 +1,6 @@
 profile_version: 2
 device:
-  name: Factory DAS
+  name: Sugar_mills_01
   connection:
     type: tcp
     timeout_s: 3.0

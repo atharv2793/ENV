@@ -1,16 +1,16 @@
 site:
-  site_id: xyz
-  name: sug
+  site_id: Sugar_mills
+  name: Sugar_mills_pune
   state: CPCB_MPCB
   timezone: Asia/Kolkata
-  device: xyz
+  device: Sugar_mills
   industries:
   - SUGAR
   industry_name: Sugar Industry
   attributes: {}
   conditions:
     EFFLUENT:
-      discharge_type: Disposal on Land
+      discharge_type: Disposal in Surface Water
 channels:
 - index: 0
   station: SUGAR_STACK_EMISSION
@@ -36,7 +36,7 @@ channels:
   parameter: TSS
   pollutant: TSS
   unit: mg/L
-  max: 100.0
+  max: 30.0
 - index: 3
   station: SUGAR_FINAL_TREATED
   type: EFFLUENT
@@ -44,7 +44,7 @@ channels:
   parameter: BOD
   pollutant: BOD
   unit: mg/L
-  max: 100.0
+  max: 30.0
 - index: 4
   station: SUGAR_FINAL_TREATED
   type: EFFLUENT
