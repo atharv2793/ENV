@@ -1,135 +1,34 @@
-# OCEMS Pipeline (Python)
-
-DAS simulator (Modbus TCP) -> Gateway service (ingest, normalise, store) -> PostgreSQL -> PGAdmin
-
-## 1. Setup
-    python -m venv .venv
-    .venv\Scripts\activate          (Linux/Mac: source .venv/bin/activate)
-    pip install -r requirements.txt
-
-## 2. Database (PostgreSQL)
-In PGAdmin Query Tool, run:
-    CREATE USER ocems WITH PASSWORD 'ocems';
-    CREATE DATABASE ocems OWNER ocems;
-Connect to database "ocems" and run sql/schema.sql.
-
-## 3. Start the DAS simulator (Terminal 1, project root)
-    python -m das_simulator.main --port 5020
-
-## 4. Start the gateway (Terminal 2, project root)
-Windows (PowerShell):
-    $env:DB_DSN="postgresql://ocems:ocems@localhost:5432/ocems"
-Linux/Mac:
-    export DB_DSN="postgresql://ocems:ocems@localhost:5432/ocems"
-    python -m gateway.main
-
-## 5. Inspect the DAS with Protocol Inspector (Modbus scanner app)
-- Connection: TCP, host 127.0.0.1, port 5020, Unit ID 1
-- Holding registers:
-  - 999: channel count (should be 31)
-  - 998: batch counter (increases every minute)
-  - 997: heartbeat (increases every 10 s)
-  - 1000, count 58: first channel's latest 1-minute record (ASCII)
-- Or run:  python -m tools.inspect_registers --port 5020
-
-## 6. Verify in PGAdmin
-Run the queries in tools/verify_queries.sql.
-
-## Register map (common/register_map.py)
-- 0 + 4*ch: live float hi, float lo, status code, spare
-- 1000 + 60*ch: 1-minute record as 116 ASCII bytes (58 registers)
-- 997 heartbeat, 998 batch seq, 999 channel count
-
-Status codes: U valid, C calibration, M maintenance, D fault / no data
-
-
-
-                 CONFIG
-        config/plant_config.yaml  ──────────────┐
-        common/config.py, register_map.py,      │ (shared by both services)
-        common/record_format.py                 │
-                                                ▼
-┌──────────────────────── DAS SIMULATOR (das_simulator/) ───────────────────────┐
-│                                                                                │
-│  simulator.py        DAS engine (das_engine.py)          modbus_server.py      │
-│  ┌──────────────┐    ┌───────────────────────────┐       ┌──────────────────┐  │
-│  │ Plant model  │───▶│ O2 correction             │──────▶│ Modbus TCP       │  │
-│  │ - drift      │10s │ Live block (10 s)         │ regs  │ server           │  │
-│  │ - load follow│    │ 1-min average + validity  │       │ port 5020        │  │
-│  │ - noise      │    │ Fixed 115-char records    │       │ unit ID 1        │  │
-│  │ - calibration│    │ Heartbeat / batch counter │       └────────┬─────────┘  │
-│  │ - outages    │    └───────────────────────────┘                │            │
-│  └──────────────┘                                                 │            │
-└───────────────────────────────────────────────────────────────────┼────────────┘
-                                                                    │ Modbus TCP
-                         ┌──────────────────────────┐               │ (holding registers)
-                         │ Protocol Inspector /     │◀──────────────┤
-                         │ tools/inspect_registers  │  check only   │
-                         │ (manual check)           │               │
-                         └──────────────────────────┘               │
-                                                                    ▼
-┌──────────────────────────── GATEWAY (gateway/) ───────────────────────────────┐
-│                                                                                │
-│  modbus_reader.py     decoder.py              rollup.py          database.py   │
-│  ┌──────────────┐    ┌────────────────┐     ┌───────────────┐   ┌───────────┐  │
-│  │ Poll every   │───▶│ Parse record   │────▶│ 15-min blocks │──▶│ Insert    │  │
-│  │ 5 s          │    │ Check status   │     │ aligned to    │   │ minutes,  │  │
-│  │ Read batch   │    │ Convert to IST │     │ :00/:15/:30/  │   │ batches,  │  │
-│  │ if stable    │    │ Range check    │     │ :45, 75% rule │   │ blocks    │  │
-│  └──────────────┘    └────────────────┘     └───────────────┘   └─────┬─────┘  │
-│                                                                       │        │
-│  main.py: orchestrates the loop, retries on error, rolls back on failure       │
-└───────────────────────────────────────────────────────────────────────┼────────┘
-                                                                        │ SQL (psycopg)
-                                                                        ▼
-┌──────────────────────── POSTGRESQL (database: ocems) ─────────────────────────┐
-│                                                                                │
-│  minute_readings          block_15min_readings       ingest_batches            │
-│  - one row per param      - one row per 15-min       - one row per batch       │
-│    per minute               block per param                                    │
-│  - value blank if         - average or blank                                   │
-│    not usable             - valid / total minutes                              │
-│                                                                                │
-│  v_daily_availability (view): % of usable minutes per parameter per day        │
-└───────────────────────────────────────────────────────────────────────┬────────┘
-                                                                        │
-                                                                        ▼
-                                                      ┌──────────────────────┐
-                                                      │ PGAdmin              │
-                                                      │ verify queries       │
-                                                      │ (tools/verify_*.sql) │
-                                                      └──────────────────────┘
-
-
-
-
-
-
-
-
-
-
-
 # OCEMS Pipeline
 
-Universal Continuous Emission and Effluent Monitoring pipeline.
-Reads any DAS over Modbus, stores raw readings, builds 1-minute values and 15-minute
-blocks using the state's rules, and stores everything in PostgreSQL.
+Universal Continuous Emission and Effluent Monitoring pipeline (CPCB / MPCB rules).
 
-    DAS (real or simulator)
-      -> Modbus TCP / RTU (read-only)            gateway/modbus_source.py
-      -> raw readings                            tag_readings
-      -> 1-minute values (state minute rule)     gateway/minute.py  -> minute_values
-      -> 15-minute blocks (state block rule)     gateway/rollup.py  -> block_15min_readings
-      -> reports / availability                  SQL views and queries
+The analyser feeds a DAS. The **DAS computes 1-minute and 15-minute averages internally
+and publishes only the completed values over Modbus**. The OCEMS gateway is a read-only
+collector: it reads those completed values, stores them in PostgreSQL, audits the DAS's
+15-minute arithmetic, tracks collector health, and (optionally) uploads the DAS's
+15-minute values to the state portal.
 
-Everything that differs between customers is in configuration:
+    Analyser -> DAS (1-min + 15-min averages, Modbus registers)
+             -> gateway/collector.py  (read-only, every 10 s)
+             -> PostgreSQL (minute_values, das_block_values)
+             -> audit block_15min_readings + v_block_compare
+             -> tools/receiver_ui.py  /  PGAdmin  /  gateway/uploader.py
+
+The gateway never averages or builds live values. All averaging happens inside the DAS.
+
+## Requirements
+
+- Python 3.11+
+- PostgreSQL 14+ (uses `date_bin`)
+- An `ocems` database with `sql/schema.sql` applied
+
+Everything that differs between factories is configuration:
 
 | Folder | What it holds | Changes when |
 |---|---|---|
-| config/states/ | State rules: flags, thresholds, block length, O2 limit | A new state board |
-| config/devices/ | How to read one DAS model: addresses, types, status codes | A new DAS model |
-| config/sites/ | One customer: device, state, connection, channel-to-station mapping | Every new customer |
+| `config/states/` | State board rules: flags, thresholds, block length, O2 limit | A new state board |
+| `config/devices/` | How to read one DAS model: addresses, datatypes, word order, status codes | A new DAS model |
+| `config/sites/` | One customer: device, state, connection, channel-to-station mapping, labels | Every new factory |
 
 No Python changes are needed for a standard DAS or state.
 
@@ -139,284 +38,256 @@ No Python changes are needed for a standard DAS or state.
     ├── README.md
     ├── requirements.txt
     ├── config/
-    │   ├── plant_config.yaml          simulator plant (stations, templates, simulation)
-    │   ├── states/
-    │   │   └── cpcb_mpcb.yaml         Maharashtra / CPCB OCEMS rules
-    │   ├── devices/
-    │   │   └── simulator.yaml         generated by tools/make_sim_profile.py
-    │   └── sites/
-    │       └── simulator_site.yaml    generated by tools/make_sim_profile.py
+    │   ├── plant_config.yaml        simulator plant (stations, templates, simulation)
+    │   ├── compliance/industries.yaml  limits per industry (used to build scenarios)
+    │   ├── states/cpcb_mpcb.yaml    flags, 75% rules, 15-min block, grace, O2 limit
+    │   ├── devices/simulator.yaml   generated simulator DAS map (profile_version: 2)
+    │   └── sites/simulator_site.yaml  generated simulator site
+    ├── scenarios/                   distillery.yaml, sugar.yaml (simulator scenarios)
     ├── common/
-    │   ├── config.py                  simulator plant config and status codes
-    │   ├── state_rules.py             loads state rules
-    │   ├── device_profile.py          loads site + device files
-    │   ├── register_map.py            simulator Modbus register map
-    │   └── record_format.py           simulator 115-character record
-    ├── das_simulator/                 test DAS (Modbus TCP server)
-    │   ├── simulator.py
-    │   ├── das_engine.py
+    │   ├── device_profile.py        loads site + device files (v2 layout or legacy tags)
+    │   ├── state_rules.py           loads state rules
+    │   ├── register_map.py          simulator register map
+    │   └── config.py                simulator plant config
+    ├── das_simulator/               test DAS (Modbus TCP server)
+    │   ├── das_engine.py            internal 1-min / 15-min averaging
+    │   ├── simulator.py             plant model
+    │   ├── metadata_map.py          optional industry/station/process text registers
     │   ├── modbus_server.py
-    │   └── main.py
-    ├── gateway/                       universal receiver
-    │   ├── settings.py
-    │   ├── modbus_source.py           reads channels from any DAS
-    │   ├── minute.py                  1-minute values
-    │   ├── rollup.py                  15-minute blocks
-    │   ├── collector.py               the service: read, store, minute, block
-    │   └── modbus_reader.py           used by the register checker only
-    ├── sql/
-    │   └── schema.sql
+    │   ├── main.py                  generic simulator
+    │   └── run_scenario.py          scenario simulator (builds config then serves)
+    ├── gateway/
+    │   ├── settings.py              environment settings
+    │   ├── modbus_source.py         reads channels from any DAS (one block read per channel)
+    │   ├── collector.py             the service: read, store, gaps, health, labels
+    │   ├── rollup.py                15-minute audit blocks from the DAS's own minutes
+    │   ├── metadata_reader.py       station labels from DAS registers or site file
+    │   └── uploader.py              submits DAS 15-minute values to the portal
+    ├── sql/schema.sql               tables, indexes, views (drops and recreates)
     └── tools/
-        ├── make_sim_profile.py        builds the simulator device and site files
-        ├── new_site.py                tests a new site before storing anything
-        ├── inspect_registers.py       checks the simulator's registers
-        └── verify_queries.sql         checks in PGAdmin
+        ├── build_scenario.py        scenario -> plant/device/site config
+        ├── validate_site.py         offline + live validation gate
+        ├── new_site.py              quick read-only live check
+        ├── onboarding_ui.py         factory wizard + register scanner
+        ├── receiver_ui.py           read-only console (DAS + database)
+        └── verify_queries.sql       PGAdmin checks
 
-## Setup (once)
+## Setup
 
     python -m venv .venv
-    .venv\Scripts\activate
+    .venv\Scripts\activate          (Linux/Mac: source .venv/bin/activate)
     pip install -r requirements.txt
 
-## How to run (simulator end to end)
-
-Run every command from the project root folder.
-
-**1. Create the database.** In PGAdmin, open the `postgres` Query Tool and run:
+In PGAdmin, create the database once:
 
     CREATE USER ocems WITH PASSWORD 'ocems';
     CREATE DATABASE ocems OWNER ocems;
 
-If either already exists, skip that line.
+Then run `sql/schema.sql` in the `ocems` database Query Tool (F5). **Warning:** it drops
+and recreates the tables.
 
-**2. Create the tables.** Open a Query Tool on the `ocems` database, paste `sql/schema.sql`, and press F5.
-Expect `Query returned successfully`. This step drops earlier test data.
+## Run the simulator end to end
 
-**3. Generate the simulator's device and site files** (once, or after changing `plant_config.yaml`):
+Run every command from the project root.
 
-    python -m tools.make_sim_profile
+    # 1. Build the simulator config and start the scenario DAS
+    python -m das_simulator.run_scenario scenarios/distillery.yaml --port 5020
 
-**4. Start the DAS simulator** (Terminal 1):
-
-    python -m das_simulator.main --port 5020
-
-Keep this window open. Turn off QuickEdit (title bar, Properties, Options) so output does not freeze.
-
-**5. Test the connection** (Terminal 2, optional but recommended):
-
-    python -m tools.new_site config/sites/simulator_site.yaml
-
-Expect `31/31 channels usable`.
-
-**6. Start the collector** (Terminal 2):
-
+    # 2. Validate and store (Terminal 2)
+    python -m tools.validate_site config/sites/simulator_site.yaml
     $env:DB_DSN="postgresql://ocems:ocems@localhost:5432/ocems"
     python -m gateway.collector config/sites/simulator_site.yaml
 
-Expect `stored 31 channels (0 faulty)` every 10 seconds.
-
-**7. Check the results** in PGAdmin (`ocems` Query Tool), using `tools/verify_queries.sql`.
-- Raw readings appear within seconds.
-- 1-minute values appear within about a minute.
-- 15-minute blocks appear after the block has ended plus the grace period (for example, the 15:30 block appears at about 15:47).
-
-**8. Open the receiver console** (Terminal 3, read-only live view of the DAS + stored data):
-
+    # 3. Read-only console (Terminal 3)
     streamlit run tools/receiver_ui.py
 
-It shows the industry name, each station's process, pollutants, 1-min/15-min values with flags and timestamps, Modbus register addresses and raw registers, and the rows stored in PostgreSQL.
+To generate the config files without starting the server:
 
-## Onboarding a real factory (replace `config_ui.py`)
+    python -m tools.build_scenario scenarios/distillery.yaml --port 5020
+
+`--port` is written into `config/devices/simulator.yaml`, so the simulator and gateway
+stay consistent. Other scenarios: `scenarios/sugar.yaml` (sugar boiler stack, PM only,
+limit 150 mg/Nm3).
+
+To test another host/port, edit the device connection or override it in the site file:
+
+    connection:
+      host: 192.168.1.50
+      port: 502
+
+## Onboarding a real factory
 
     streamlit run tools/onboarding_ui.py
 
-The wizard collects what a real DAS cannot tell us automatically:
-factory name, state rules, timezone, industry, attributes, connection (TCP/RTU),
-and per-channel register addresses/status maps/scale/range + station, process,
-pollutant and unit. Then: **1. Validate** -> **2. Test connection (read-only)** ->
-**3. Save files** (`config/devices/<device>.yaml`, `config/sites/<site>.yaml`).
+The wizard collects what a real DAS cannot tell us automatically: factory name, site ID,
+state rules, timezone, industry, attributes, connection (TCP/RTU), address convention,
+and per-channel register addresses, datatype, word order, status map, scale/range plus
+station, process, pollutant and unit.
 
-- Station/process/industry labels typed in the wizard are saved in the site file;
-  the collector uses them for `station_metadata` when the DAS has no metadata registers.
-- The sidebar **Register scanner** reads holding registers (read-only) and shows raw
-  words plus float32 big/little interpretations to help find addresses on an unknown DAS.
-- `sql/metadata_schema.sql` must be run once if `station_metadata` does not exist yet.
+Flow: **1. Validate** (offline) -> **2. Test connection (read-only)** (live) -> **3. Save
+files**. It writes a `profile_version: 2` device file and a site file with `site_id`,
+either to `config/devices/<device>.yaml` + `config/sites/<site>.yaml` or to a per-factory
+folder `config/sites/<site>/site.yaml` with the device file next to it.
 
-## How to add a new customer (plug and play)
+The sidebar **Register scanner** reads holding (FC3) or input (FC4) registers, honours
+the documented address base (0, 1, 40001), and shows raw words plus interpretations for
+uint32/int32, all four float32 word orders (ABCD, CDAB, BADC, DCBA).
 
-1. **Get the DAS details** from the vendor's Modbus document or a Protocol Inspector session.
-2. **Create the device file** if this DAS model is new. Copy `config/devices/simulator.yaml` as a template, and save it as `config/devices/<model>.yaml`. Fill in the connection, polling, and tags (addresses, data type, word order, scale, status map).
-3. **Create the site file**: `config/sites/<customer>.yaml`:
+The same checks are available from the command line:
 
-       site:
-         name: "Customer plant"
-         state: CPCB_MPCB
-         timezone: Asia/Kolkata
-         device: <model>
-       connection:                  # overrides the device's connection (host, port, unit_id)
-         host: 192.168.1.50
-         port: 502
-         unit_id: 1
-       channels:
-         - {tag: stack1_pm,   station: STACK_BOILER_01, type: STACK,    parameter: PM,   unit: "mg/Nm3"}
-         - {tag: stack1_so2,  station: STACK_BOILER_01, type: STACK,    parameter: SO2,  unit: "mg/Nm3"}
+    python -m tools.validate_site config/sites/<site>.yaml --offline
+    python -m tools.validate_site config/sites/<site>.yaml
 
-4. **Test read-only:**
+Exit code 0 means the DAS is readable and usable values match the site file. Visit
+`station_metadata` for the labels (from DAS registers when the device declares a metadata
+layout, otherwise from the labels typed in the site file).
 
-       python -m tools.new_site config/sites/<customer>.yaml
+## Device profile format (`profile_version: 2`)
 
-   Compare the values with the DAS's own screen. Do not store anything until they match.
-5. **Run the collector:**
+A DAS that repeats the same register block per channel is described by one `layout`:
 
-       python -m gateway.collector config/sites/<customer>.yaml
+    profile_version: 2
+    device:
+      name: Vendor DAS
+      connection:
+        type: tcp                # tcp or rtu
+        host: 192.168.1.50
+        port: 502
+        unit_id: 1
+        timeout_s: 3
+        address_base: 0          # 0 = protocol offsets, 1 = 1-based, 40001 = 4xxxx
+        register: holding        # holding (FC3) or input (FC4)
+      polling: {interval_s: 10, retries: 3, backoff_s: 1}
+      layout:
+        base: 0                  # documented address of channel index 0
+        stride: 10               # registers per channel
+        value_datatype: float32  # uint16/int16/uint32/int32/float32/float64/int64
+        value_word_order: ABCD   # ABCD | CDAB | BADC | DCBA (big/little accepted)
+        ts_datatype: uint32
+        ts_word_order: ABCD
+        status_map: {0: U, 1: C, 2: M, 3: F, 4: Z, 5: D}
+        fields:                  # offsets inside a channel block; block_* are optional
+          minute_value: 0
+          minute_status: 2
+          minute_ts: 3
+          block_value: 5
+          block_status: 7
+          block_ts: 8
+      registers:                 # optional DAS health registers
+        heartbeat: 9000
+        minute_seq: 9001
+        channel_count: 9002
+      metadata:                  # optional ASCII labels published by the DAS
+        register: holding
+        industry: {address: 8000, registers: 32}
+        channel:
+          base: 8100
+          stride: 60
+          station: {offset: 0, registers: 10}
+          process: {offset: 10, registers: 40}
+          type: {offset: 50, registers: 4}
+
+Channel register = `base + index * stride + field offset - address_base`.
+
+The site file references channels by `index`:
+
+    site:
+      site_id: my_factory       # stable DB key; letters/digits/_/- (max 40)
+      name: My factory
+      state: CPCB_MPCB
+      timezone: Asia/Kolkata
+      device: vendor_das
+      industries: [DISTILLERY]
+      industry_name: "Distillery"
+      attributes: {commissioned: after_2014_08_25}
+    channels:
+      - {index: 0, station: STACK_BOILER_01, type: STACK, process: Boiler,
+         parameter: PM, pollutant: PM, unit: mg/Nm3, min: 0, max: 200}
+
+`block_*` fields are optional: a DAS that publishes only 1-minute values is supported.
+Legacy `device.tags` files (profile v1) are still accepted.
+
+### What the gateway reads
+
+- **One Modbus request per channel.** The reader fetches one contiguous span covering the
+  channel's fields, so value, status and timestamp come from the same response — no torn
+  read when the DAS updates registers at a minute boundary.
+- **Read-only.** No writes to the DAS.
+- **DAS health:** `minute_seq` increments once per completed minute; a jump of more than
+  one is logged and counted. `heartbeat` proves the DAS is alive.
+- **Range check:** values outside the site's `min`/`max` are stored as faulty (`F`, blank).
+- **Missing minutes:** gaps between observed minutes are filled with `F` rows (up to one
+  day per gap) so capture percentages stay honest.
+
+## Database
+
+Tables (all measurement tables are keyed by `site_id` + `station_id`):
+
+- `sites` — one row per factory.
+- `station_metadata` — station labels per site.
+- `minute_values` — 1-minute values published by the DAS (`value` is NULL unless `U`).
+- `das_block_values` — 15-minute values published by the DAS.
+- `block_15min_readings` — audit blocks recomputed from the DAS's minute values.
+- `collector_health` — per collector: last cycle, last ok, heartbeat, minute sequence,
+  missed minutes, faulty channels.
+- `upload_log` — portal submission state.
+
+Views:
+
+- `v_minute_labeled` — minute values with station labels.
+- `v_daily_availability` — daily availability per parameter; calibration (`C`, `Z`) and
+  maintenance (`M`) minutes are excluded from the denominator; 85% is the CPCB target.
+- `v_halfhour_capture` — 22 of 30 valid minutes and at most 10 missing minutes.
+- `v_block_compare` — DAS 15-minute value next to our audit block and their difference.
 
 ## Status codes
 
-| Code | Meaning | Value stored in minute and block tables |
+| Code | Meaning | Value stored |
 |---|---|---|
 | U | Usable | Yes |
 | C | Calibration (span) | No |
 | Z | Zero calibration | No |
 | M | Maintenance | No |
 | D | Calibration drift | No |
-| F | Faulty or no data | No |
+| F | Faulty / no data | No |
 
-A minute is valid when valid samples / expected samples >= the state's minute threshold (75%).
-A 15-minute block is valid when valid minutes >= the state's block threshold (75% of 15, so 12 minutes).
-A block with too few valid minutes is stored as F with a blank value.
+A minute is valid when valid samples / expected samples >= the state's minute threshold
+(75%). A 15-minute audit block is valid when valid minutes >= the state's block threshold
+(75% of 15, so 12 minutes).
 
-## Settings
+## Uploader (MPCB / CPCB portal)
+
+    python -m gateway.uploader config/sites/<site>.yaml [--once] [--dry-run]
+
+Submits `das_block_values` (the DAS's own completed 15-minute values, never recomputed)
+as JSON to the portal endpoint. Each block is retried until accepted or
+`UPLOAD_MAX_ATTEMPTS` is reached; results are recorded in `upload_log`. `--dry-run` prints
+the payload without sending.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| DB_DSN | postgresql://ocems:ocems@localhost:5432/ocems | Database connection |
-| MINUTE_LOOKBACK_MIN | 30 | Minutes recomputed each cycle (late data is corrected) |
-| BLOCK_LOOKBACK_HOURS | 2 | Hours of blocks recomputed each cycle |
+| `DB_DSN` | postgresql://ocems:ocems@localhost:5432/ocems | Database connection |
+| `BLOCK_LOOKBACK_HOURS` | 2 | Hours of audit blocks rebuilt each cycle |
+| `UPLOAD_URL` | *(empty)* | Portal POST endpoint |
+| `UPLOAD_API_KEY` | *(empty)* | Optional token |
+| `UPLOAD_AUTH_HEADER` | Authorization | Auth header name |
+| `UPLOAD_AUTH_PREFIX` | `Bearer ` | Auth header prefix |
+| `UPLOAD_INTERVAL_S` | 900 | Upload period |
+| `UPLOAD_LAG_MINUTES` | 2 | Wait after block end before sending |
+| `UPLOAD_TIMEOUT_S` | 20 | HTTP timeout |
+| `UPLOAD_BATCH_SIZE` | 200 | Blocks per request |
+| `UPLOAD_MAX_ATTEMPTS` | 5 | Retries before giving up on a block |
 
 ## Known limitations
 
-- **Gaps when the collector is stopped.** Modbus gives only the current value. Time when the collector is not running is lost unless the DAS keeps its own history. The gap shows up as missing minutes and blank blocks, which is the correct result.
-- **Clock and timezone.** The state file's timezone sets the block alignment. The availability view uses Asia/Kolkata and must be changed for a different timezone.
-- **Status codes are fixed.** The six codes (U, C, Z, M, D, F) are built into the database constraints. A state that uses different codes needs a schema change.
-- **Stack O2 correction.** The simulator applies O2 correction inside its DAS. A real DAS normally does this itself. If a real DAS only sends raw values, correction must be added to the collector.
-- **Not yet built.** Run-as-service, health monitoring and alerts, and automatic recovery of missed minutes.
-
-## Retired files (delete)
-
-`gateway/main.py`, `gateway/decoder.py`, `gateway/database.py`, `config/device_profile.yaml`, `config/device_profile_sim.yaml`, `sql/tag_schema.sql`.
-
-
-Code	Flag	     Meaning
-0	    U	         Usable (normal, valid reading)
-1	    C	         Calibration (span)
-2	    M	         Maintenance
-3	    F	         Faulty
-4	    Z	         Zero calibration
-5	    D	         Calibration drift
-
-
-  SIMULATOR (stands in for a factory DAS)
-  ┌─────────────────────────────────────────────┐
-  │ plant model → 10-s samples (internal)       │
-  │ → O2 correction, status flags               │
-  │ → 1-min value per channel (each minute)     │
-  │ → 15-min value per channel (each block)     │
-  │ → Modbus holding registers, port 5020       │
-  └──────────────────────┬──────────────────────┘
-                         │ Modbus TCP, read-only
-                         ▼
-  COLLECTOR (gateway/collector.py)
-  ┌─────────────────────────────────────────────┐
-  │ read every channel (device + site files)    │
-  │ → store 1-min values  → minute_values       │
-  │ → store DAS 15-min    → das_block_values    │
-  │ → compute our 15-min  → block_15min_readings│
-  └──────────────────────┬──────────────────────┘
-                         ▼
-  PostgreSQL database "ocems"  →  PGAdmin queries / reports
-
-
-.venv\Scripts\activate
-python -m das_simulator.main --port 5020
-
-Terminal 2: check the channels
-
-.venv\Scripts\activate
-python -m tools.new_site config/sites/simulator_site.yaml
-
-Terminal 2: collector
-
-$env:DB_DSN="postgresql://ocems:ocems@localhost:5432/ocems"
-python -m gateway.collector config/sites/simulator_site.yaml
-
-
-
-
-
-
-
- 
-
-   CONFIG (edit these, not the code)
-   ┌────────────────────────────────────────────────────────────────────────┐
-   │ scenarios/distillery.yaml        operations, parameters, planned events│
-   │ scenarios/sugar.yaml              sugar boiler stack, PM only            │
-   │ config/compliance/industries.yaml  limits per industry (PM, pH, COD...) │
-   │ config/states/cpcb_mpcb.yaml       flags, 75% rules, 15-min block, grace│
-   └───────────────────────────┬────────────────────────────────────────────┘
-                               │ tools/build_scenario.py (generates these)
-                               ▼
-   ┌────────────────────────────────────────────────────────────────────────┐
-   │ GENERATED: config/plant_config.yaml                                     │
-   │            config/devices/simulator.yaml   (Modbus map)                 │
-   │            config/sites/simulator_site.yaml (channels, pollutant, industry)│
-   └───────────────────────────┬────────────────────────────────────────────┘
-                               │
-                               ▼
-╔═══════════════ DISTILLERY SIMULATOR (das_simulator/run_scenario.py) ═══════╗
-║                                                                           ║
-║  simulator.py        plant model: values drift around limit-based targets ║
-║         │            (typical 60% of limit, excursions above the limit)     ║
-║         ▼                                                                 ║
-║  PlannedEvents       applies planned excursions and gaps                  ║
-║         ▼                                                                 ║
-║  das_engine.py       1-min average (75% rule), 15-min block (12 of 15)    ║
-║         ▼                                                                 ║
-║  metadata_map.py     industry name, station ID, type, process name        ║
-║         ▼                                                                 ║
-║  modbus_server.py    Modbus TCP, port 5020, unit 1                        ║
-║                      per channel: 1-min value/flag/time, 15-min value/flag/time║
-║                      units at 7000+, industry at 8000+, process names 8100+║
-╚═══════════════════════════════════╤═══════════════════════════════════════╝
-                                    │ Modbus TCP, holding registers, READ ONLY
-                                    ▼
-   ┌────────────────────────────────────────────────────────────────────────┐
-   │ COLLECTOR (gateway/collector.py), every 10 s                            │
-   │   modbus_source.py   reads each channel using the device + site files   │
-   │                      decodes float32/uint32, status map, range check,   │
-   │                      stale check, failed read -> F with reason          │
-   │   store new 1-min values once           ──▶ minute_values               │
-   │   store logger's 15-min values once     ──▶ das_block_values            │
-   │   rollup.py: our 15-min blocks from     ──▶ block_15min_readings        │
-   │              minute_values (clock-aligned, 2-min grace)                 │
-   └───────────────────────────────────┬────────────────────────────────────┘
-                                       ▼
-   ┌────────────────────────────────────────────────────────────────────────┐
-   │ POSTGRESQL "ocems" (sql/schema.sql)                                     │
-   │   minute_values, das_block_values, block_15min_readings                 │
-   │   v_daily_availability, v_block_compare (views)                         │
-   │   NOT STORED YET: industry name and process labels (Modbus only)         │
-   └───────────────────────────────────┬────────────────────────────────────┘
-                                       ▼
-   ┌────────────────────────────────────────────────────────────────────────┐
-   │ COMPLIANCE REPORT (reports/engine.py, tools/report.py)                  │
-   │   reads block_15min_readings + industries.yaml                          │
-   │   verdict per station, pollutant, day -> reports/out/*.csv              │
-   │   tools/check_scenario.py compares verdicts with planned events         │
-   └───────────────────────────────────┬────────────────────────────────────┘
-                                       ▼
-   PGAdmin (tools/verify_queries.sql)      Onboarding UI (tools/onboarding_ui.py)
-   checks the database                      tests and saves device/site files
-
-   PLANNED, NOT BUILT: validation gate (tools/validate_site.py) that checks
-   industry identity and operation codes before any verdict is issued.
+- **Gaps while the collector is down.** Modbus exposes only current values. Missed minutes
+  become `F` rows; there is no historical backfill unless the DAS keeps its own history.
+- **One TCP client.** Many real DAS units accept one Modbus TCP client at a time; stop the
+  receiver UI while diagnosing if it competes with the collector.
+- **Status codes are fixed.** The six codes (U, C, Z, M, D, F) are enforced by the database.
+- **Stack O2 correction.** The simulator applies O2 correction inside its DAS. If a real
+  DAS publishes only raw values, correction must be added to the pipeline.
+- **Reports.** Compliance report generation is deferred. The uploader submits raw DAS
+  15-minute values only.
+- **Not yet built.** Run-as-service / process supervision. Run the collector and uploader
+  under Windows Task Scheduler / systemd / NSSM.

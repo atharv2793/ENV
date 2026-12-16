@@ -9,6 +9,8 @@ Tabs:
   Register map   - every device tag address, datatype, status map, live raw registers
   Database       - what the collector stored (station_metadata, minute/block tables)
 """
+
+
 from __future__ import annotations
 
 import sys
@@ -25,13 +27,11 @@ import pandas as pd
 import streamlit as st
 import yaml
 
-from common.device_profile import DeviceTag, SiteProfile, load_site_profile
+from common.device_profile import (Channel, DeviceTag, SiteProfile, list_site_paths,
+                                   load_site_profile, resolve_site_path, site_label)
 from common.state_rules import load_state
-from das_simulator import metadata_map as mm
 from gateway.modbus_source import ChannelReading, ModbusSource
 from gateway.settings import Settings
-
-SITES_DIR = Path("config/sites")
 
 STATUS_LEGEND = {
     "U": "Usable",
@@ -67,19 +67,32 @@ def _connect(profile: SiteProfile) -> ModbusSource:
     return source
 
 
+def _text(regs, field) -> str:
+    part = regs[field.offset:field.offset + field.registers]
+    raw = b"".join(int(r).to_bytes(2, "big") for r in part)
+    return raw.decode("ascii", errors="replace").strip()
+
+
 def _read_metadata(source: ModbusSource, site: SiteProfile) -> tuple[str, list]:
-    """Industry name + one row per channel from the metadata registers (read-only)."""
-    industry = mm.regs_to_text(source._read_with_retry(mm.INDUSTRY_BASE, mm.INDUSTRY_REGS))
-    span = mm.TYPE_OFF + mm.TYPE_REGS
+    """Industry name + one row per channel from the DAS's optional metadata layout."""
+    layout = site.metadata
+    if layout is None:
+        return site.industry_name or ", ".join(site.industries), []
+    cl = layout.channels
+    span = max(cl.station.offset + cl.station.registers,
+               cl.process.offset + cl.process.registers,
+               cl.type.offset + cl.type.registers)
+    industry = source.read_text_block(
+        layout.industry_address, layout.industry_registers, layout.register)
     rows = []
-    for i, ch in enumerate(site.channels):
-        base = mm.ch_meta_base(i)
-        regs = source._read_with_retry(base, span)
-        station = mm.regs_to_text(regs[mm.STATION_OFF:mm.STATION_OFF + mm.STATION_REGS])
-        process = mm.regs_to_text(regs[mm.PROCESS_OFF:mm.PROCESS_OFF + mm.PROCESS_REGS])
-        stype = mm.regs_to_text(regs[mm.TYPE_OFF:mm.TYPE_OFF + mm.TYPE_REGS])
+    for ch in site.channels:
+        base = cl.base + ch.index * cl.stride
+        regs = source._read_with_retry(base, span, cl.register)
+        station = _text(regs, cl.station)
+        process = _text(regs, cl.process)
+        stype = _text(regs, cl.type)
         rows.append({
-            "channel": i + 1,
+            "channel": ch.index + 1,
             "register_base": base,
             "register_end": base + span - 1,
             "station_das": station,
@@ -110,13 +123,14 @@ def _read_raw(source: ModbusSource, tags: dict) -> tuple[dict, dict]:
     return raw, errors
 
 
-def _channel_tags(ch: "Channel") -> dict:
-    return {
+def _channel_tags(ch: Channel) -> dict:
+    tags = {
         "minute": ch.minute,
         "minute_ts": ch.minute_ts,
         "block": ch.block,
         "block_ts": ch.block_ts,
     }
+    return {name: tag for name, tag in tags.items() if tag is not None}
 
 
 def _all_tags(profile: SiteProfile) -> dict:
@@ -152,15 +166,22 @@ def _tag_row(tag: DeviceTag, raw: dict | None) -> dict:
 
 
 def _channel_addresses(ch) -> dict:
+    def span(tag):
+        return f"{tag.address}-{tag.address + tag.count - 1}" if tag is not None else "-"
+
+    def status(tag):
+        return tag.status_address if (tag is not None and tag.status_address is not None) else "-"
+
     return {
-        "1-min value reg": f"{ch.minute.address}-{ch.minute.address + ch.minute.count - 1}",
-        "1-min status reg": ch.minute.status_address if ch.minute.status_address is not None else "-",
-        "1-min time reg": f"{ch.minute_ts.address}-{ch.minute_ts.address + ch.minute_ts.count - 1}",
-        "15-min value reg": f"{ch.block.address}-{ch.block.address + ch.block.count - 1}",
-        "15-min status reg": ch.block.status_address if ch.block.status_address is not None else "-",
-        "15-min time reg": f"{ch.block_ts.address}-{ch.block_ts.address + ch.block_ts.count - 1}",
-        "plausible range": f"{ch.minute.min_val if ch.minute.min_val is not None else '-'}"
-                           f" .. {ch.minute.max_val if ch.minute.max_val is not None else '-'}",
+        "1-min value reg": span(ch.minute),
+        "1-min status reg": status(ch.minute),
+        "1-min time reg": span(ch.minute_ts),
+        "15-min value reg": span(ch.block),
+        "15-min status reg": status(ch.block),
+        "15-min time reg": span(ch.block_ts),
+        "read span": f"{ch.span_start}-{ch.span_start + ch.span_count - 1} ({ch.register})",
+        "plausible range": f"{ch.min_val if ch.min_val is not None else '-'}"
+                           f" .. {ch.max_val if ch.max_val is not None else '-'}",
     }
 
 
@@ -253,7 +274,7 @@ def _render_readings(profile: SiteProfile, data: dict) -> None:
         meta = meta_by_channel.get(i + 1) or {}
         title = (f"#{i + 1}  {r.station_id} / {r.parameter}  "
                  f"[{r.minute_status}] {_fmt_value(r.minute_value) or 'blank'} {r.unit}  |  "
-                 f"regs {ch.minute.address}-{ch.minute.address + 9}")
+                 f"regs {ch.span_start}-{ch.span_start + ch.span_count - 1}")
         with st.expander(title):
             left, right = st.columns(2)
             with left:
@@ -293,9 +314,11 @@ def _render_readings(profile: SiteProfile, data: dict) -> None:
                     "flag": r.block_status,
                     "flag_meaning": STATUS_LEGEND.get(r.block_status, ""),
                     "start": _fmt_time(r.block_start),
-                    "value_register": f"{ch.block.address}-{ch.block.address + ch.block.count - 1}",
-                    "status_register": ch.block.status_address,
-                    "time_register": f"{ch.block_ts.address}-{ch.block_ts.address + ch.block_ts.count - 1}",
+                    "value_register": (f"{ch.block.address}-{ch.block.address + ch.block.count - 1}"
+                                       if ch.block is not None else None),
+                    "status_register": ch.block.status_address if ch.block is not None else None,
+                    "time_register": (f"{ch.block_ts.address}-{ch.block_ts.address + ch.block_ts.count - 1}"
+                                      if ch.block_ts is not None else None),
                 },
                 "error": r.error,
             })
@@ -306,12 +329,20 @@ def _render_readings(profile: SiteProfile, data: dict) -> None:
 
 def _render_metadata(profile: SiteProfile, data: dict) -> None:
     meta_rows = data["meta"]
+    layout = profile.metadata
+    if layout is None:
+        st.info("This device profile has no DAS metadata layout. Station labels come from "
+                "the site file (industry_name / process) if present.")
+        st.json({"site_id": profile.site_id, "industry_name": profile.industry_name,
+                 "industries": list(profile.industries)})
+        return
     st.subheader("Industry name from DAS")
     if data["meta_error"]:
         st.error(f"Could not read metadata registers: {data['meta_error']}")
         return
     st.json({
-        "register_range": f"{mm.INDUSTRY_BASE}-{mm.INDUSTRY_BASE + mm.INDUSTRY_REGS - 1}",
+        "register_range": f"{layout.industry_address}-"
+                          f"{layout.industry_address + layout.industry_registers - 1}",
         "industry_name": data["industry"],
     })
 
@@ -327,7 +358,7 @@ def _render_metadata(profile: SiteProfile, data: dict) -> None:
             "Channels": s["channels"],
         } for s in stations]), width="stretch", hide_index=True)
 
-        st.subheader("Per-channel labels from registers 8100+")
+        st.subheader("Per-channel labels from metadata registers")
         df = pd.DataFrame([{
             "#": m["channel"],
             "Register range": f"{m['register_base']}-{m['register_end']}",
@@ -338,8 +369,11 @@ def _render_metadata(profile: SiteProfile, data: dict) -> None:
             "Matches": m["matches_file"],
         } for m in meta_rows])
         st.dataframe(df, width="stretch", hide_index=True)
-        st.caption("Metadata registers: 8000 industry (32 regs); 8100+60*i: station (10 regs), "
-                   "process (40 regs), type (4 regs).")
+        cl = layout.channels
+        st.caption(f"Metadata layout: industry at {layout.industry_address} "
+                   f"({layout.industry_registers} regs); channel base {cl.base}, "
+                   f"stride {cl.stride}; station offset {cl.station.offset}, "
+                   f"process offset {cl.process.offset}, type offset {cl.type.offset}.")
 
 
 def _render_register_map(profile: SiteProfile, data: dict) -> None:
@@ -359,8 +393,8 @@ def _render_register_map(profile: SiteProfile, data: dict) -> None:
             "Unit": ch.unit,
             "minute tag": ch.minute.key,
             "minute_ts tag": ch.minute_ts.key,
-            "block tag": ch.block.key,
-            "block_ts tag": ch.block_ts.key,
+            "block tag": ch.block.key if ch.block is not None else "-",
+            "block_ts tag": ch.block_ts.key if ch.block_ts is not None else "-",
             **_channel_addresses(ch),
         })
     st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
@@ -369,14 +403,14 @@ def _render_register_map(profile: SiteProfile, data: dict) -> None:
                    + "; ".join(f"{k}: {v}" for k, v in data["raw_errors"].items()))
 
 
-def _db_query(conn, sql: str):
+def _db_query(conn, sql: str, params=None):
     with conn.cursor() as cur:
-        cur.execute(sql)
+        cur.execute(sql, params or {})
         cols = [d.name for d in cur.description]
         return pd.DataFrame(cur.fetchall(), columns=cols)
 
 
-def _render_database() -> None:
+def _render_database(profile: SiteProfile) -> None:
     st.subheader("Stored by the collector")
     try:
         import psycopg
@@ -385,26 +419,41 @@ def _render_database() -> None:
         st.info(f"Database not reachable: {exc}")
         return
 
+    site = {"site_id": profile.site_id}
     try:
         sections = [
-            ("station_metadata (labels read from DAS)", "SELECT * FROM station_metadata ORDER BY station_id"),
+            ("sites", "SELECT site_id, name, state, timezone, industry_code, updated_at "
+                      "FROM sites ORDER BY site_id", None),
+            ("collector_health (live gateway status)",
+             "SELECT * FROM collector_health WHERE site_id = %(site_id)s ORDER BY device", site),
+            ("station_metadata (labels per site)",
+             "SELECT * FROM station_metadata WHERE site_id = %(site_id)s "
+             "ORDER BY station_id", site),
             ("minute_values (latest 200)",
-             "SELECT station_id, station_type, parameter_code, unit, minute_ts, value, "
+             "SELECT site_id, station_id, station_type, parameter_code, unit, minute_ts, value, "
              "status_code, valid_samples, expected_samples "
-             "FROM minute_values ORDER BY minute_ts DESC LIMIT 200"),
+             "FROM minute_values WHERE site_id = %(site_id)s "
+             "ORDER BY minute_ts DESC LIMIT 200", site),
             ("das_block_values (latest 200)",
-             "SELECT station_id, station_type, parameter_code, unit, block_start, block_end, "
-             "value, status_code FROM das_block_values ORDER BY block_start DESC LIMIT 200"),
+             "SELECT site_id, station_id, station_type, parameter_code, unit, block_start, block_end, "
+             "value, status_code FROM das_block_values WHERE site_id = %(site_id)s "
+             "ORDER BY block_start DESC LIMIT 200", site),
             ("block_15min_readings (latest 200)",
-             "SELECT station_id, monitoring_type, parameter_code, unit, block_start, block_end, "
-             "value, valid_minutes, total_minutes, status_code "
-             "FROM block_15min_readings ORDER BY block_start DESC LIMIT 200"),
-            ("v_daily_availability", "SELECT * FROM v_daily_availability ORDER BY report_day DESC"),
+             "SELECT site_id, station_id, monitoring_type, parameter_code, unit, block_start, "
+             "block_end, value, valid_minutes, total_minutes, status_code "
+             "FROM block_15min_readings WHERE site_id = %(site_id)s "
+             "ORDER BY block_start DESC LIMIT 200", site),
+            ("v_daily_availability",
+             "SELECT * FROM v_daily_availability WHERE site_id = %(site_id)s "
+             "ORDER BY report_day DESC", site),
+            ("v_block_compare (audit, latest 200)",
+             "SELECT * FROM v_block_compare WHERE site_id = %(site_id)s "
+             "ORDER BY block_start DESC LIMIT 200", site),
         ]
-        for title, sql in sections:
+        for title, sql, params in sections:
             st.write(f"**{title}**")
             try:
-                st.dataframe(_db_query(conn, sql), width="stretch", hide_index=True)
+                st.dataframe(_db_query(conn, sql, params), width="stretch", hide_index=True)
             except Exception as exc:
                 st.warning(f"{title}: {exc}")
     finally:
@@ -412,17 +461,18 @@ def _render_database() -> None:
 
 
 def render_page(site_path: str) -> None:
+    site_path = resolve_site_path(site_path)
     profile = load_site_profile(site_path)
-    raw_site = _site_raw(Path(site_path)).get("site", {})
+    raw_site = _site_raw(site_path).get("site", {})
     rules = load_state(profile.state)
 
     st.subheader(profile.name)
     conn = profile.connection
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Site", profile.name)
-    c2.metric("Device", profile.device)
-    c3.metric("State", rules.state)
-    c4.metric("Timezone", profile.timezone)
+    c2.metric("Site ID", profile.site_id)
+    c3.metric("Device", profile.device)
+    c4.metric("State", rules.state)
     st.caption(
         f"Connection: {conn.type} {conn.host or conn.serial_port}:{conn.port} "
         f"| Unit ID {conn.unit_id} | Poll every {profile.polling.interval_s:g}s "
@@ -445,7 +495,7 @@ def render_page(site_path: str) -> None:
     with tabs[2]:
         _render_register_map(profile, data)
     with tabs[3]:
-        _render_database()
+        _render_database(profile)
 
 
 def main() -> None:
@@ -454,21 +504,22 @@ def main() -> None:
     st.caption("Read-only view of everything the DAS publishes over Modbus, plus what the "
                "collector stored in PostgreSQL.")
 
-    names = sorted(p.stem for p in SITES_DIR.glob("*.yaml")) if SITES_DIR.exists() else []
-    if not names:
+    site_paths = list_site_paths()
+    if not site_paths:
         st.info("No site files found in config/sites.")
         return
-    choice = st.sidebar.selectbox("Site file", names)
+    choice = st.sidebar.selectbox("Site file", site_paths, format_func=site_label)
     refresh = st.sidebar.selectbox("Auto refresh", ["Off", "5 s", "10 s", "30 s"], index=0)
     st.sidebar.button("Refresh now")
 
-    site_path = str(SITES_DIR / f"{choice}.yaml")
     if refresh == "Off":
-        render_page(site_path)
+        render_page(str(choice))
     else:
         seconds = int(refresh.split()[0])
-        st.fragment(run_every=seconds)(render_page)(site_path)
+        st.fragment(run_every=seconds)(render_page)(str(choice))
 
 
 if __name__ == "__main__":
     main()
+
+

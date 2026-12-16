@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 
-STATES_DIR = Path("config/states")
+STATES_DIR = Path(__file__).resolve().parent.parent / "config" / "states"
 REQUIRED_FLAGS = ("valid", "calibration_span", "calibration_zero", "maintenance", "drift", "fault")
 DB_FLAG_CODES = frozenset("UCZMDF")   # the database check constraints are built on these
 

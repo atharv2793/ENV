@@ -2,6 +2,7 @@
 # PM limit is 150 mg/Nm3. No other pollutants or effluent channels are tracked.
 scenario:
   name: sugar_demo
+  site_id: sugar_demo
   industry: SUGAR
   industry_name: "Sugar (cane crushing and processing, bagasse-fired boiler)"
   timezone: Asia/Kolkata

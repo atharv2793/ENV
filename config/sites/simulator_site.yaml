@@ -1,73 +1,68 @@
 site:
+  site_id: distillery_demo
   name: Demo distillery (simulated)
   state: CPCB_MPCB
   timezone: Asia/Kolkata
   device: simulator
   industries:
   - DISTILLERY
+  industry_name: Distillery (molasses-based alcohol, with effluent treatment)
   attributes:
     commissioned: after_2014_08_25
 channels:
-- station: DIST_BOILER_STACK
+- index: 0
+  station: DIST_BOILER_STACK
   type: STACK
   parameter: PM
   pollutant: PM
   unit: mg/Nm3
-  minute: ch01_min
-  minute_ts: ch01_min_ts
-  block: ch01_blk
-  block_ts: ch01_blk_ts
-- station: DIST_BOILER_STACK
+  min: 36.0
+  max: 210.0
+- index: 1
+  station: DIST_BOILER_STACK
   type: STACK
   parameter: FLOW
   pollutant: FLOW
   unit: Nm3/hr
-  minute: ch02_min
-  minute_ts: ch02_min_ts
-  block: ch02_blk
-  block_ts: ch02_blk_ts
-- station: DIST_ETP_OUTLET
+  min: 45000.0
+  max: 75000.0
+- index: 2
+  station: DIST_ETP_OUTLET
   type: EFFLUENT
   parameter: pH
   pollutant: pH
   unit: pH
-  minute: ch03_min
-  minute_ts: ch03_min_ts
-  block: ch03_blk
-  block_ts: ch03_blk_ts
-- station: DIST_ETP_OUTLET
+  min: 6.1
+  max: 8.9
+- index: 3
+  station: DIST_ETP_OUTLET
   type: EFFLUENT
   parameter: COD
   pollutant: COD
   unit: mg/L
-  minute: ch04_min
-  minute_ts: ch04_min_ts
-  block: ch04_blk
-  block_ts: ch04_blk_ts
-- station: DIST_ETP_OUTLET
+  min: 60.0
+  max: 350.0
+- index: 4
+  station: DIST_ETP_OUTLET
   type: EFFLUENT
   parameter: BOD
   pollutant: BOD
   unit: mg/L
-  minute: ch05_min
-  minute_ts: ch05_min_ts
-  block: ch05_blk
-  block_ts: ch05_blk_ts
-- station: DIST_ETP_OUTLET
+  min: 7.199999999999999
+  max: 42.0
+- index: 5
+  station: DIST_ETP_OUTLET
   type: EFFLUENT
   parameter: TSS
   pollutant: TSS
   unit: mg/L
-  minute: ch06_min
-  minute_ts: ch06_min_ts
-  block: ch06_blk
-  block_ts: ch06_blk_ts
-- station: DIST_ETP_OUTLET
+  min: 24.0
+  max: 140.0
+- index: 6
+  station: DIST_ETP_OUTLET
   type: EFFLUENT
   parameter: FLOW
   pollutant: FLOW
   unit: m3/d
-  minute: ch07_min
-  minute_ts: ch07_min_ts
-  block: ch07_blk
-  block_ts: ch07_blk_ts
+  min: 800.0
+  max: 1500.0

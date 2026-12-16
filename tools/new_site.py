@@ -26,7 +26,7 @@ def main() -> None:
     rules = load_state(site.state)
     c = site.connection
 
-    print(f"Site: {site.name} | device: {site.device} | state: {rules.state}")
+    print(f"Site: {site.site_id} ({site.name}) | device: {site.device} | state: {rules.state}")
     print(f"Connection: {c.type} {c.host or c.serial_port} port {c.port}, unit {c.unit_id}\n")
 
     source = ModbusSource(site)

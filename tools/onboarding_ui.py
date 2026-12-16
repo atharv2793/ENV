@@ -28,19 +28,21 @@ from common import device_profile as dp
 from common.device_profile import load_site_profile
 from common.state_rules import load_state
 from gateway.modbus_source import ModbusSource
+from tools.validate_site import validate_live, validate_profile
 
-SITES_DIR = Path("config/sites")
-DEVICES_DIR = Path("config/devices")
-STATES_DIR = Path("config/states")
-INDUSTRIES_FILE = Path("config/compliance/industries.yaml")
+SITES_DIR = dp.SITES_DIR
+DEVICES_DIR = dp.DEVICES_DIR
+STATES_DIR = ROOT / "config" / "states"
+INDUSTRIES_FILE = ROOT / "config" / "compliance" / "industries.yaml"
 DEFAULT_STATUS_MAP = "0:U,1:C,2:M,3:F,4:Z,5:D"
 VALID_FLAGS = set("UCZMDF")
+VALID_WORD_ORDERS = ["ABCD", "CDAB", "BADC", "DCBA"]
 
 CHANNEL_COLS = [
     "station", "type", "process", "parameter", "pollutant", "unit",
     "minute_addr", "minute_status_addr", "minute_ts_addr",
     "block_addr", "block_status_addr", "block_ts_addr",
-    "word_order", "status_map", "scale", "offset", "min", "max",
+    "datatype", "word_order", "status_map", "scale", "offset", "min", "max",
 ]
 
 
@@ -56,7 +58,7 @@ def _blank_row() -> dict:
         "pollutant": "", "unit": "",
         "minute_addr": 0, "minute_status_addr": 2, "minute_ts_addr": 3,
         "block_addr": 5, "block_status_addr": 7, "block_ts_addr": 8,
-        "word_order": "big", "status_map": DEFAULT_STATUS_MAP,
+        "datatype": "float32", "word_order": "ABCD", "status_map": DEFAULT_STATUS_MAP,
         "scale": 1.0, "offset": 0.0, "min": None, "max": None,
     }
 
@@ -151,14 +153,34 @@ def parse_key_values(text: str) -> dict:
     return out
 
 
+def _word_order(text: str) -> str:
+    order = dp.WORD_ORDER_ALIASES.get(str(text).strip().lower(),
+                                     str(text).strip().upper())
+    if order not in dp.VALID_WORD_ORDERS:
+        raise ValueError(f"word_order must be one of {sorted(dp.VALID_WORD_ORDERS)}, got {text!r}")
+    return order
+
+
+def _status_text(mapping: dict) -> str:
+    return ",".join(f"{k}:{v}" for k, v in mapping.items()) or DEFAULT_STATUS_MAP
+
+
 def build_configs(rows: list, device_name: str, site_cfg: dict, conn_cfg: dict) -> tuple:
-    """Builds the device and site dictionaries from the onboarding form values."""
+    """Builds the device and site dictionaries from the onboarding form values.
+
+    Emits a profile_version: 2 repeating layout when the rows form a uniform layout,
+    otherwise emits explicit tags (still fully supported by the loader)."""
     device_name = str(device_name or "").strip()
     if not device_name:
         raise ValueError("device name is required")
     site_name = str(site_cfg.get("name") or "").strip()
     if not site_name:
         raise ValueError("site name is required")
+    site_id = str(site_cfg.get("site_id") or "").strip()
+    if not site_id:
+        raise ValueError("site ID is required (stable database key)")
+    if not dp.SITE_ID_RE.fullmatch(site_id):
+        raise ValueError(f"site ID {site_id!r} must be 1-40 letters/digits/_/-, starting alphanumeric")
     state = str(site_cfg.get("state") or "").strip()
     if not state:
         raise ValueError("state rules are required")
@@ -170,12 +192,10 @@ def build_configs(rows: list, device_name: str, site_cfg: dict, conn_cfg: dict) 
     except Exception:
         raise ValueError(f"unknown timezone '{tz}'")
 
-    tags, channels = [], []
-    n = 0
+    parsed = []
     for row_no, row in enumerate(rows, start=1):
         if not _cell(row, "station") and not _cell(row, "parameter"):
             continue
-        n += 1
         station = _text(row, "station")
         parameter = _text(row, "parameter")
         if not station:
@@ -185,9 +205,10 @@ def build_configs(rows: list, device_name: str, site_cfg: dict, conn_cfg: dict) 
         stype = _text(row, "type", "STACK").upper()
         if stype not in ("STACK", "EFFLUENT"):
             raise ValueError(f"row {row_no}: type must be STACK or EFFLUENT")
-        word_order = _text(row, "word_order", "big").lower()
-        if word_order not in ("big", "little"):
-            raise ValueError(f"row {row_no}: word_order must be big or little")
+        datatype = _text(row, "datatype", "float32").lower()
+        if datatype not in dp.VALID_DATATYPES:
+            raise ValueError(f"row {row_no}: datatype must be one of {sorted(dp.VALID_DATATYPES)}")
+        word_order = _word_order(_text(row, "word_order", "ABCD"))
         status_map = parse_status_map(_text(row, "status_map", DEFAULT_STATUS_MAP))
         scale = _float(row, "scale", 1.0)
         offset = _float(row, "offset", 0.0)
@@ -199,54 +220,26 @@ def build_configs(rows: list, device_name: str, site_cfg: dict, conn_cfg: dict) 
         minute_addr = _int(row, "minute_addr")
         minute_status_addr = _int(row, "minute_status_addr", default=None, required=False)
         minute_ts_addr = _int(row, "minute_ts_addr")
-        block_addr = _int(row, "block_addr")
+        block_addr = _int(row, "block_addr", default=None, required=False)
         block_status_addr = _int(row, "block_status_addr", default=None, required=False)
-        block_ts_addr = _int(row, "block_ts_addr")
+        block_ts_addr = _int(row, "block_ts_addr", default=None, required=False)
+        if block_addr is None and block_ts_addr is not None:
+            raise ValueError(f"row {row_no}: block_ts_addr needs block_addr")
+        if block_addr is not None and block_ts_addr is None:
+            # A block value without a timestamp is allowed by the profile format.
+            block_ts_addr = None
 
-        no = f"{n:02d}"
-        min_tag = {
-            "key": f"ch{no}_min", "address": minute_addr, "count": 2,
-            "datatype": "float32", "word_order": word_order,
-            "scale": scale, "offset": offset,
-        }
-        if minute_status_addr is not None:
-            min_tag["status_address"] = minute_status_addr
-            min_tag["status_map"] = status_map
-        if min_val is not None:
-            min_tag["min"] = min_val
-        if max_val is not None:
-            min_tag["max"] = max_val
-
-        blk_tag = {
-            "key": f"ch{no}_blk", "address": block_addr, "count": 2,
-            "datatype": "float32", "word_order": word_order,
-            "scale": scale, "offset": offset,
-        }
-        if block_status_addr is not None:
-            blk_tag["status_address"] = block_status_addr
-            blk_tag["status_map"] = status_map
-        if min_val is not None:
-            blk_tag["min"] = min_val
-        if max_val is not None:
-            blk_tag["max"] = max_val
-
-        tags += [
-            min_tag,
-            {"key": f"ch{no}_min_ts", "address": minute_ts_addr, "count": 2,
-             "datatype": "uint32", "word_order": word_order},
-            blk_tag,
-            {"key": f"ch{no}_blk_ts", "address": block_ts_addr, "count": 2,
-             "datatype": "uint32", "word_order": word_order},
-        ]
-        channels.append({
+        parsed.append({
             "station": station, "type": stype, "process": _text(row, "process"),
-            "parameter": parameter,
-            "pollutant": _text(row, "pollutant", parameter),
-            "unit": _text(row, "unit"),
-            "minute": f"ch{no}_min", "minute_ts": f"ch{no}_min_ts",
-            "block": f"ch{no}_blk", "block_ts": f"ch{no}_blk_ts",
+            "parameter": parameter, "pollutant": _text(row, "pollutant", parameter),
+            "unit": _text(row, "unit"), "datatype": datatype, "word_order": word_order,
+            "status_map": status_map, "scale": scale, "offset": offset,
+            "min": min_val, "max": max_val,
+            "minute_addr": minute_addr, "minute_status_addr": minute_status_addr,
+            "minute_ts_addr": minute_ts_addr, "block_addr": block_addr,
+            "block_status_addr": block_status_addr, "block_ts_addr": block_ts_addr,
         })
-    if not channels:
+    if not parsed:
         raise ValueError("add at least one channel row (station + parameter)")
 
     ctype = str(conn_cfg.get("type", "tcp")).lower()
@@ -254,7 +247,13 @@ def build_configs(rows: list, device_name: str, site_cfg: dict, conn_cfg: dict) 
         "type": ctype,
         "timeout_s": float(conn_cfg.get("timeout_s", 3)),
         "unit_id": int(conn_cfg.get("unit_id", 1)),
+        "address_base": int(conn_cfg.get("address_base", 0)),
+        "register": str(conn_cfg.get("register", "holding")).lower(),
     }
+    if connection["register"] not in dp.VALID_REGISTERS:
+        raise ValueError(f"register must be one of {sorted(dp.VALID_REGISTERS)}")
+    if connection["address_base"] < 0:
+        raise ValueError("address_base cannot be negative")
     if ctype == "tcp":
         if not str(conn_cfg.get("host") or "").strip():
             raise ValueError("connection host is required for TCP")
@@ -277,6 +276,7 @@ def build_configs(rows: list, device_name: str, site_cfg: dict, conn_cfg: dict) 
     industries = [i.strip() for i in str(site_cfg.get("industries") or "").split(",") if i.strip()]
     site = {
         "site": {
+            "site_id": site_id,
             "name": site_name,
             "state": state,
             "timezone": tz,
@@ -285,8 +285,88 @@ def build_configs(rows: list, device_name: str, site_cfg: dict, conn_cfg: dict) 
             "industry_name": str(site_cfg.get("industry_name") or "").strip(),
             "attributes": parse_key_values(site_cfg.get("attributes") or ""),
         },
-        "channels": channels,
+        "channels": [],
     }
+
+    layout = _uniform_layout(parsed)
+    if layout is not None:
+        device = {
+            "profile_version": 2,
+            "device": {
+                "name": str(site_cfg.get("device_label") or "").strip() or device_name,
+                "connection": connection,
+                "polling": polling,
+                "layout": layout,
+            },
+        }
+        for i, p in enumerate(parsed):
+            ch = {
+                "index": i, "station": p["station"], "type": p["type"],
+                "process": p["process"], "parameter": p["parameter"],
+                "pollutant": p["pollutant"], "unit": p["unit"],
+            }
+            if p["scale"] != 1.0:
+                ch["scale"] = p["scale"]
+            if p["offset"] != 0.0:
+                ch["offset"] = p["offset"]
+            if p["min"] is not None:
+                ch["min"] = p["min"]
+            if p["max"] is not None:
+                ch["max"] = p["max"]
+            site["channels"].append(ch)
+        return device, site
+
+    tags, channels = [], []
+    for n, p in enumerate(parsed, start=1):
+        no = f"{n:02d}"
+        count = dp.DATATYPE_REGS[p["datatype"]]
+        min_tag = {
+            "key": f"ch{no}_min", "address": p["minute_addr"], "count": count,
+            "datatype": p["datatype"], "word_order": p["word_order"],
+            "scale": p["scale"], "offset": p["offset"],
+        }
+        if p["minute_status_addr"] is not None:
+            min_tag["status_address"] = p["minute_status_addr"]
+            min_tag["status_map"] = p["status_map"]
+        if p["min"] is not None:
+            min_tag["min"] = p["min"]
+        if p["max"] is not None:
+            min_tag["max"] = p["max"]
+        tags.append(min_tag)
+        tags.append({
+            "key": f"ch{no}_min_ts", "address": p["minute_ts_addr"], "count": 2,
+            "datatype": "uint32", "word_order": p["word_order"],
+        })
+        if p["block_addr"] is not None:
+            blk_tag = {
+                "key": f"ch{no}_blk", "address": p["block_addr"], "count": count,
+                "datatype": p["datatype"], "word_order": p["word_order"],
+                "scale": p["scale"], "offset": p["offset"],
+            }
+            if p["block_status_addr"] is not None:
+                blk_tag["status_address"] = p["block_status_addr"]
+                blk_tag["status_map"] = p["status_map"]
+            if p["min"] is not None:
+                blk_tag["min"] = p["min"]
+            if p["max"] is not None:
+                blk_tag["max"] = p["max"]
+            tags.append(blk_tag)
+            if p["block_ts_addr"] is not None:
+                tags.append({
+                    "key": f"ch{no}_blk_ts", "address": p["block_ts_addr"], "count": 2,
+                    "datatype": "uint32", "word_order": p["word_order"],
+                })
+        ch = {
+            "station": p["station"], "type": p["type"], "process": p["process"],
+            "parameter": p["parameter"], "pollutant": p["pollutant"], "unit": p["unit"],
+            "minute": f"ch{no}_min", "minute_ts": f"ch{no}_min_ts",
+        }
+        if p["block_addr"] is not None:
+            ch["block"] = f"ch{no}_blk"
+            if p["block_ts_addr"] is not None:
+                ch["block_ts"] = f"ch{no}_blk_ts"
+        site["channels"].append(ch)
+
     device = {
         "device": {
             "name": str(site_cfg.get("device_label") or "").strip() or device_name,
@@ -296,6 +376,73 @@ def build_configs(rows: list, device_name: str, site_cfg: dict, conn_cfg: dict) 
         "tags": tags,
     }
     return device, site
+
+
+def _uniform_layout(parsed: list):
+    """Return a v2 layout dict when every row is the same channel block, else None."""
+    p0 = parsed[0]
+    keys = ("datatype", "word_order", "status_map")
+    for p in parsed[1:]:
+        if any(p[k] != p0[k] for k in keys):
+            return None
+        # presence of status/block fields must match, values are offsets relative to the block base
+        if any((p[k] is not None) != (p0[k] is not None) for k in
+               ("minute_status_addr", "block_addr", "block_status_addr", "block_ts_addr")):
+            return None
+
+    if len(parsed) > 1:
+        stride = parsed[1]["minute_addr"] - parsed[0]["minute_addr"]
+        if stride <= 0:
+            return None
+        for i, p in enumerate(parsed):
+            if p["minute_addr"] != p0["minute_addr"] + i * stride:
+                return None
+    else:
+        stride = max(10, dp.DATATYPE_REGS[p0["datatype"]] + 8)
+
+    field_names = ["minute_value", "minute_ts"]
+    if p0["minute_status_addr"] is not None:
+        field_names.append("minute_status")
+    if p0["block_addr"] is not None:
+        field_names.append("block_value")
+        if p0["block_status_addr"] is not None:
+            field_names.append("block_status")
+        if p0["block_ts_addr"] is not None:
+            field_names.append("block_ts")
+
+    def addr_of(p, name):
+        return {
+            "minute_value": p["minute_addr"], "minute_status": p["minute_status_addr"],
+            "minute_ts": p["minute_ts_addr"], "block_value": p["block_addr"],
+            "block_status": p["block_status_addr"], "block_ts": p["block_ts_addr"],
+        }[name]
+
+    # Use the lowest field address of the first channel as the channel block base.
+    base = min(addr_of(p0, f) for f in field_names if addr_of(p0, f) is not None)
+    offsets = {f: addr_of(p0, f) - base for f in field_names
+               if addr_of(p0, f) is not None}
+    for i, p in enumerate(parsed):
+        for f, off in offsets.items():
+            if addr_of(p, f) != base + i * stride + off:
+                return None
+    if base < 0 or any(o < 0 for o in offsets.values()):
+        return None
+    sizes = {"minute_value": dp.DATATYPE_REGS[p0["datatype"]], "minute_status": 1,
+             "minute_ts": 2, "block_value": dp.DATATYPE_REGS[p0["datatype"]],
+             "block_status": 1, "block_ts": 2}
+    if any(off + sizes[f] > stride for f, off in offsets.items()):
+        return None
+
+    return {
+        "base": base,
+        "stride": stride,
+        "value_datatype": p0["datatype"],
+        "value_word_order": p0["word_order"],
+        "ts_datatype": "uint32",
+        "ts_word_order": p0["word_order"],
+        "status_map": dict(p0["status_map"]),
+        "fields": offsets,
+    }
 
 
 def fingerprint(*texts: str) -> str:
@@ -335,25 +482,23 @@ def validate_texts(site_text: str, device_text: str, state_name: str, industry: 
         if industry not in industries:
             errors.append(f"industry '{industry}' is not in {INDUSTRIES_FILE}")
 
-    original_dir = dp.DEVICES_DIR
     profile = None
     with tempfile.TemporaryDirectory() as tmp:
         tmpdir = Path(tmp)
         try:
-            device_name = yaml.safe_load(site_text)["site"]["device"]
+            site_raw = yaml.safe_load(site_text)
+            device_name = site_raw["site"]["device"]
             (tmpdir / f"{device_name}.yaml").write_text(device_text, encoding="utf-8")
             (tmpdir / "site.yaml").write_text(site_text, encoding="utf-8")
-            dp.DEVICES_DIR = tmpdir
             profile = load_site_profile(tmpdir / "site.yaml")
+            errors.extend(validate_profile(profile))
         except Exception as exc:
             errors.append(str(exc))
-        finally:
-            dp.DEVICES_DIR = original_dir
     return profile, errors
 
 
 def example_rows() -> list:
-    """Loads the current simulator site/device files into channel rows."""
+    """Loads the current simulator site/device files into channel rows (v2 layout or legacy tags)."""
     site_path = SITES_DIR / "simulator_site.yaml"
     if not site_path.exists():
         return default_rows()
@@ -363,51 +508,71 @@ def example_rows() -> list:
     if not device_path.exists():
         return default_rows()
     device_raw = yaml.safe_load(device_path.read_text(encoding="utf-8")) or {}
-    tags = {str(t["key"]): t for t in (device_raw.get("tags") or [])}
+    d = device_raw.get("device") or {}
     rows = []
+    if "layout" in d:
+        layout = d["layout"]
+        fields = {str(k): int(v) for k, v in (layout.get("fields") or {}).items()}
+        base, stride = int(layout.get("base", 0)), int(layout.get("stride", 0))
+        smap = layout.get("status_map") or {}
+        smap_text = _status_text(smap)
+        for i, ch in enumerate(site_raw.get("channels") or []):
+            idx = int(ch.get("index", i))
+            b = base + idx * stride
+            rows.append({
+                "station": ch.get("station", ""), "type": ch.get("type", "STACK"),
+                "process": ch.get("process", ""), "parameter": ch.get("parameter", ""),
+                "pollutant": ch.get("pollutant", ch.get("parameter", "")),
+                "unit": ch.get("unit", ""),
+                "minute_addr": b + fields.get("minute_value", 0),
+                "minute_status_addr": b + fields["minute_status"] if "minute_status" in fields else None,
+                "minute_ts_addr": b + fields["minute_ts"],
+                "block_addr": b + fields["block_value"] if "block_value" in fields else None,
+                "block_status_addr": b + fields["block_status"] if "block_status" in fields else None,
+                "block_ts_addr": b + fields["block_ts"] if "block_ts" in fields else None,
+                "datatype": layout.get("value_datatype", "float32"),
+                "word_order": layout.get("value_word_order", "ABCD"),
+                "status_map": smap_text,
+                "scale": ch.get("scale", layout.get("scale", 1.0)),
+                "offset": ch.get("offset", layout.get("offset", 0.0)),
+                "min": ch.get("min"), "max": ch.get("max"),
+            })
+        return rows or default_rows()
+
+    tags = {str(t["key"]): t for t in (device_raw.get("tags") or [])}
     for ch in site_raw.get("channels") or []:
         mt = tags.get(str(ch.get("minute")), {})
         mts = tags.get(str(ch.get("minute_ts")), {})
         bt = tags.get(str(ch.get("block")), {})
         bts = tags.get(str(ch.get("block_ts")), {})
         smap = mt.get("status_map") or {}
-        smap_text = ",".join(f"{k}:{v}" for k, v in smap.items()) or DEFAULT_STATUS_MAP
         rows.append({
-            "station": ch.get("station", ""),
-            "type": ch.get("type", "STACK"),
-            "process": ch.get("process", ""),
-            "parameter": ch.get("parameter", ""),
+            "station": ch.get("station", ""), "type": ch.get("type", "STACK"),
+            "process": ch.get("process", ""), "parameter": ch.get("parameter", ""),
             "pollutant": ch.get("pollutant", ch.get("parameter", "")),
             "unit": ch.get("unit", ""),
-            "minute_addr": mt.get("address"),
-            "minute_status_addr": mt.get("status_address"),
-            "minute_ts_addr": mts.get("address"),
-            "block_addr": bt.get("address"),
-            "block_status_addr": bt.get("status_address"),
-            "block_ts_addr": bts.get("address"),
-            "word_order": mt.get("word_order", "big"),
-            "status_map": smap_text,
-            "scale": mt.get("scale", 1.0),
-            "offset": mt.get("offset", 0.0),
-            "min": mt.get("min"),
-            "max": mt.get("max"),
+            "minute_addr": mt.get("address"), "minute_status_addr": mt.get("status_address"),
+            "minute_ts_addr": mts.get("address"), "block_addr": bt.get("address"),
+            "block_status_addr": bt.get("status_address"), "block_ts_addr": bts.get("address"),
+            "datatype": mt.get("datatype", "float32"),
+            "word_order": _word_order(mt.get("word_order", "ABCD")),
+            "status_map": _status_text(smap),
+            "scale": mt.get("scale", 1.0), "offset": mt.get("offset", 0.0),
+            "min": mt.get("min"), "max": mt.get("max"),
         })
     return rows or default_rows()
 
 
 # ---- UI -------------------------------------------------------------------
 
-def show_readings(profile) -> None:
-    source = ModbusSource(profile)
-    try:
-        source._ensure_connected()
-        readings = source.read_snapshot()
-    except Exception as exc:
-        st.error(f"Connection failed: {exc}")
-        return
-    finally:
-        source.close()
-
+def show_readings(profile):
+    live = validate_live(profile)
+    for w in live.warnings:
+        st.warning(w)
+    for e in live.errors:
+        st.error(e)
+    if not live.readings:
+        return live
     def fmt_t(t):
         return t.strftime("%Y-%m-%d %H:%M") if t else "-"
 
@@ -418,13 +583,16 @@ def show_readings(profile) -> None:
         "15-min value": None if r.block_value is None else round(r.block_value, 3),
         "15-min flag": r.block_status, "15-min time": fmt_t(r.block_start),
         "unit": r.unit, "error": r.error or "",
-    } for r in readings]
+    } for r in live.readings]
     df = pd.DataFrame(rows)
     usable = int((df["1-min flag"] == "U").sum())
     st.write(f"Read at {datetime.now(ZoneInfo(profile.timezone)):%Y-%m-%d %H:%M:%S}. "
              f"{usable}/{len(df)} channels have a usable 1-minute value.")
     st.dataframe(df, width="stretch", hide_index=True)
+    if live.das:
+        st.caption(f"DAS status registers: { {k: v for k, v in live.das.items() if k != 'errors'} }")
     st.caption("Compare these values with the DAS's own screen before saving or running the collector.")
+    return live
 
 
 def page_onboarding() -> None:
@@ -438,12 +606,18 @@ def page_onboarding() -> None:
     with t1:
         c1, c2 = st.columns(2)
         with c1:
-            site_file = st.text_input("Site file name (saved as config/sites/<name>.yaml)",
+            site_file = st.text_input("Site file / folder name (under config/sites)",
                                       value="new_site", key="site_file")
+            site_id = st.text_input("Site ID (stable database key)", value="new_site", key="site_id",
+                                    help="Letters, digits, '_' or '-'; used as site_id in PostgreSQL.")
             site_name = st.text_input("Factory / site name", value="New factory", key="site_name")
             states = state_names() or ["CPCB_MPCB"]
             state = st.selectbox("State rules", states, key="state_name")
             timezone = st.text_input("Timezone", value="Asia/Kolkata", key="timezone")
+            factory_folder = st.checkbox(
+                "Save in a per-factory folder (site.yaml + device file together)", value=False,
+                key="factory_folder",
+                help="config/sites/<site_file>/site.yaml and the device file next to it.")
         with c2:
             device_name = st.text_input("Logger / device model (config/devices/<name>.yaml)",
                                         value="new_logger", key="device_name")
@@ -453,6 +627,7 @@ def page_onboarding() -> None:
             industry = st.selectbox("Industry (compliance limits)", ind_options, key="industry")
             industry_name = st.text_input("Industry label stored in DB",
                                           value="", key="industry_name")
+
         c3, c4 = st.columns(2)
         with c3:
             industry_codes = st.text_input("Industry codes (comma separated, for site file)",
@@ -477,21 +652,30 @@ def page_onboarding() -> None:
             timeout_s = st.number_input("Timeout (s)", min_value=0.1, value=3.0, step=0.1, key="timeout_s")
             interval_s = st.number_input("Poll interval (s)", min_value=1.0, value=10.0, step=1.0,
                                          key="interval_s")
-            retries = st.number_input("Retries", min_value=1, value=3, step=1, key="retries")
+            retries = st.number_input("Retries", min_value=1, value=3, step=1)
         with c3:
             backoff_s = st.number_input("Retry backoff (s)", min_value=0.0, value=1.0, step=0.1,
                                         key="backoff_s")
+            register_type = st.selectbox("Register type", ["holding", "input"], key="register_type",
+                                         help="holding = FC3, input = FC4")
+            address_base = st.number_input(
+                "Address base", min_value=0, value=0, step=1, key="address_base",
+                help="0 for 0-based protocol offsets, 1 for 1-based register numbers, "
+                     "40001 for 4xxxx documented addresses.")
             if conn_type == "rtu":
                 serial_port = st.text_input("Serial port", value="COM1", key="serial_port")
                 baudrate = st.number_input("Baud rate", min_value=300, value=9600, step=100, key="baudrate")
                 parity = st.selectbox("Parity", ["N", "E", "O"], key="parity")
                 stopbits = st.selectbox("Stop bits", [1, 2], key="stopbits")
-        st.caption("Values are float32 (2 registers, word order big/little); timestamps are uint32 "
-                   "Unix seconds. Status codes map to U/C/Z/M/D/F.")
+        st.caption("Device datatypes: uint16, int16, uint32, int32, float32, float64, int64. "
+                   "Word orders: ABCD (big-endian), CDAB, BADC, DCBA. Timestamps are uint32 Unix "
+                   "seconds. Status codes map to U/C/Z/M/D/F. Row addresses are documented addresses; "
+                   "the loader subtracts the address base.")
 
     with t3:
-        st.write("One row per channel (station + pollutant). Register addresses are holding-register "
-                 "addresses from the DAS vendor document.")
+        st.write("One row per channel (station + pollutant). Register addresses are register "
+                 "addresses from the DAS vendor document. Leave block addresses blank if the DAS "
+                 "publishes only 1-minute values.")
         if "ch_version" not in st.session_state:
             st.session_state.ch_version = 0
         if "rows_df" not in st.session_state:
@@ -503,11 +687,13 @@ def page_onboarding() -> None:
                 st.session_state.rows_df = _rows_df(example_rows())
                 st.session_state.ch_version += 1
                 st.session_state.pop("tested_for", None)
+                st.session_state.pop("validated_for", None)
         with b2:
             if st.button("Clear rows"):
                 st.session_state.rows_df = _rows_df(default_rows())
                 st.session_state.ch_version += 1
                 st.session_state.pop("tested_for", None)
+                st.session_state.pop("validated_for", None)
 
         edited = st.data_editor(
             st.session_state.rows_df,
@@ -516,7 +702,10 @@ def page_onboarding() -> None:
             key=f"channel_editor_{st.session_state.ch_version}",
             column_config={
                 "type": st.column_config.SelectboxColumn("type", options=["STACK", "EFFLUENT"]),
-                "word_order": st.column_config.SelectboxColumn("word_order", options=["big", "little"]),
+                "datatype": st.column_config.SelectboxColumn(
+                    "datatype", options=sorted(dp.VALID_DATATYPES)),
+                "word_order": st.column_config.SelectboxColumn(
+                    "word_order", options=VALID_WORD_ORDERS),
                 "status_map": st.column_config.TextColumn(
                     "status_map", help="code:flag pairs, e.g. " + DEFAULT_STATUS_MAP),
             },
@@ -527,6 +716,7 @@ def page_onboarding() -> None:
         conn_cfg = {
             "type": conn_type, "timeout_s": float(timeout_s), "unit_id": int(with_c),
             "interval_s": float(interval_s), "retries": int(retries), "backoff_s": float(backoff_s),
+            "register": register_type, "address_base": int(address_base),
         }
         if conn_type == "tcp":
             conn_cfg.update({"host": host, "port": int(port)})
@@ -536,9 +726,9 @@ def page_onboarding() -> None:
                 "parity": parity, "stopbits": int(stopbits),
             })
         site_cfg = {
-            "name": site_name, "state": state, "timezone": timezone,
+            "site_id": site_id, "name": site_name, "state": state, "timezone": timezone,
             "device_label": device_label,
-            "industries": industry_codes,
+            "industries": industry_codes.strip() or (industry if industry != "(none)" else ""),
             "industry_name": industry_name,
             "attributes": attributes,
         }
@@ -552,49 +742,81 @@ def page_onboarding() -> None:
             return
 
         current = fingerprint(site_text, device_text)
+        if factory_folder:
+            site_path_preview = f"config/sites/{site_file}/site.yaml"
+            device_path_preview = f"config/sites/{site_file}/{device_name}.yaml"
+        else:
+            site_path_preview = f"config/sites/{site_file}.yaml"
+            device_path_preview = f"config/devices/{device_name}.yaml"
+
         with st.expander("Preview generated device and site YAML"):
-            st.write("**config/devices/" + device_name + ".yaml**")
+            st.write("**" + device_path_preview + "**")
             st.code(device_text, language="yaml")
-            st.write("**config/sites/" + site_file + ".yaml**")
+            st.write("**" + site_path_preview + "**")
             st.code(site_text, language="yaml")
 
         if st.button("1. Validate"):
-            profile, errors = validate_texts(site_text, device_text, state, industry if industry != "(none)" else "")
+            profile, errors = validate_texts(
+                site_text, device_text, state, industry if industry != "(none)" else "")
             if errors:
                 st.session_state.pop("validated_for", None)
                 st.session_state.pop("tested_for", None)
                 st.error("\n".join(errors))
             else:
                 st.session_state["validated_for"] = current
-                st.success(f"Valid: {len(profile.channels)} channels, state {profile.state}.")
+                st.success(f"Valid: {len(profile.channels)} channels, site_id {profile.site_id}, "
+                           f"state {profile.state}, profile v{profile.profile_version}.")
+        validated = st.session_state.get("validated_for") == current
+        if not validated:
+            st.caption("Not validated for the current form values yet.")
 
         if st.button("2. Test connection (read-only)"):
-            profile, errors = validate_texts(site_text, device_text, state, industry if industry != "(none)" else "")
+            profile, errors = validate_texts(
+                site_text, device_text, state, industry if industry != "(none)" else "")
             if errors:
+                st.session_state.pop("tested_for", None)
                 st.error("\n".join(errors))
             else:
-                show_readings(profile)
-                st.session_state["tested_for"] = current
+                live = show_readings(profile)
+                if live.ok:
+                    st.session_state["tested_for"] = current
+                    st.success("Live validation passed.")
+                else:
+                    st.session_state.pop("tested_for", None)
 
         tested = st.session_state.get("tested_for") == current
+        st.write("Offline validation: passed" if validated else "Offline validation: not passed / stale.")
         st.write("Connection tested for these exact files." if tested
                  else "Connection not tested for these files yet.")
-        if st.button("3. Save files", disabled=not tested):
-            SITES_DIR.mkdir(parents=True, exist_ok=True)
-            DEVICES_DIR.mkdir(parents=True, exist_ok=True)
-            (DEVICES_DIR / f"{device_name}.yaml").write_text(device_text, encoding="utf-8")
-            (SITES_DIR / f"{site_file}.yaml").write_text(site_text, encoding="utf-8")
-            st.success(f"Saved config/devices/{device_name}.yaml and config/sites/{site_file}.yaml. "
-                       f"Run: python -m gateway.collector config/sites/{site_file}.yaml")
-            st.caption("If the table station_metadata does not exist yet, run sql/metadata_schema.sql "
-                       "in PGAdmin once. Station labels stored in the site file are used when the DAS "
-                       "has no metadata registers.")
+        if st.button("3. Save files", disabled=not (validated and tested)):
+            if factory_folder:
+                folder = SITES_DIR / site_file
+                folder.mkdir(parents=True, exist_ok=True)
+                (folder / "site.yaml").write_text(site_text, encoding="utf-8")
+                (folder / f"{device_name}.yaml").write_text(device_text, encoding="utf-8")
+                saved_site = folder / "site.yaml"
+            else:
+                SITES_DIR.mkdir(parents=True, exist_ok=True)
+                DEVICES_DIR.mkdir(parents=True, exist_ok=True)
+                (DEVICES_DIR / f"{device_name}.yaml").write_text(device_text, encoding="utf-8")
+                (SITES_DIR / f"{site_file}.yaml").write_text(site_text, encoding="utf-8")
+                saved_site = SITES_DIR / f"{site_file}.yaml"
+            rel = saved_site.relative_to(ROOT) if str(saved_site).startswith(str(ROOT)) else saved_site
+            st.success(f"Saved {site_path_preview} and {device_path_preview}. "
+                       f"Run: python -m gateway.collector {rel}")
+            st.caption("The collector upserts the site row, station labels, minute values and DAS "
+                       "blocks into PostgreSQL. Run sql/schema.sql once to create the tables.")
+
+
+def _swap_bytes(reg: int) -> int:
+    return ((reg & 0xFF) << 8) | ((reg >> 8) & 0xFF)
 
 
 def page_scanner() -> None:
     st.header("Register scanner (read-only helper)")
-    st.caption("For finding addresses on an unknown DAS. Reads holding registers and shows raw words "
-               "and common float interpretations. Cross-check with the DAS's own screen.")
+    st.caption("For finding addresses on an unknown DAS. Reads holding (FC3) or input (FC4) "
+               "registers and shows raw words plus common interpretations. "
+               "Cross-check with the DAS's own screen.")
     c1, c2, c3 = st.columns(3)
     with c1:
         ctype = st.selectbox("Connection", ["tcp", "rtu"], key="scan_type")
@@ -609,12 +831,22 @@ def page_scanner() -> None:
         unit_id = st.number_input("Unit / slave ID", min_value=0, max_value=247, value=1, step=1,
                                   key="scan_unit")
         timeout_s = st.number_input("Timeout (s)", min_value=0.1, value=2.0, step=0.1, key="scan_timeout")
+        scan_register = st.selectbox("Register type", ["holding", "input"], key="scan_register")
     with c3:
-        start = st.number_input("Start address", min_value=0, value=0, step=1, key="scan_start")
+        start = st.number_input("Start address (documented)", min_value=0, value=0, step=1,
+                                key="scan_start")
+        address_base = st.number_input("Address base", min_value=0, value=0, step=1,
+                                       key="scan_base",
+                                       help="Subtracted before the Modbus request: 0 for 0-based, "
+                                            "1 for 1-based, 40001 for 4xxxx.")
         count = st.number_input("Register count (max 500)", min_value=2, max_value=500, value=60, step=1,
                                 key="scan_count")
 
     if st.button("Scan registers"):
+        protocol_start = int(start) - int(address_base)
+        if protocol_start < 0:
+            st.error("Start address is below the address base.")
+            return
         try:
             from pymodbus.client import ModbusSerialClient, ModbusTcpClient
             if ctype == "tcp":
@@ -633,10 +865,13 @@ def page_scanner() -> None:
         try:
             regs = {}
             remaining = int(count)
-            addr = int(start)
+            addr = protocol_start
             while remaining > 0:
                 chunk = min(remaining, 100)
-                rr = client.read_holding_registers(addr, count=chunk, slave=int(unit_id))
+                if scan_register == "input":
+                    rr = client.read_input_registers(addr, count=chunk, slave=int(unit_id))
+                else:
+                    rr = client.read_holding_registers(addr, count=chunk, slave=int(unit_id))
                 if rr.isError():
                     st.warning(f"Read error at {addr} (count {chunk}): {rr}")
                 else:
@@ -652,10 +887,21 @@ def page_scanner() -> None:
             return
 
         raw_df = pd.DataFrame([
-            {"address": a, "decimal": v, "hex": f"0x{v:04X}"} for a, v in sorted(regs.items())
+            {"address": a, "documented": a + int(address_base),
+             "decimal": v, "hex": f"0x{v:04X}"} for a, v in sorted(regs.items())
         ])
-        st.subheader("Raw holding registers")
+        st.subheader(f"Raw {scan_register} registers")
         st.dataframe(raw_df, width="stretch", hide_index=True)
+
+        def words_for(values: list, order: str) -> list:
+            """Reorder registers as the DAS would send them for ABCD/CDAB/BADC/DCBA."""
+            if order == "ABCD":
+                return list(values)
+            if order == "BADC":
+                return [_swap_bytes(v) for v in values]
+            if order == "CDAB":
+                return [v for i in range(0, len(values), 2) for v in (values[i + 1], values[i])]
+            return [_swap_bytes(v) for v in reversed(values)]
 
         pair_rows = []
         addrs = sorted(regs)
@@ -663,17 +909,38 @@ def page_scanner() -> None:
             if a + 1 not in regs:
                 continue
             hi, lo = regs[a], regs[a + 1]
-            big = struct.unpack(">f", struct.pack(">HH", hi, lo))[0]
-            little = struct.unpack(">f", struct.pack(">HH", lo, hi))[0]
-            pair_rows.append({
-                "address": f"{a}-{a + 1}",
-                "uint32 big": (hi << 16) | lo,
-                "uint32 little": (lo << 16) | hi,
-                "float32 big": round(big, 4) if math.isfinite(big) else "NaN",
-                "float32 little": round(little, 4) if math.isfinite(little) else "NaN",
-            })
+            row = {"address": f"{a}-{a + 1}",
+                   "documented": f"{a + int(address_base)}-{a + 1 + int(address_base)}"}
+            for order in VALID_WORD_ORDERS:
+                words = words_for([hi, lo], order)
+                unsigned = (words[0] << 16) | words[1]
+                signed = unsigned - 0x100000000 if unsigned >= 0x80000000 else unsigned
+                f32 = struct.unpack(">f", struct.pack(">HH", words[0], words[1]))[0]
+                row[f"float32 {order}"] = round(f32, 4) if math.isfinite(f32) else "NaN"
+                row[f"uint32 {order}"] = unsigned
+                row[f"int32 {order}"] = signed
+            pair_rows.append(row)
         st.subheader("Pair interpretations (use with the DAS display to identify addresses)")
         st.dataframe(pd.DataFrame(pair_rows), width="stretch", hide_index=True)
+
+        quad_rows = []
+        for a in addrs:
+            if not all(a + k in regs for k in range(4)):
+                continue
+            values = [regs[a + k] for k in range(4)]
+            row = {"address": f"{a}-{a + 3}",
+                   "documented": f"{a + int(address_base)}-{a + 3 + int(address_base)}"}
+            for order in VALID_WORD_ORDERS:
+                words = words_for(values, order)
+                f64 = struct.unpack(">d", struct.pack(">HHHH", *words))[0]
+                row[f"float64 {order}"] = round(f64, 6) if math.isfinite(f64) else "NaN"
+                unsigned = 0
+                for w in words:
+                    unsigned = (unsigned << 16) | w
+                row[f"int64 {order}"] = unsigned - (1 << 64) if unsigned >= (1 << 63) else unsigned
+            quad_rows.append(row)
+        st.subheader("Quad interpretations (float64 / int64 use 4 registers)")
+        st.dataframe(pd.DataFrame(quad_rows), width="stretch", hide_index=True)
 
 
 def main() -> None:

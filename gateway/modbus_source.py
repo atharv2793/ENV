@@ -1,5 +1,13 @@
-"""Reads a DAS that publishes 1-minute and 15-minute values over Modbus (read-only).
-Never writes to the DAS."""
+"""Reads a DAS that publishes completed 1-minute and 15-minute values over Modbus.
+
+Read-only. Every channel is fetched with ONE request: the registers a channel
+needs are contiguous, so the value, its status and its timestamp always come
+from the same response. That removes the torn-read window at the minute
+boundary, where a value written just before the rollover could otherwise be
+paired with the new minute's timestamp.
+
+Never writes to the DAS.
+"""
 from __future__ import annotations
 
 import logging
@@ -35,21 +43,71 @@ class ChannelReading:
     error: Optional[str]
 
 
-def _words(regs: list, word_order: str):
-    return (regs[0], regs[1]) if word_order == "big" else (regs[1], regs[0])
+# ---- decoding --------------------------------------------------------------
+
+def _swap_bytes(register: int) -> int:
+    return ((register & 0xFF) << 8) | ((register >> 8) & 0xFF)
 
 
-def _decode_float(regs: list, tag: DeviceTag) -> Optional[float]:
-    hi, lo = _words(regs, tag.word_order)
-    raw = struct.unpack(">f", struct.pack(">HH", hi, lo))[0]
-    if math.isnan(raw) or math.isinf(raw):
+def _apply_order(regs: list, order: str) -> list:
+    """Reorder registers to ABCD (big-endian words, big-endian bytes)."""
+    regs = list(regs)
+    if order == "ABCD":
+        return regs
+    if order == "BADC":
+        return [_swap_bytes(r) for r in regs]
+    if order == "CDAB":
+        return [r for i in range(0, len(regs) - 1, 2) for r in (regs[i + 1], regs[i])]
+    if order == "DCBA":
+        return [_swap_bytes(r) for r in reversed(regs)]
+    raise ValueError(f"unsupported word_order {order!r}")
+
+
+def decode_number(regs: list, tag: DeviceTag) -> Optional[float]:
+    """Decode one field to a number, applying word order, null value, scale and offset."""
+    raw = _apply_order(regs, tag.word_order)
+    datatype = tag.datatype
+
+    if datatype == "float32":
+        value = struct.unpack(">f", struct.pack(">HH", raw[0], raw[1]))[0]
+        if math.isnan(value) or math.isinf(value):
+            return None
+        if tag.null_value is not None and value == float(tag.null_value):
+            return None
+        return value * tag.scale + tag.offset
+
+    if datatype == "float64":
+        value = struct.unpack(">d", struct.pack(">HHHH", *raw[:4]))[0]
+        if math.isnan(value) or math.isinf(value):
+            return None
+        if tag.null_value is not None and value == float(tag.null_value):
+            return None
+        return value * tag.scale + tag.offset
+
+    if datatype in ("uint16", "int16"):
+        number = raw[0]
+        if datatype == "int16" and number >= 0x8000:
+            number -= 0x10000
+    elif datatype in ("uint32", "int32"):
+        number = (raw[0] << 16) | raw[1]
+        if datatype == "int32" and number >= 0x80000000:
+            number -= 0x100000000
+    elif datatype == "int64":
+        number = (raw[0] << 48) | (raw[1] << 32) | (raw[2] << 16) | raw[3]
+        if number >= 0x8000000000000000:
+            number -= 0x10000000000000000
+    else:
+        raise ValueError(f"unsupported datatype {datatype!r}")
+
+    if tag.null_value is not None and number == int(tag.null_value):
         return None
-    return raw * tag.scale + tag.offset
+    return number * tag.scale + tag.offset
 
 
-def _decode_uint32(regs: list, tag: DeviceTag) -> int:
-    hi, lo = _words(regs, tag.word_order)
-    return (hi << 16) | lo
+def decode_integer(regs: list, tag: DeviceTag) -> Optional[int]:
+    """Decode a field as a plain integer (timestamps, status codes). No scaling."""
+    value = decode_number(regs, tag)
+    return None if value is None else int(round(value))
 
 
 def _in_range(tag: DeviceTag, value: float) -> bool:
@@ -81,62 +139,96 @@ class ModbusSource:
         if not self.client.connected and not self.client.connect():
             raise ConnectionError(f"cannot connect to DAS ({self.conn.type})")
 
-    def _read_registers(self, address: int, count: int) -> list:
+    def _read_registers(self, address: int, count: int, register: str = "holding") -> list:
         self._ensure_connected()
-        rr = self.client.read_holding_registers(address, count=count, slave=self.conn.unit_id)
+        if register == "input":
+            rr = self.client.read_input_registers(address, count=count, slave=self.conn.unit_id)
+        else:
+            rr = self.client.read_holding_registers(address, count=count, slave=self.conn.unit_id)
         if rr.isError():
             raise IOError(f"Modbus error at register {address}: {rr}")
         return list(rr.registers)
 
-    def _read_with_retry(self, address: int, count: int) -> list:
+    def _read_with_retry(self, address: int, count: int, register: str = "holding") -> list:
         last_exc: Optional[Exception] = None
         for attempt in range(1, self.polling.retries + 1):
             try:
-                return self._read_registers(address, count)
+                return self._read_registers(address, count, register)
             except Exception as exc:
                 last_exc = exc
                 self.client.close()
                 time.sleep(self.polling.backoff_s * attempt)
         raise last_exc
 
-    def _read_value(self, tag: DeviceTag, errors: list):
-        value = _decode_float(self._read_with_retry(tag.address, tag.count), tag)
-        if value is None:
-            errors.append(f"{tag.key}: no value (NaN)")
-            return None, "F"
-        status = "U"
-        if tag.status_address is not None:
-            code = self._read_with_retry(tag.status_address, 1)[0]
-            status = tag.status_map.get(code)
-            if status is None:
-                errors.append(f"{tag.key}: unknown status code {code}")
-                return value, "F"
-        if status == "U" and not _in_range(tag, value):
-            errors.append(f"{tag.key}: value {value:.2f} outside plausible range")
-            return value, "F"
-        return value, status
+    # ---- one channel = one request ----------------------------------------
 
-    def _value(self, tag: DeviceTag, errors: list):
-        try:
-            return self._read_value(tag, errors)
-        except Exception as exc:
-            errors.append(f"{tag.key}: {exc}")
-            return None, "F"
+    def _field(self, ch: Channel, tag: DeviceTag, regs: list) -> list:
+        offset = tag.address - ch.span_start
+        return regs[offset:offset + tag.count]
 
-    def _start(self, tag: DeviceTag, errors: list) -> Optional[datetime]:
-        try:
-            t = _decode_uint32(self._read_with_retry(tag.address, tag.count), tag)
-            return datetime.fromtimestamp(t, self.tz) if t else None
-        except Exception as exc:
-            errors.append(f"{tag.key}: {exc}")
+    def _value(self, ch: Channel, tag: Optional[DeviceTag], regs: list,
+               errors: list, label: str) -> Optional[float]:
+        if tag is None:
             return None
+        try:
+            value = decode_number(self._field(ch, tag, regs), tag)
+        except Exception as exc:
+            errors.append(f"{label}: {exc}")
+            return None
+        if value is None:
+            errors.append(f"{label}: no value (NaN or null)")
+        return value
+
+    def _status(self, ch: Channel, tag: Optional[DeviceTag], regs: list,
+                errors: list, label: str) -> str:
+        if tag is None or tag.status_address is None:
+            return "U"
+        offset = tag.status_address - ch.span_start
+        if offset < 0 or offset >= len(regs):
+            errors.append(f"{label}: status register outside the read span")
+            return "F"
+        code = regs[offset]
+        status = tag.status_map.get(code)
+        if status is None:
+            errors.append(f"{label}: unknown status code {code}")
+            return "F"
+        return status
+
+    def _start(self, ch: Channel, tag: Optional[DeviceTag], regs: list,
+               errors: list, label: str) -> Optional[datetime]:
+        if tag is None:
+            return None
+        try:
+            stamp = decode_integer(self._field(ch, tag, regs), tag)
+        except Exception as exc:
+            errors.append(f"{label}: {exc}")
+            return None
+        return datetime.fromtimestamp(stamp, self.tz) if stamp else None
 
     def read_channel(self, ch: Channel, now: datetime) -> ChannelReading:
         errors: list = []
-        m_val, m_status = self._value(ch.minute, errors)
-        m_start = self._start(ch.minute_ts, errors)
-        b_val, b_status = self._value(ch.block, errors)
-        b_start = self._start(ch.block_ts, errors)
+        try:
+            regs = self._read_with_retry(ch.span_start, ch.span_count, ch.register)
+        except Exception as exc:
+            errors.append(f"channel read failed: {exc}")
+            return ChannelReading(
+                station_id=ch.station_id, station_type=ch.station_type,
+                parameter=ch.parameter, unit=ch.unit,
+                minute_start=None, minute_value=None, minute_status="F",
+                block_start=None, block_value=None, block_status="F",
+                error="; ".join(errors),
+            )
+
+        m_val = self._value(ch, ch.minute, regs, errors, "minute")
+        m_status = self._status(ch, ch.minute, regs, errors, "minute")
+        m_start = self._start(ch, ch.minute_ts, regs, errors, "minute_ts")
+        b_val = self._value(ch, ch.block, regs, errors, "block")
+        b_status = self._status(ch, ch.block, regs, errors, "block") if ch.block else ""
+        b_start = self._start(ch, ch.block_ts, regs, errors, "block_ts")
+
+        if m_status == "U" and m_val is not None and not _in_range(ch.minute, m_val):
+            errors.append(f"minute value {m_val:.2f} outside plausible range")
+            m_status = "F"
 
         # A minute value that has stopped updating is not current: do not store it
         if m_start is not None and now - m_start > MINUTE_STALE:
@@ -155,6 +247,32 @@ class ModbusSource:
         """Read every channel once. A failed read becomes an F reading; other channels continue."""
         now = datetime.now(self.tz)
         return [self.read_channel(ch, now) for ch in self.profile.channels]
+
+    # ---- DAS health registers ---------------------------------------------
+
+    def read_das_status(self) -> dict:
+        """Heartbeat and minute sequence, when the profile declares them.
+
+        The minute sequence increments once per completed minute, so a jump of
+        more than one proves exactly how many minutes the gateway missed.
+        """
+        out: dict = {}
+        registers = self.profile.registers or {}
+        for key in ("heartbeat", "minute_seq", "channel_count"):
+            address = registers.get(key)
+            if address is None:
+                continue
+            try:
+                out[key] = self._read_with_retry(address, 1)[0]
+            except Exception as exc:
+                out.setdefault("errors", []).append(f"{key}: {exc}")
+        return out
+
+    def read_text_block(self, address: int, count: int, register: str = "holding") -> str:
+        """Read ASCII text published in registers (two characters per register, high byte first)."""
+        regs = self._read_with_retry(address, count, register)
+        raw = b"".join(int(r).to_bytes(2, "big") for r in regs)
+        return raw.decode("ascii", errors="replace").strip()
 
     def close(self) -> None:
         self.client.close()

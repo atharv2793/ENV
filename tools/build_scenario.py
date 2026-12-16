@@ -14,6 +14,7 @@ from pathlib import Path
 import yaml
 
 from common import register_map as rm
+from das_simulator import metadata_map as mm
 
 INDUSTRIES_FILE = Path("config/compliance/industries.yaml")
 STATUS_MAP = {0: "U", 1: "C", 2: "M", 3: "F", 4: "Z", 5: "D"}
@@ -184,38 +185,63 @@ def _param_template(p: dict) -> dict:
     }
 
 
+FIELD_LAYOUT = {
+    "minute_value": rm.MIN_VAL,
+    "minute_status": rm.MIN_STATUS,
+    "minute_ts": rm.MIN_TS,
+    "block_value": rm.BLK_VAL,
+    "block_status": rm.BLK_STATUS,
+    "block_ts": rm.BLK_TS,
+}
+
+
 def build_device(plant_channels: list, port: int = 5020) -> tuple:
-    tags, channels = [], []
-    for ch in plant_channels:
-        base = f"ch{ch['no']}"
-        b = rm.ch_base(ch["index"])
-        lo, hi = ch["pub_min"], ch["pub_max"]
-        tags += [
-            {"key": f"{base}_min", "address": b + rm.MIN_VAL, "count": 2, "datatype": "float32",
-             "word_order": "big", "status_address": b + rm.MIN_STATUS,
-             "status_map": dict(STATUS_MAP), "min": lo, "max": hi},
-            {"key": f"{base}_min_ts", "address": b + rm.MIN_TS, "count": 2,
-             "datatype": "uint32", "word_order": "big"},
-            {"key": f"{base}_blk", "address": b + rm.BLK_VAL, "count": 2, "datatype": "float32",
-             "word_order": "big", "status_address": b + rm.BLK_STATUS,
-             "status_map": dict(STATUS_MAP), "min": lo, "max": hi},
-            {"key": f"{base}_blk_ts", "address": b + rm.BLK_TS, "count": 2,
-             "datatype": "uint32", "word_order": "big"},
-        ]
-        channels.append({
-            "station": ch["station"], "type": ch["type"], "parameter": ch["name"],
-            "pollutant": ch["pollutant"], "unit": ch["unit"],
-            "minute": f"{base}_min", "minute_ts": f"{base}_min_ts",
-            "block": f"{base}_blk", "block_ts": f"{base}_blk_ts",
-        })
+    """profile_version 2: one layout describes every channel's register block."""
     device = {
+        "profile_version": 2,
         "device": {
             "name": "DAS simulator (scenario)",
-            "connection": {"type": "tcp", "host": "127.0.0.1", "port": int(port), "timeout_s": 3, "unit_id": 1},
+            "connection": {"type": "tcp", "host": "127.0.0.1", "port": int(port),
+                           "timeout_s": 3, "unit_id": 1, "address_base": 0},
             "polling": {"interval_s": 10, "retries": 3, "backoff_s": 1},
+            "layout": {
+                "base": rm.CH_BASE,
+                "stride": rm.CH_STRIDE,
+                "value_datatype": "float32",
+                "value_word_order": "ABCD",
+                "ts_datatype": "uint32",
+                "ts_word_order": "ABCD",
+                "status_map": dict(STATUS_MAP),
+                "fields": dict(FIELD_LAYOUT),
+            },
+            "registers": {
+                "heartbeat": rm.HEARTBEAT_REG,
+                "minute_seq": rm.MINUTE_SEQ_REG,
+                "channel_count": rm.CHANNEL_COUNT_REG,
+            },
+            "metadata": {
+                "register": "holding",
+                "industry": {"address": mm.INDUSTRY_BASE, "registers": mm.INDUSTRY_REGS},
+                "channel": {
+                    "base": mm.CH_META_BASE,
+                    "stride": mm.CH_META_STRIDE,
+                    "station": {"offset": mm.STATION_OFF, "registers": mm.STATION_REGS},
+                    "process": {"offset": mm.PROCESS_OFF, "registers": mm.PROCESS_REGS},
+                    "type": {"offset": mm.TYPE_OFF, "registers": mm.TYPE_REGS},
+                },
+            },
         },
-        "tags": tags,
     }
+    channels = [{
+        "index": ch["index"],
+        "station": ch["station"],
+        "type": ch["type"],
+        "parameter": ch["name"],
+        "pollutant": ch["pollutant"],
+        "unit": ch["unit"],
+        "min": ch["pub_min"],
+        "max": ch["pub_max"],
+    } for ch in plant_channels]
     return device, channels
 
 
@@ -262,8 +288,10 @@ def main() -> None:
     device, channels = build_device(plant_channels, port)
     site = {
         "site": {
+            "site_id": str(sc.get("site_id") or sc["name"]).strip(),
             "name": sc["site_name"], "state": sc["state"], "timezone": sc["timezone"],
             "device": "simulator", "industries": [sc["industry"]],
+            "industry_name": sc.get("industry_name", ""),
             "attributes": sc.get("attributes") or {},
         },
         "channels": channels,

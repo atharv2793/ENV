@@ -1,22 +1,49 @@
--- OCEMS schema for a DAS that publishes 1-minute and 15-minute values.
--- Run once in the "ocems" database (Query Tool, F5).
+-- OCEMS schema. Run once in the "ocems" database (Query Tool, F5).
 -- WARNING: this drops all existing data in these tables.
+--
+-- Every measurement table is keyed by site_id as well as station_id, so several
+-- factories can share one database without their stations colliding.
 
 -- Views first (they depend on the tables)
-DROP VIEW  IF EXISTS v_block_compare;
-DROP VIEW  IF EXISTS v_daily_availability;
+DROP VIEW IF EXISTS v_block_compare;
+DROP VIEW IF EXISTS v_daily_availability;
+DROP VIEW IF EXISTS v_halfhour_capture;
+DROP VIEW IF EXISTS v_minute_labeled;
 
 -- Tables
-DROP TABLE IF EXISTS das_block_values;
+DROP TABLE IF EXISTS upload_log;
+DROP TABLE IF EXISTS collector_health;
+DROP TABLE IF EXISTS station_metadata;
 DROP TABLE IF EXISTS block_15min_readings;
+DROP TABLE IF EXISTS das_block_values;
 DROP TABLE IF EXISTS minute_values;
-DROP TABLE IF EXISTS tag_readings;
-DROP TABLE IF EXISTS minute_readings;
-DROP TABLE IF EXISTS ingest_batches;
+DROP TABLE IF EXISTS sites;
 
--- 1-minute values as published by the DAS (one row per channel per minute)
+-- One row per factory / site
+CREATE TABLE sites (
+    site_id       VARCHAR(40)  PRIMARY KEY,
+    name          VARCHAR(120) NOT NULL,
+    state         VARCHAR(20)  NOT NULL,
+    timezone      VARCHAR(40)  NOT NULL,
+    industry_code VARCHAR(20),
+    updated_at    TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+
+-- Station labels stored per site: typed in onboarding or read from the DAS.
+CREATE TABLE station_metadata (
+    site_id       VARCHAR(40)  NOT NULL,
+    station_id    VARCHAR(40)  NOT NULL,
+    industry_name VARCHAR(120) NOT NULL,
+    station_type  VARCHAR(10)  NOT NULL,
+    process_name  VARCHAR(120) NOT NULL,
+    read_at       TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    PRIMARY KEY (site_id, station_id)
+);
+
+-- 1-minute values as published by the DAS (one row per site + channel + minute)
 CREATE TABLE minute_values (
     id               BIGSERIAL PRIMARY KEY,
+    site_id          VARCHAR(40)      NOT NULL,
     station_id       VARCHAR(40)      NOT NULL,
     station_type     VARCHAR(10)      NOT NULL,
     parameter_code   VARCHAR(15)      NOT NULL,
@@ -27,14 +54,15 @@ CREATE TABLE minute_values (
     expected_samples SMALLINT         NOT NULL,
     status_code      CHAR(1)          NOT NULL CHECK (status_code IN ('U', 'C', 'Z', 'M', 'D', 'F')),
     computed_at      TIMESTAMPTZ      NOT NULL DEFAULT now(),
-    CONSTRAINT uq_minute_value UNIQUE (station_id, parameter_code, minute_ts),
+    CONSTRAINT uq_minute_value UNIQUE (site_id, station_id, parameter_code, minute_ts),
     CONSTRAINT chk_minute_value_only_valid CHECK (status_code = 'U' OR value IS NULL)
 );
-CREATE INDEX idx_minute_ts ON minute_values (minute_ts);
+CREATE INDEX idx_minute_site_ts ON minute_values (site_id, minute_ts);
 
 -- 15-minute values as published by the DAS
 CREATE TABLE das_block_values (
     id              BIGSERIAL PRIMARY KEY,
+    site_id         VARCHAR(40)      NOT NULL,
     station_id      VARCHAR(40)      NOT NULL,
     station_type    VARCHAR(10)      NOT NULL,
     parameter_code  VARCHAR(15)      NOT NULL,
@@ -44,13 +72,15 @@ CREATE TABLE das_block_values (
     value           DOUBLE PRECISION NULL,
     status_code     CHAR(1)          NOT NULL CHECK (status_code IN ('U', 'C', 'Z', 'M', 'D', 'F')),
     computed_at     TIMESTAMPTZ      NOT NULL DEFAULT now(),
-    CONSTRAINT uq_das_block UNIQUE (station_id, parameter_code, block_start),
+    CONSTRAINT uq_das_block UNIQUE (site_id, station_id, parameter_code, block_start),
     CONSTRAINT chk_das_block_value CHECK (status_code = 'U' OR value IS NULL)
 );
 
--- 15-minute blocks computed by us from minute_values, using the state's block rule
+-- 15-minute blocks computed by the gateway from the DAS's own minute values.
+-- This is the audit trail for the DAS's 15-minute register: compare in v_block_compare.
 CREATE TABLE block_15min_readings (
     id              BIGSERIAL PRIMARY KEY,
+    site_id         VARCHAR(40)      NOT NULL,
     station_id      VARCHAR(40)      NOT NULL,
     monitoring_type VARCHAR(10)      NOT NULL,
     parameter_code  VARCHAR(15)      NOT NULL,
@@ -62,25 +92,128 @@ CREATE TABLE block_15min_readings (
     total_minutes   SMALLINT         NOT NULL,
     status_code     CHAR(1)          NOT NULL CHECK (status_code IN ('U', 'F')),
     computed_at     TIMESTAMPTZ      NOT NULL DEFAULT now(),
-    CONSTRAINT uq_block UNIQUE (station_id, parameter_code, block_start),
+    CONSTRAINT uq_block UNIQUE (site_id, station_id, parameter_code, block_start),
     CONSTRAINT chk_block_value_only_valid CHECK (status_code = 'U' OR value IS NULL)
 );
 
--- Daily availability per parameter (1440 minutes per day), from the DAS minute values
+-- One row per collector: proves the gateway itself is running and records DAS health.
+CREATE TABLE collector_health (
+    site_id         VARCHAR(40) NOT NULL,
+    device          VARCHAR(60) NOT NULL,
+    last_cycle_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_ok_at      TIMESTAMPTZ,
+    last_error      TEXT,
+    heartbeat       BIGINT,
+    minute_seq      BIGINT,
+    missed_minutes  INTEGER     NOT NULL DEFAULT 0,
+    faulty_channels INTEGER     NOT NULL DEFAULT 0,
+    PRIMARY KEY (site_id, device)
+);
+
+-- What the uploader has already sent to the CPCB/MPCB portal.
+CREATE TABLE upload_log (
+    site_id        VARCHAR(40)  NOT NULL,
+    station_id     VARCHAR(40)  NOT NULL,
+    parameter_code VARCHAR(15)  NOT NULL,
+    block_start    TIMESTAMPTZ  NOT NULL,
+    status         VARCHAR(10)  NOT NULL CHECK (status IN ('sent', 'failed')),
+    attempts       INTEGER      NOT NULL DEFAULT 1,
+    last_error     TEXT,
+    updated_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    PRIMARY KEY (site_id, station_id, parameter_code, block_start)
+);
+
+-- Minute values with their labels, so queries can filter by industry or process
+CREATE VIEW v_minute_labeled AS
+SELECT
+    m.site_id,
+    m.minute_ts,
+    m.station_id,
+    s.industry_name,
+    s.process_name,
+    m.parameter_code,
+    m.unit,
+    m.value,
+    m.valid_samples,
+    m.expected_samples,
+    m.status_code
+FROM minute_values m
+LEFT JOIN station_metadata s
+       ON s.site_id = m.site_id
+      AND s.station_id = m.station_id;
+
+-- Daily availability per parameter.
+-- Calibration ('C', 'Z') and maintenance ('M') minutes are removed from the denominator:
+-- CPCB says those periods must not count against the data capture rate.
+-- 85% is the CPCB requirement on the resulting availability_pct.
 CREATE VIEW v_daily_availability AS
 SELECT
+    m.site_id,
+    m.station_id,
+    m.parameter_code,
+    (m.minute_ts AT TIME ZONE COALESCE(s.timezone, 'Asia/Kolkata'))::date AS report_day,
+    COUNT(*)                                              AS minutes_recorded,
+    COUNT(*) FILTER (WHERE m.status_code = 'U')           AS valid_minutes,
+    COUNT(*) FILTER (WHERE m.status_code = 'C')           AS calibration_minutes,
+    COUNT(*) FILTER (WHERE m.status_code = 'Z')           AS zero_calibration_minutes,
+    COUNT(*) FILTER (WHERE m.status_code = 'M')           AS maintenance_minutes,
+    COUNT(*) FILTER (WHERE m.status_code = 'D')           AS drift_minutes,
+    COUNT(*) FILTER (WHERE m.status_code = 'F')           AS fault_minutes,
+    ROUND(
+        100.0 * COUNT(*) FILTER (WHERE m.status_code = 'U')
+        / NULLIF(1440 - COUNT(*) FILTER (WHERE m.status_code IN ('C', 'Z', 'M')), 0), 2
+    ) AS availability_pct
+FROM minute_values m
+LEFT JOIN sites s ON s.site_id = m.site_id
+GROUP BY m.site_id, m.station_id, m.parameter_code, report_day;
+
+-- Half-hour capture rule (CPCB): at least 75% valid minutes and no more than
+-- one-third missing minutes. Expressed as 22 of 30 valid and at most 10
+-- missing. Calibration ('C', 'Z') and maintenance ('M') minutes are excluded
+-- from the denominator, so they neither help nor hurt capture.
+CREATE VIEW v_halfhour_capture AS
+WITH half_hours AS (
+    SELECT
+        site_id,
+        station_id,
+        parameter_code,
+        date_bin(INTERVAL '30 minutes', minute_ts,
+                 TIMESTAMPTZ '2000-01-01 00:00:00+05:30') AS half_hour_start,
+        COUNT(*)                                      AS minutes_recorded,
+        COUNT(*) FILTER (WHERE status_code = 'U')     AS valid_minutes,
+        COUNT(*) FILTER (WHERE status_code = 'C')     AS calibration_minutes,
+        COUNT(*) FILTER (WHERE status_code = 'Z')     AS zero_calibration_minutes,
+        COUNT(*) FILTER (WHERE status_code = 'M')     AS maintenance_minutes
+    FROM minute_values
+    GROUP BY site_id, station_id, parameter_code, half_hour_start
+)
+SELECT
+    site_id,
     station_id,
     parameter_code,
-    (minute_ts AT TIME ZONE 'Asia/Kolkata')::date                       AS report_day,
-    COUNT(*)                                                            AS minutes_recorded,
-    COUNT(*) FILTER (WHERE status_code = 'U')                           AS valid_minutes,
-    ROUND(100.0 * COUNT(*) FILTER (WHERE status_code = 'U') / 1440, 2)  AS availability_pct
-FROM minute_values
-GROUP BY station_id, parameter_code, report_day;
+    half_hour_start,
+    minutes_recorded,
+    valid_minutes,
+    calibration_minutes,
+    zero_calibration_minutes,
+    maintenance_minutes,
+    (30 - calibration_minutes - zero_calibration_minutes - maintenance_minutes)
+        AS effective_minutes,
+    (30 - minutes_recorded) AS missing_minutes,
+    (CEIL((30 - calibration_minutes - zero_calibration_minutes - maintenance_minutes)
+          * 22.0 / 30.0))::int AS required_valid_minutes,
+    (30 - calibration_minutes - zero_calibration_minutes - maintenance_minutes > 0
+     AND valid_minutes >= CEIL((30 - calibration_minutes - zero_calibration_minutes
+                               - maintenance_minutes) * 22.0 / 30.0)
+     AND (30 - minutes_recorded) <= FLOOR((30 - calibration_minutes - zero_calibration_minutes
+                                          - maintenance_minutes) * 10.0 / 30.0))
+        AS half_hour_valid
+FROM half_hours;
 
--- DAS block next to our computed block, with the difference
+-- DAS block next to the gateway's recomputed block, with the difference
 CREATE VIEW v_block_compare AS
 SELECT
+    d.site_id,
     d.station_id,
     d.parameter_code,
     d.block_start,
@@ -91,13 +224,11 @@ SELECT
     ROUND(ABS(d.value - b.value)::numeric, 4) AS difference
 FROM das_block_values d
 LEFT JOIN block_15min_readings b
-       ON b.station_id     = d.station_id
+       ON b.site_id        = d.site_id
+      AND b.station_id     = d.station_id
       AND b.parameter_code = d.parameter_code
       AND b.block_start    = d.block_start;
 
 -- Let the gateway user (ocems) read and write everything
 GRANT ALL ON ALL TABLES IN SCHEMA public TO ocems;
 GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO ocems;
-
-
-

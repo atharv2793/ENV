@@ -3,6 +3,7 @@
 # FLOW is kept as the supporting measurement. Limits come from config/compliance/industries.yaml.
 scenario:
   name: distillery_demo
+  site_id: distillery_demo
   industry: DISTILLERY
   industry_name: "Distillery (molasses-based alcohol, with effluent treatment)"
   timezone: Asia/Kolkata
