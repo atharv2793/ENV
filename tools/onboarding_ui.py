@@ -513,70 +513,8 @@ def validate_texts(site_text: str, device_text: str, state_name: str, industry: 
     return profile, errors
 
 
-def example_rows() -> list:
-    """Loads the current simulator site/device files into channel rows (v2 layout or legacy tags)."""
-    site_path = SITES_DIR / "simulator_site.yaml"
-    if not site_path.exists():
-        return default_rows()
-    site_raw = yaml.safe_load(site_path.read_text(encoding="utf-8")) or {}
-    device_name = str((site_raw.get("site") or {}).get("device") or "simulator")
-    device_path = DEVICES_DIR / f"{device_name}.yaml"
-    if not device_path.exists():
-        return default_rows()
-    device_raw = yaml.safe_load(device_path.read_text(encoding="utf-8")) or {}
-    d = device_raw.get("device") or {}
-    rows = []
-    if "layout" in d:
-        layout = d["layout"]
-        fields = {str(k): int(v) for k, v in (layout.get("fields") or {}).items()}
-        base, stride = int(layout.get("base", 0)), int(layout.get("stride", 0))
-        smap = layout.get("status_map") or {}
-        smap_text = _status_text(smap)
-        for i, ch in enumerate(site_raw.get("channels") or []):
-            idx = int(ch.get("index", i))
-            b = base + idx * stride
-            rows.append({
-                "station": ch.get("station", ""), "type": ch.get("type", "STACK"),
-                "process": ch.get("process", ""), "parameter": ch.get("parameter", ""),
-                "pollutant": ch.get("pollutant", ch.get("parameter", "")),
-                "unit": ch.get("unit", ""),
-                "minute_addr": b + fields.get("minute_value", 0),
-                "minute_status_addr": b + fields["minute_status"] if "minute_status" in fields else None,
-                "minute_ts_addr": b + fields["minute_ts"],
-                "block_addr": b + fields["block_value"] if "block_value" in fields else None,
-                "block_status_addr": b + fields["block_status"] if "block_status" in fields else None,
-                "block_ts_addr": b + fields["block_ts"] if "block_ts" in fields else None,
-                "datatype": layout.get("value_datatype", "float32"),
-                "word_order": layout.get("value_word_order", "ABCD"),
-                "status_map": smap_text,
-                "scale": ch.get("scale", layout.get("scale", 1.0)),
-                "offset": ch.get("offset", layout.get("offset", 0.0)),
-                "min": ch.get("min"), "max": ch.get("max"),
-            })
-        return rows or default_rows()
 
-    tags = {str(t["key"]): t for t in (device_raw.get("tags") or [])}
-    for ch in site_raw.get("channels") or []:
-        mt = tags.get(str(ch.get("minute")), {})
-        mts = tags.get(str(ch.get("minute_ts")), {})
-        bt = tags.get(str(ch.get("block")), {})
-        bts = tags.get(str(ch.get("block_ts")), {})
-        smap = mt.get("status_map") or {}
-        rows.append({
-            "station": ch.get("station", ""), "type": ch.get("type", "STACK"),
-            "process": ch.get("process", ""), "parameter": ch.get("parameter", ""),
-            "pollutant": ch.get("pollutant", ch.get("parameter", "")),
-            "unit": ch.get("unit", ""),
-            "minute_addr": mt.get("address"), "minute_status_addr": mt.get("status_address"),
-            "minute_ts_addr": mts.get("address"), "block_addr": bt.get("address"),
-            "block_status_addr": bt.get("status_address"), "block_ts_addr": bts.get("address"),
-            "datatype": mt.get("datatype", "float32"),
-            "word_order": _word_order(mt.get("word_order", "ABCD")),
-            "status_map": _status_text(smap),
-            "scale": mt.get("scale", 1.0), "offset": mt.get("offset", 0.0),
-            "min": mt.get("min"), "max": mt.get("max"),
-        })
-    return rows or default_rows()
+
 
 
 # ---- UI -------------------------------------------------------------------
@@ -1166,7 +1104,7 @@ def page_onboarding() -> None:
         if "rows_df" not in st.session_state:
             st.session_state.rows_df = _rows_df(default_rows())
 
-        b1, b2, b3 = st.columns([1.4, 1.4, 1])
+        b1, b2 = st.columns([1.4, 1])
         with b1:
             if st.button("Load from selected industry", disabled=(industry == "(none)")):
                 st.session_state.rows_df = _rows_df(industry_channel_rows(industry, selected_conditions))
@@ -1174,12 +1112,6 @@ def page_onboarding() -> None:
                 st.session_state.pop("tested_for", None)
                 st.session_state.pop("validated_for", None)
         with b2:
-            if st.button("Load example from simulator files"):
-                st.session_state.rows_df = _rows_df(example_rows())
-                st.session_state.ch_version += 1
-                st.session_state.pop("tested_for", None)
-                st.session_state.pop("validated_for", None)
-        with b3:
             if st.button("Clear rows"):
                 st.session_state.rows_df = _rows_df(default_rows())
                 st.session_state.ch_version += 1

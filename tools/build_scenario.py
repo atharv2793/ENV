@@ -3,10 +3,10 @@ excursions are derived from the government limits in config/compliance/industrie
 
     python -m tools.build_scenario scenarios/distillery.yaml [--port 5020]
 
-Writes:
-  config/plant_config.yaml          simulator plant (raw, pre-O2-correction values)
-  config/devices/simulator.yaml     Modbus map (published values)
-  config/sites/simulator_site.yaml  channels, pollutant codes, attributes, industry
+Writes an isolated runtime bundle under .runtime/sim/scenario_<name>/:
+  plant_config.yaml   simulator plant (raw, pre-O2-correction values)
+  <site_id>_sim.yaml  Modbus map (published values)
+  site.yaml           generated scenario site (never added to config/sites)
 """
 import re
 import sys
@@ -375,24 +375,18 @@ def main() -> None:
         i = args.index("--port")
         port = int(args[i + 1])
         args = args[:i] + args[i + 2:]
+    runtime = write_scenario_runtime(args[0], port=port)
+    raw = resolve_scenario(args[0])
+    sc = raw["scenario"]
     bundle = build_scenario_bundle(args[0], port)
-    raw, sc = bundle["raw"], bundle["scenario"]
     plant = bundle["plant"]
-
-    Path("config").mkdir(exist_ok=True)
-    with open("config/plant_config.yaml", "w", encoding="utf-8") as f:
-        yaml.safe_dump(plant, f, sort_keys=False, allow_unicode=True)
-
-    Path("config/devices").mkdir(parents=True, exist_ok=True)
-    Path("config/sites").mkdir(parents=True, exist_ok=True)
-    with open("config/devices/simulator.yaml", "w", encoding="utf-8") as f:
-        yaml.safe_dump(bundle["device"], f, sort_keys=False, allow_unicode=True)
-    with open("config/sites/simulator_site.yaml", "w", encoding="utf-8") as f:
-        yaml.safe_dump(bundle["site"], f, sort_keys=False, allow_unicode=True)
 
     print(f"Scenario {sc['name']}: {len(plant['stations'])} units, {bundle['channel_count']} channels\n")
     print_summary(raw)
-    print("\nWrote config/plant_config.yaml, config/devices/simulator.yaml, config/sites/simulator_site.yaml")
+    print(f"\nWrote runtime config in {runtime['config_dir']}")
+    print(f"  {runtime['plant_config']}")
+    print(f"  {runtime['device_path']}")
+    print(f"  {runtime['site_path']}")
 
 
 if __name__ == "__main__":

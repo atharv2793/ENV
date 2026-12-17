@@ -6,8 +6,6 @@ plus the industry name and each station's process name, and the scenario's plann
 import argparse
 import asyncio
 import logging
-import subprocess
-import sys
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -19,7 +17,7 @@ from das_simulator import metadata_map as mm
 from das_simulator.das_engine import DasEngine
 from das_simulator.modbus_server import ModbusDatastore, run_server
 from das_simulator.simulator import PlantSimulator, RawSample
-from tools.build_scenario import resolve_scenario
+from tools.build_scenario import resolve_scenario, write_scenario_runtime
 
 log = logging.getLogger("scenario")
 
@@ -83,10 +81,9 @@ async def main() -> None:
         if not plant_path.exists():
             raise SystemExit(f"missing runtime plant config: {plant_path}")
     else:
-        # Writes config/plant_config.yaml, config/devices/simulator.yaml and config/sites/simulator_site.yaml
-        subprocess.run([sys.executable, "-m", "tools.build_scenario", a.scenario,
-                        "--port", str(a.port)], check=True)
-        plant_path = Path("config/plant_config.yaml")
+        # Build into an isolated runtime directory so no demo site is added to config/sites.
+        runtime = write_scenario_runtime(a.scenario, port=a.port)
+        plant_path = Path(runtime["config_dir"]) / "plant_config.yaml"
     plant = load_plant_config(plant_path)
     rules = load_state(sc["state"])
     n = len(plant.channels)

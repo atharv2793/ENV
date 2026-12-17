@@ -41,8 +41,7 @@ No Python changes are needed for a standard DAS or state.
     │   ├── plant_config.yaml        simulator plant (stations, templates, simulation)
     │   ├── compliance/industries.yaml  limits per industry (used to build scenarios)
     │   ├── states/cpcb_mpcb.yaml    flags, 75% rules, 15-min block, grace, O2 limit
-    │   ├── devices/simulator.yaml   generated simulator DAS map (profile_version: 2)
-    │   └── sites/simulator_site.yaml  generated simulator site
+    │   └── sites/<factory>/...      onboarded factory site + device YAML (no demo site)
     ├── scenarios/                   distillery.yaml, sugar.yaml (simulator scenarios)
     ├── common/
     │   ├── device_profile.py        loads site + device files (v2 layout or legacy tags)
