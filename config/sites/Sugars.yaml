@@ -1,0 +1,65 @@
+site:
+  site_id: Sugars
+  name: Sugars
+  state: CPCB_MPCB
+  timezone: Asia/Kolkata
+  device: Sugars
+  industries:
+  - SUGAR
+  industry_name: Sugar Industry
+  attributes: {}
+  address: pune
+  state_name: Maharashtra
+  conditions:
+    EFFLUENT:
+      discharge_type: Disposal in Surface Water
+channels:
+- index: 0
+  station: SUGAR_STACK_EMISSION
+  type: STACK
+  process: Stack Emission Monitoring
+  parameter: PM
+  pollutant: PM
+  unit: mg/Nm3
+  max: 150.0
+- index: 1
+  station: SUGAR_FINAL_TREATED
+  type: EFFLUENT
+  process: Final Treated Effluent Outlet
+  parameter: pH
+  pollutant: pH
+  unit: pH
+  min: 5.5
+  max: 8.5
+- index: 2
+  station: SUGAR_FINAL_TREATED
+  type: EFFLUENT
+  process: Final Treated Effluent Outlet
+  parameter: TSS
+  pollutant: TSS
+  unit: mg/L
+  max: 30.0
+- index: 3
+  station: SUGAR_FINAL_TREATED
+  type: EFFLUENT
+  process: Final Treated Effluent Outlet
+  parameter: BOD
+  pollutant: BOD
+  unit: mg/L
+  max: 30.0
+- index: 4
+  station: SUGAR_FINAL_TREATED
+  type: EFFLUENT
+  process: Final Treated Effluent Outlet
+  parameter: OIL_GREASE
+  pollutant: oil_grease
+  unit: mg/L
+  max: 10.0
+- index: 5
+  station: SUGAR_FINAL_TREATED
+  type: EFFLUENT
+  process: Final Treated Effluent Outlet
+  parameter: TDS
+  pollutant: TDS
+  unit: mg/L
+  max: 2100.0
