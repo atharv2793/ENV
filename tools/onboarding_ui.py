@@ -1256,7 +1256,7 @@ def page_scanner() -> None:
                 unsigned = (words[0] << 16) | words[1]
                 signed = unsigned - 0x100000000 if unsigned >= 0x80000000 else unsigned
                 f32 = struct.unpack(">f", struct.pack(">HH", words[0], words[1]))[0]
-                row[f"float32 {order}"] = round(f32, 4) if math.isfinite(f32) else "NaN"
+                row[f"float32 {order}"] = round(f32, 4) if math.isfinite(f32) else None
                 row[f"uint32 {order}"] = unsigned
                 row[f"int32 {order}"] = signed
             pair_rows.append(row)
@@ -1273,7 +1273,7 @@ def page_scanner() -> None:
             for order in VALID_WORD_ORDERS:
                 words = words_for(values, order)
                 f64 = struct.unpack(">d", struct.pack(">HHHH", *words))[0]
-                row[f"float64 {order}"] = round(f64, 6) if math.isfinite(f64) else "NaN"
+                row[f"float64 {order}"] = round(f64, 6) if math.isfinite(f64) else None
                 unsigned = 0
                 for w in words:
                     unsigned = (unsigned << 16) | w

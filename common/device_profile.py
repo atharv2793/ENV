@@ -557,12 +557,15 @@ def resolve_site_path(path) -> Path:
 
 def _device_path(site_path: Path, device_name: str) -> Path:
     """A device file next to the site file (per-factory folders) or in config/devices."""
+    site_resolved = site_path.resolve()
     candidates = [
         site_path.parent / f"{device_name}.yaml",
         site_path.parent / "devices" / f"{device_name}.yaml",
         DEVICES_DIR / f"{device_name}.yaml",
     ]
     for candidate in candidates:
+        if candidate.resolve() == site_resolved:
+            continue
         if candidate.exists():
             return candidate
     raise FileNotFoundError(

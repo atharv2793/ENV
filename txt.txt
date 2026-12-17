@@ -180,3 +180,69 @@ FACTORY (the only thing a real site changes)
    v_daily_availability   valid minutes / 1440, C/Z/M excluded
    v_halfhour_capture     22-of-30 rule, ≤10 missing
    v_block_compare        das 15-min vs audited 15-min + difference
+
+
+
+
+
+simulator_site.yaml
+site:
+  site_id: sugar_demo
+  name: Demo sugar mill (simulated)
+  state: CPCB_MPCB
+  timezone: Asia/Kolkata
+  device: simulator
+  industries:
+  - SUGAR
+  industry_name: Sugar Industry
+  attributes:
+    discharge_type: Disposal in Surface Water
+channels:
+- index: 0
+  station: SUGAR_BOILER_STACK
+  type: STACK
+  parameter: PM
+  pollutant: PM
+  unit: mg/Nm3
+  min: 36.0
+  max: 210.0
+- index: 1
+  station: SUGAR_ETP_OUTLET
+  type: EFFLUENT
+  parameter: pH
+  pollutant: pH
+  unit: pH
+  min: 4.9
+  max: 9.1
+- index: 2
+  station: SUGAR_ETP_OUTLET
+  type: EFFLUENT
+  parameter: TSS
+  pollutant: TSS
+  unit: mg/L
+  min: 7.199999999999999
+  max: 42.0
+- index: 3
+  station: SUGAR_ETP_OUTLET
+  type: EFFLUENT
+  parameter: BOD
+  pollutant: BOD
+  unit: mg/L
+  min: 7.199999999999999
+  max: 42.0
+- index: 4
+  station: SUGAR_ETP_OUTLET
+  type: EFFLUENT
+  parameter: OIL_GREASE
+  pollutant: oil_grease
+  unit: mg/L
+  min: 2.4
+  max: 14.0
+- index: 5
+  station: SUGAR_ETP_OUTLET
+  type: EFFLUENT
+  parameter: TDS
+  pollutant: TDS
+  unit: mg/L
+  min: 504.0
+  max: 2940.0
