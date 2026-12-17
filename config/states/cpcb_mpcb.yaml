@@ -1,5 +1,8 @@
 state: CPCB_MPCB
 timezone: Asia/Kolkata
+board: Maharashtra Pollution Control Board
+geographic_states:
+  - Maharashtra
 
 # The database constraints use these six codes. Changing a code needs a schema change.
 flags:

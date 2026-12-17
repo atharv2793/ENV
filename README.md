@@ -84,30 +84,31 @@ In PGAdmin, create the database once:
     CREATE DATABASE ocems OWNER ocems;
 
 Then run `sql/schema.sql` in the `ocems` database Query Tool (F5). **Warning:** it drops
-and recreates the tables.
+and recreates the tables. On an existing database, apply the additive company-info
+migration instead (no data is dropped):
+
+    sql/migrate_add_company_info.sql
 
 ## Run the simulator end to end
 
 Run every command from the project root.
 
-    # 1. Build the simulator config and start the scenario DAS
-    python -m das_simulator.run_scenario scenarios/distillery.yaml --port 5020
+    # 1. Generate generic simulator config from an onboarded site and start it
+    python -m tools.build_site_sim config/sites/<site>/site.yaml --port 5030
+    python -m das_simulator.run_site --config-dir .runtime/sim/<site_id> --port 5030
 
-    # 2. Validate and store (Terminal 2)
-    python -m tools.validate_site config/sites/simulator_site.yaml
+    # 2. Collect from the generated runtime site file (Terminal 2)
     $env:DB_DSN="postgresql://ocems:ocems@localhost:5432/ocems"
-    python -m gateway.collector config/sites/simulator_site.yaml
+    python -m gateway.collector .runtime/sim/<site_id>/site.yaml
 
-    # 3. Read-only console (Terminal 3)
-    streamlit run tools/receiver_ui.py
+    # 3. Unified console (Terminal 3)
+    streamlit run app.py
 
-To generate the config files without starting the server:
-
-    python -m tools.build_scenario scenarios/distillery.yaml --port 5020
-
-`--port` is written into `config/devices/simulator.yaml`, so the simulator and gateway
-stay consistent. Other scenarios: `scenarios/sugar.yaml` (sugar boiler stack, PM only,
-limit 150 mg/Nm3).
+The generated runtime site file under `.runtime/sim/<site_id>/site.yaml` points at the
+simulator's assigned port, so the simulator and collector stay consistent. In the UI
+(**Collector & Simulator** page), the **Simulators** section shows exactly three
+simulators: **Sugar**, **Distillery** and **General** (parameter-driven from an onboarded
+site).
 
 To test another host/port, edit the device connection or override it in the site file:
 
@@ -119,15 +120,38 @@ To test another host/port, edit the device connection or override it in the site
 
     streamlit run tools/onboarding_ui.py
 
-The wizard collects what a real DAS cannot tell us automatically: factory name, site ID,
-state rules, timezone, industry, attributes, connection (TCP/RTU), address convention,
-and per-channel register addresses, datatype, word order, status map, scale/range plus
-station, process, pollutant and unit.
+The wizard collects what a real DAS cannot tell us automatically: company/factory name,
+site ID, address, city, district, geographic state (mapped to a `config/states/*.yaml`
+board file), timezone, industry + conditions/process (e.g. effluent disposal in surface
+water or on land), attributes, connection (TCP/RTU), address convention, and per-channel
+register addresses, datatype, word order, status map, scale/range plus station, process
+(e.g. Boiler stack, ETP Outlet, STP Outlet), pollutant and unit.
 
 Flow: **1. Validate** (offline) -> **2. Test connection (read-only)** (live) -> **3. Save
-files**. It writes a `profile_version: 2` device file and a site file with `site_id`,
-either to `config/devices/<device>.yaml` + `config/sites/<site>.yaml` or to a per-factory
-folder `config/sites/<site>/site.yaml` with the device file next to it.
+files**. It writes a `profile_version: 2` device file and a site file with `site_id` and
+company intro fields, either to `config/devices/<device>.yaml` +
+`config/sites/<site>.yaml` or to a per-factory folder `config/sites/<site>/site.yaml`
+with the device file next to it. When PostgreSQL is reachable, the company intro and
+conditions are also upserted into `sites` immediately; otherwise the collector upserts
+them when it starts.
+
+## General simulator from an onboarded site
+
+The simulator is parameter-driven, not industry-driven. Simulation reference values live
+in `config/compliance/parameters.yaml` (editable, seeded from the existing
+DISTILLERY/SUGAR reference data). Compliance limits for reports still come live from
+`config/compliance/industries.yaml`.
+
+    # Generate per-site simulator configs under .runtime/sim/<site_id>/
+    python -m tools.build_site_sim config/sites/<site>/site.yaml --port 5030
+
+    # Run that generated simulator (same DAS engine and Modbus registers)
+    python -m das_simulator.run_site --config-dir .runtime/sim/<site_id> --port 5030
+
+In the unified console (`streamlit run app.py`, **Collector & Simulator**) there are
+exactly three simulator cards: **Sugar**, **Distillery** (isolated scenario configs under
+`.runtime/sim/scenario_<name>/`) and **General** (choose an onboarded site). All three can
+run simultaneously on different automatically allocated ports along with site collectors.
 
 The sidebar **Register scanner** reads holding (FC3) or input (FC4) registers, honours
 the documented address base (0, 1, 40001), and shows raw words plus interpretations for

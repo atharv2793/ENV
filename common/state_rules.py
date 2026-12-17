@@ -78,3 +78,48 @@ def load_state_rules(path) -> StateRules:
 def load_state(name: str) -> StateRules:
     """'CPCB_MPCB' -> config/states/cpcb_mpcb.yaml"""
     return load_state_rules(STATES_DIR / f"{name.lower()}.yaml")
+
+
+def list_state_files() -> list[Path]:
+    """All state rule files in config/states (one file per state board)."""
+    if not STATES_DIR.exists():
+        return []
+    return sorted(list(STATES_DIR.glob("*.yaml")) + list(STATES_DIR.glob("*.yml")))
+
+
+def list_state_metadata() -> list[dict]:
+    """Return [{name, file, board, geographic_states, timezone}] for every state file."""
+    out = []
+    for path in list_state_files():
+        try:
+            raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        except Exception:
+            raw = {}
+        geo = raw.get("geographic_states") or raw.get("states") or raw.get("geography") or []
+        if isinstance(geo, str):
+            geo = [geo]
+        out.append({
+            "name": str(raw.get("state") or path.stem.upper()),
+            "file": str(path),
+            "board": str(raw.get("board") or raw.get("state_board") or ""),
+            "geographic_states": [str(x) for x in geo],
+            "timezone": str(raw.get("timezone") or ""),
+        })
+    return out
+
+
+def match_state_for_geography(geographic_state: str) -> str | None:
+    """Map a company's geographic state (e.g. 'Karnataka') to a state rule file key.
+
+    State files declare `geographic_states: [Karnataka]`; matching is case-insensitive.
+    Returns the rules key (e.g. 'CPCB_KSPCB') or None when no file covers that state.
+    """
+    key = " ".join(str(geographic_state or "").strip().lower().split())
+    if not key:
+        return None
+    for entry in list_state_metadata():
+        candidates = [entry["name"], entry["board"], *entry["geographic_states"]]
+        for cand in candidates:
+            if " ".join(str(cand).strip().lower().split()) == key:
+                return entry["name"]
+    return None

@@ -9,6 +9,7 @@ import logging
 import subprocess
 import sys
 from datetime import datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from common import register_map as rm
@@ -70,16 +71,23 @@ async def main() -> None:
     ap.add_argument("scenario", help="scenario file, e.g. scenarios/distillery.yaml")
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=5020)
+    ap.add_argument("--config-dir", default=None,
+                    help="isolated runtime directory from tools.build_scenario.write_scenario_runtime")
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
-    # Writes config/plant_config.yaml, config/devices/simulator.yaml and config/sites/simulator_site.yaml
-    subprocess.run([sys.executable, "-m", "tools.build_scenario", a.scenario,
-                    "--port", str(a.port)], check=True)
-
     raw = resolve_scenario(a.scenario)
     sc = raw["scenario"]
-    plant = load_plant_config("config/plant_config.yaml")
+    if a.config_dir:
+        plant_path = Path(a.config_dir) / "plant_config.yaml"
+        if not plant_path.exists():
+            raise SystemExit(f"missing runtime plant config: {plant_path}")
+    else:
+        # Writes config/plant_config.yaml, config/devices/simulator.yaml and config/sites/simulator_site.yaml
+        subprocess.run([sys.executable, "-m", "tools.build_scenario", a.scenario,
+                        "--port", str(a.port)], check=True)
+        plant_path = Path("config/plant_config.yaml")
+    plant = load_plant_config(plant_path)
     rules = load_state(sc["state"])
     n = len(plant.channels)
 

@@ -293,23 +293,11 @@ def print_summary(raw: dict) -> None:
               f"from minute {e['start_minute']} for {e['duration_minutes']} min")
 
 
-def main() -> None:
-    args = sys.argv[1:]
-    if not args:
-        print("usage: python -m tools.build_scenario scenarios/<scenario>.yaml [--port 5020]")
-        sys.exit(1)
-    port = 5020
-    if "--port" in args:
-        i = args.index("--port")
-        port = int(args[i + 1])
-        args = args[:i] + args[i + 2:]
-    raw = resolve_scenario(args[0])
+def build_scenario_bundle(scenario_path, port: int = 5020) -> dict:
+    """Return plant/device/site config dicts for one scenario."""
+    raw = resolve_scenario(scenario_path)
     sc = raw["scenario"]
-
     plant = build_plant(raw)
-    Path("config").mkdir(exist_ok=True)
-    with open("config/plant_config.yaml", "w", encoding="utf-8") as f:
-        yaml.safe_dump(plant, f, sort_keys=False, allow_unicode=True)
 
     plant_channels, idx = [], 0
     for u in raw["units_of_operation"]:
@@ -332,14 +320,77 @@ def main() -> None:
         },
         "channels": channels,
     }
+    return {
+        "raw": raw,
+        "scenario": sc,
+        "plant": plant,
+        "device": device,
+        "site": site,
+        "channels": channels,
+        "channel_count": len(plant_channels),
+    }
+
+
+def write_scenario_runtime(scenario_path, port: int = 5020, out_dir=None) -> dict:
+    """Write an isolated runtime config for a scenario under .runtime/sim/scenario_<name>/.
+
+    Keeping sugar and distillery in separate directories lets both run at the same time
+    on different ports without overwriting each other's device/site files.
+    """
+    bundle = build_scenario_bundle(scenario_path, port=int(port))
+    sc = bundle["scenario"]
+    stem = Path(scenario_path).stem
+    site_id = str(bundle["site"]["site"]["site_id"])
+    device_name = f"{site_id}_sim"
+    bundle["site"]["site"]["device"] = device_name
+    bundle["device"]["device"]["name"] = f"{sc['site_name']} (scenario simulator)"
+
+    run_dir = Path(out_dir) if out_dir is not None else Path(".runtime") / "sim" / f"scenario_{stem}"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    plant_path = run_dir / "plant_config.yaml"
+    device_path = run_dir / f"{device_name}.yaml"
+    site_path = run_dir / "site.yaml"
+    plant_path.write_text(yaml.safe_dump(bundle["plant"], sort_keys=False, allow_unicode=True), encoding="utf-8")
+    device_path.write_text(yaml.safe_dump(bundle["device"], sort_keys=False, allow_unicode=True), encoding="utf-8")
+    site_path.write_text(yaml.safe_dump(bundle["site"], sort_keys=False, allow_unicode=True), encoding="utf-8")
+    return {
+        "scenario": sc["name"],
+        "site_id": site_id,
+        "port": int(port),
+        "config_dir": str(run_dir),
+        "plant_config": str(plant_path),
+        "device_path": str(device_path),
+        "site_path": str(site_path),
+        "channel_count": bundle["channel_count"],
+    }
+
+
+def main() -> None:
+    args = sys.argv[1:]
+    if not args:
+        print("usage: python -m tools.build_scenario scenarios/<scenario>.yaml [--port 5020]")
+        sys.exit(1)
+    port = 5020
+    if "--port" in args:
+        i = args.index("--port")
+        port = int(args[i + 1])
+        args = args[:i] + args[i + 2:]
+    bundle = build_scenario_bundle(args[0], port)
+    raw, sc = bundle["raw"], bundle["scenario"]
+    plant = bundle["plant"]
+
+    Path("config").mkdir(exist_ok=True)
+    with open("config/plant_config.yaml", "w", encoding="utf-8") as f:
+        yaml.safe_dump(plant, f, sort_keys=False, allow_unicode=True)
+
     Path("config/devices").mkdir(parents=True, exist_ok=True)
     Path("config/sites").mkdir(parents=True, exist_ok=True)
     with open("config/devices/simulator.yaml", "w", encoding="utf-8") as f:
-        yaml.safe_dump(device, f, sort_keys=False, allow_unicode=True)
+        yaml.safe_dump(bundle["device"], f, sort_keys=False, allow_unicode=True)
     with open("config/sites/simulator_site.yaml", "w", encoding="utf-8") as f:
-        yaml.safe_dump(site, f, sort_keys=False, allow_unicode=True)
+        yaml.safe_dump(bundle["site"], f, sort_keys=False, allow_unicode=True)
 
-    print(f"Scenario {sc['name']}: {len(plant['stations'])} units, {len(plant_channels)} channels\n")
+    print(f"Scenario {sc['name']}: {len(plant['stations'])} units, {bundle['channel_count']} channels\n")
     print_summary(raw)
     print("\nWrote config/plant_config.yaml, config/devices/simulator.yaml, config/sites/simulator_site.yaml")
 

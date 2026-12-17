@@ -26,6 +26,12 @@ CREATE TABLE sites (
     state         VARCHAR(20)  NOT NULL,
     timezone      VARCHAR(40)  NOT NULL,
     industry_code VARCHAR(20),
+    industry_name VARCHAR(120),
+    address       TEXT,
+    city          VARCHAR(120),
+    district      VARCHAR(120),
+    state_name    VARCHAR(120),
+    conditions    JSONB        NOT NULL DEFAULT '{}'::jsonb,
     updated_at    TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 

@@ -212,3 +212,154 @@ industries:
                     limits:
 
                       max: 2100
+
+  STEEL:
+    name: "Steel Industry (Integrated Steel Plant)"
+
+    monitoring:
+
+      # ==================================================
+      # EFFLUENT MONITORING - OCEMS
+      # ==================================================
+
+      EFFLUENT:
+
+        units_of_operation:
+
+          # A. COKE OVEN
+          - unit_name: "Coke Oven"
+            stations:
+              - station_name: "Coke Oven Effluent Outlet"
+                monitoring_type: "OCEMS"
+                parameters:
+                  - id: "pH"
+                    name: "pH"
+                    unit: "pH"
+                    limits:
+                      min: 6.0
+                      max: 8.5
+
+                  - id: "TSS"
+                    name: "Suspended Solids"
+                    unit: "mg/L"
+                    limits:
+                      max: 100
+
+                  - id: "BOD"
+                    name: "Biochemical Oxygen Demand"
+                    description: "3 days at 27 degree Celsius"
+                    unit: "mg/L"
+                    limits:
+                      max: 30
+
+                  - id: "COD"
+                    name: "Chemical Oxygen Demand"
+                    unit: "mg/L"
+                    limits:
+                      max: 250
+
+                  - id: "oil_grease"
+                    name: "Oil and Grease"
+                    unit: "mg/L"
+                    limits:
+                      max: 10
+
+          # B. SINTERING PLANT
+          - unit_name: "Sintering Plant"
+            stations:
+              - station_name: "Sintering Plant Effluent Outlet"
+                monitoring_type: "OCEMS"
+                parameters:
+                  - id: "pH"
+                    name: "pH"
+                    unit: "pH"
+                    limits:
+                      min: 6.0
+                      max: 8.5
+
+                  - id: "TSS"
+                    name: "Suspended Solids"
+                    unit: "mg/L"
+                    limits:
+                      max: 100
+
+                  - id: "oil_grease"
+                    name: "Oil and Grease"
+                    unit: "mg/L"
+                    limits:
+                      max: 10
+
+          # C. BLAST FURNACE
+          - unit_name: "Blast Furnace"
+            stations:
+              - station_name: "Blast Furnace Effluent Outlet"
+                monitoring_type: "OCEMS"
+                parameters:
+                  - id: "pH"
+                    name: "pH"
+                    unit: "pH"
+                    limits:
+                      min: 6.0
+                      max: 8.5
+
+                  - id: "TSS"
+                    name: "Suspended Solids"
+                    unit: "mg/L"
+                    limits:
+                      max: 50
+
+                  - id: "oil_grease"
+                    name: "Oil and Grease"
+                    unit: "mg/L"
+                    limits:
+                      max: 10
+
+          # D. STEEL MAKING SHOP - BASIC OXYGEN FURNACE
+          - unit_name: "Steel Making Shop - Basic Oxygen Furnace"
+            stations:
+              - station_name: "Steel Making Shop Effluent Outlet"
+                monitoring_type: "OCEMS"
+                parameters:
+                  - id: "pH"
+                    name: "pH"
+                    unit: "pH"
+                    limits:
+                      min: 6.0
+                      max: 8.5
+
+                  - id: "TSS"
+                    name: "Suspended Solids"
+                    unit: "mg/L"
+                    limits:
+                      max: 100
+
+                  - id: "oil_grease"
+                    name: "Oil and Grease"
+                    unit: "mg/L"
+                    limits:
+                      max: 10
+
+          # E. ROLLING MILLS
+          - unit_name: "Rolling Mills"
+            stations:
+              - station_name: "Rolling Mill Effluent Outlet"
+                monitoring_type: "OCEMS"
+                parameters:
+                  - id: "pH"
+                    name: "pH"
+                    unit: "pH"
+                    limits:
+                      min: 6.0
+                      max: 9.0
+
+                  - id: "TSS"
+                    name: "Suspended Solids"
+                    unit: "mg/L"
+                    limits:
+                      max: 100
+
+                  - id: "oil_grease"
+                    name: "Oil and Grease"
+                    unit: "mg/L"
+                    limits:
+                      max: 10

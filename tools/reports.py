@@ -1,4 +1,9 @@
-"""Simple OCEMS compliance report generator (Emission / Effluent) with CSV, Excel & PDF exports."""
+"""OCEMS compliance report generator (Emission / Effluent) with CSV, Excel & PDF exports.
+
+Limits are resolved live from config/compliance/industries.yaml at report time using:
+industry + site conditions + station type + pollutant. If no industry limit matches,
+the channel's configured min/max range is used as a fallback and labelled as such.
+"""
 from __future__ import annotations
 
 import io
@@ -15,9 +20,14 @@ import pandas as pd
 import streamlit as st
 import yaml
 
+from common.compliance import (
+    format_conditions,
+    industry_parameter_preview,
+    match_preview_item,
+    site_conditions_from_meta,
+)
 from common.device_profile import SiteProfile, list_site_paths, load_site_profile, resolve_site_path, site_label
 from gateway.settings import Settings
-from tools.onboarding_ui import industry_parameter_preview
 
 STATUS_TEXT = {
     "U": "Valid",
@@ -28,6 +38,10 @@ STATUS_TEXT = {
     "F": "Fault / No Data",
 }
 
+LIMIT_SOURCE_INDUSTRY = "industry"
+LIMIT_SOURCE_CHANNEL = "channel"
+LIMIT_SOURCE_NONE = "none"
+
 
 def _site_yaml_meta(site_path: Path) -> dict:
     raw = yaml.safe_load(site_path.read_text(encoding="utf-8")) or {}
@@ -36,44 +50,130 @@ def _site_yaml_meta(site_path: Path) -> dict:
 
 def _conditions_for_preview(site_meta: dict) -> dict:
     """Convert site.conditions / site.attributes into {section: {field: value}} for limit lookup."""
-    conds = site_meta.get("conditions") or {}
-    out: dict = {}
-    if isinstance(conds, dict):
-        for k, v in conds.items():
-            if isinstance(v, dict):
-                out[str(k)] = dict(v)
-            elif "." in str(k):
-                sec, fld = str(k).split(".", 1)
-                out.setdefault(sec, {})[fld] = v
-            else:
-                out.setdefault("DEFAULT", {})[str(k)] = v
-    attrs = site_meta.get("attributes") or {}
-    if isinstance(attrs, dict) and attrs:
-        out.setdefault("DEFAULT", {}).update(attrs)
+    return site_conditions_from_meta(site_meta)
+
+
+def factory_information(profile: SiteProfile, site_meta: dict) -> dict:
+    """Basic factory intro shown in the page, Excel and PDF reports."""
+    meta = site_meta or {}
+    return {
+        "name": profile.name,
+        "site_id": profile.site_id,
+        "industry": profile.industry_name or ", ".join(profile.industries) or "-",
+        "industry_codes": ", ".join(profile.industries) or "-",
+        "conditions": meta.get("conditions") or {},
+        "conditions_text": format_conditions(meta),
+        "address": meta.get("address") or profile.address or "-",
+        "city": meta.get("city") or profile.city or "-",
+        "district": meta.get("district") or profile.district or "-",
+        "state_name": meta.get("state_name") or profile.state_name or "-",
+        "state_rules": profile.state,
+        "timezone": profile.timezone,
+    }
+
+
+def station_summary_rows(profile: SiteProfile) -> list[dict]:
+    """One row per station with type, process label (ETP/STP/stack) and monitored parameters."""
+    stations: dict = {}
+    order: list = []
+    for ch in profile.channels:
+        st_id = ch.station_id
+        if st_id not in stations:
+            stations[st_id] = {
+                "Station": st_id,
+                "Type": ch.station_type,
+                "Process": ch.process or "",
+                "Parameters": [],
+            }
+            order.append(st_id)
+        row = stations[st_id]
+        if not row["Process"] and ch.process:
+            row["Process"] = ch.process
+        label = ch.parameter + (f" ({ch.unit})" if ch.unit else "")
+        if label not in row["Parameters"]:
+            row["Parameters"].append(label)
+    out = []
+    for st_id in order:
+        row = stations[st_id]
+        out.append({
+            "Station": row["Station"],
+            "Type": row["Type"],
+            "Process": row["Process"] or "-",
+            "Parameters": ", ".join(row["Parameters"]),
+        })
     return out
 
 
-def resolve_channel_limits(profile: SiteProfile, site_meta: dict) -> dict[tuple[str, str], tuple[float | None, float | None]]:
-    """Return {(station_id, parameter): (limit_min, limit_max)} using industry compliance limits if available."""
-    ind_limits: dict[tuple[str, str], tuple[float | None, float | None]] = {}
-    ind_by_pol: dict[str, tuple[float | None, float | None]] = {}
+def _limit_source_label(source: str, industry_code: str = "") -> str:
+    if source == LIMIT_SOURCE_INDUSTRY:
+        return f"Industry limit ({industry_code})" if industry_code else "Industry limit"
+    if source == LIMIT_SOURCE_CHANNEL:
+        return "Channel range (fallback)"
+    return "No compliance limit configured"
+
+
+def resolve_channel_limit_details(profile: SiteProfile, site_meta: dict) -> dict[tuple[str, str], dict]:
+    """Resolve per-channel limits using industry + conditions + station type + pollutant.
+
+    Returns {(station_id, parameter): {min, max, source, source_label, industry_code}}.
+    Industry limits come live from industries.yaml; otherwise the channel min/max range is
+    used as a fallback, and when neither exists the source is 'none'.
+    """
+    preview_items: list[dict] = []
     selected = _conditions_for_preview(site_meta)
 
     for ind_code in profile.industries:
         for item in industry_parameter_preview(ind_code, selected):
-            pair = (item["min"], item["max"])
-            ind_limits[(item["type"], item["pollutant"].lower())] = pair
-            ind_by_pol[item["pollutant"].lower()] = pair
+            if item["min"] is None and item["max"] is None:
+                continue
+            preview_items.append({
+                **item,
+                "industry_code": str(ind_code),
+                "source": LIMIT_SOURCE_INDUSTRY,
+            })
 
-    limits: dict[tuple[str, str], tuple[float | None, float | None]] = {}
+    details: dict[tuple[str, str], dict] = {}
     for ch in profile.channels:
-        pol = (ch.pollutant or ch.parameter).lower()
-        match = ind_limits.get((ch.station_type, pol)) or ind_by_pol.get(pol)
-        if match is not None and (match[0] is not None or match[1] is not None):
-            limits[(ch.station_id, ch.parameter)] = match
+        match = match_preview_item(
+            preview_items,
+            station_type=ch.station_type,
+            station=ch.station_id,
+            process=ch.process,
+            pollutant=ch.pollutant or ch.parameter,
+        )
+        key = (ch.station_id, ch.parameter)
+        if match is not None:
+            details[key] = {
+                "min": match["min"],
+                "max": match["max"],
+                "source": LIMIT_SOURCE_INDUSTRY,
+                "industry_code": match.get("industry_code", ""),
+                "source_label": _limit_source_label(
+                    LIMIT_SOURCE_INDUSTRY, match.get("industry_code", "")),
+            }
+        elif ch.min_val is not None or ch.max_val is not None:
+            details[key] = {
+                "min": ch.min_val,
+                "max": ch.max_val,
+                "source": LIMIT_SOURCE_CHANNEL,
+                "industry_code": "",
+                "source_label": _limit_source_label(LIMIT_SOURCE_CHANNEL),
+            }
         else:
-            limits[(ch.station_id, ch.parameter)] = (ch.min_val, ch.max_val)
-    return limits
+            details[key] = {
+                "min": None,
+                "max": None,
+                "source": LIMIT_SOURCE_NONE,
+                "industry_code": "",
+                "source_label": _limit_source_label(LIMIT_SOURCE_NONE),
+            }
+    return details
+
+
+def resolve_channel_limits(profile: SiteProfile, site_meta: dict) -> dict[tuple[str, str], tuple[float | None, float | None]]:
+    """Return {(station_id, parameter): (limit_min, limit_max)} using industry compliance limits."""
+    details = resolve_channel_limit_details(profile, site_meta)
+    return {key: (d["min"], d["max"]) for key, d in details.items()}
 
 
 def classify_compliance(value, status_code: str, limit_min: float | None, limit_max: float | None) -> str:
@@ -157,7 +257,7 @@ def fetch_report_data(db_dsn: str, profile: SiteProfile, start_day: date, end_da
 def build_report_tables(readings_df: pd.DataFrame, profile: SiteProfile, site_meta: dict,
                         station_labels: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Attach compliance limits, classify exceedances, and compute per-parameter summary."""
-    limits = resolve_channel_limits(profile, site_meta)
+    limit_details = resolve_channel_limit_details(profile, site_meta)
     proc_from_cfg = {ch.station_id: ch.process for ch in profile.channels if ch.process}
 
     if readings_df.empty:
@@ -167,7 +267,11 @@ def build_report_tables(readings_df: pd.DataFrame, profile: SiteProfile, site_me
     for _, r in readings_df.iterrows():
         st_id = r["station_id"]
         param = r["parameter_code"]
-        lo, hi = limits.get((st_id, param), (None, None))
+        detail = limit_details.get((st_id, param)) or {
+            "min": None, "max": None, "source": LIMIT_SOURCE_NONE,
+            "source_label": _limit_source_label(LIMIT_SOURCE_NONE),
+        }
+        lo, hi = detail["min"], detail["max"]
         val = None if pd.isna(r["value"]) else float(r["value"])
         status = str(r["status_code"])
         compliance = classify_compliance(val, status, lo, hi)
@@ -183,6 +287,7 @@ def build_report_tables(readings_df: pd.DataFrame, profile: SiteProfile, site_me
             "Value": None if val is None else round(val, 3),
             "Limit Min": lo,
             "Limit Max": hi,
+            "Limit Source": detail["source_label"],
             "Flag": status,
             "Compliance": compliance,
         })
@@ -195,15 +300,18 @@ def build_report_tables(readings_df: pd.DataFrame, profile: SiteProfile, site_me
     ):
         lo = grp["Limit Min"].iloc[0]
         hi = grp["Limit Max"].iloc[0]
+        source = grp["Limit Source"].iloc[0]
         valid = grp[grp["Flag"] == "U"]["Value"].dropna()
         exceed = int(grp["Compliance"].str.startswith("EXCEEDANCE").sum())
         summary_rows.append({
             "Station": st_id,
             "Type": stype,
+            "Process / Category": str(grp["Process"].iloc[0] or ""),
             "Parameter": param,
             "Unit": unit,
             "Limit Min": lo if pd.notna(lo) else None,
             "Limit Max": hi if pd.notna(hi) else None,
+            "Limit Source": source,
             "Total Periods": int(len(grp)),
             "Valid (U)": int(len(valid)),
             "Non-Valid": int(len(grp) - len(valid)),
@@ -222,6 +330,26 @@ def export_csv(detail_df: pd.DataFrame) -> bytes:
     return detail_df.to_csv(index=False).encode("utf-8")
 
 
+def _factory_meta_items(header: dict) -> list[tuple[str, str]]:
+    fi = header.get("factory_info") or {}
+    return [
+        ("Factory", str(fi.get("name") or header.get("site_name", "-"))),
+        ("Site ID", str(fi.get("site_id") or header.get("site_id", "-"))),
+        ("Industry", str(fi.get("industry") or header.get("industry", "-"))),
+        ("Industry Codes", str(fi.get("industry_codes") or "-")),
+        ("Conditions / Process", str(fi.get("conditions_text") or header.get("conditions_text", "-"))),
+        ("Address", str(fi.get("address") or "-")),
+        ("City", str(fi.get("city") or "-")),
+        ("District", str(fi.get("district") or "-")),
+        ("Geographic State", str(fi.get("state_name") or "-")),
+        ("State Rules", str(fi.get("state_rules") or header.get("state", "-"))),
+        ("Timezone", str(fi.get("timezone") or "-")),
+        ("Period", str(header.get("period", "-"))),
+        ("Granularity", str(header.get("granularity", "-"))),
+        ("Generated At", str(header.get("generated_at", "-"))),
+    ]
+
+
 def export_excel(header: dict, summary_df: pd.DataFrame, avail_df: pd.DataFrame,
                  detail_df: pd.DataFrame) -> bytes:
     from openpyxl import Workbook
@@ -232,22 +360,14 @@ def export_excel(header: dict, summary_df: pd.DataFrame, avail_df: pd.DataFrame,
     ws_sum.title = "Summary"
 
     title_font = Font(bold=True, size=13)
+    section_font = Font(bold=True, size=11)
     hdr_font = Font(bold=True, color="FFFFFF")
     hdr_fill = PatternFill("solid", fgColor="1F4E78")
     exc_fill = PatternFill("solid", fgColor="FCE4D6")
 
     ws_sum["A1"] = "OCEMS Compliance Report"
     ws_sum["A1"].font = title_font
-    meta_items = [
-        ("Factory", header["site_name"]),
-        ("Site ID", header["site_id"]),
-        ("Industry", header["industry"]),
-        ("State Rules", header["state"]),
-        ("Conditions", header["conditions_text"]),
-        ("Period", header["period"]),
-        ("Granularity", header["granularity"]),
-        ("Generated At", header["generated_at"]),
-    ]
+    meta_items = _factory_meta_items(header)
     for idx, (k, v) in enumerate(meta_items, start=3):
         ws_sum[f"A{idx}"] = k
         ws_sum[f"A{idx}"].font = Font(bold=True)
@@ -269,17 +389,41 @@ def export_excel(header: dict, summary_df: pd.DataFrame, avail_df: pd.DataFrame,
                 cell = ws.cell(row=r_idx, column=c_idx, value=out_val)
                 if is_exc:
                     cell.fill = exc_fill
+
+    def autofit(ws) -> None:
         for col in ws.columns:
             max_len = max((len(str(c.value or "")) for c in col), default=10)
-            ws.column_dimensions[col[0].column_letter].width = min(max(max_len + 3, 12), 42)
+            ws.column_dimensions[col[0].column_letter].width = min(max(max_len + 3, 12), 60)
 
-    write_df(ws_sum, summary_df, start_row=12)
+    write_df(ws_sum, summary_df, start_row=3 + len(meta_items) + 2)
+    autofit(ws_sum)
+
+    ws_info = wb.create_sheet("Factory Info")
+    ws_info["A1"] = "Factory Information"
+    ws_info["A1"].font = title_font
+    row_no = 3
+    for k, v in meta_items:
+        ws_info[f"A{row_no}"] = k
+        ws_info[f"A{row_no}"].font = Font(bold=True)
+        ws_info[f"B{row_no}"] = str(v)
+        row_no += 1
+
+    row_no += 1
+    ws_info[f"A{row_no}"] = "Stations, Processes & Monitored Parameters"
+    ws_info[f"A{row_no}"].font = section_font
+    row_no += 1
+    station_rows = header.get("station_rows") or []
+    station_df = pd.DataFrame(station_rows, columns=["Station", "Type", "Process", "Parameters"])
+    write_df(ws_info, station_df, start_row=row_no)
+    autofit(ws_info)
 
     ws_av = wb.create_sheet("Daily Availability")
     write_df(ws_av, avail_df, start_row=1)
+    autofit(ws_av)
 
     ws_det = wb.create_sheet("Readings")
     write_df(ws_det, detail_df, start_row=1, highlight_exceed=True)
+    autofit(ws_det)
 
     buf = io.BytesIO()
     wb.save(buf)
@@ -302,19 +446,40 @@ def export_pdf(header: dict, summary_df: pd.DataFrame, avail_df: pd.DataFrame,
     pdf.set_auto_page_break(auto=True, margin=12)
     pdf.add_page()
 
+    fi = header.get("factory_info") or {}
     pdf.set_font("Helvetica", "B", 14)
-    pdf.cell(0, 8, _latin(f"OCEMS Compliance Report - {header['site_name']}"), new_x="LMARGIN", new_y="NEXT")
-    pdf.set_font("Helvetica", "", 9)
-    pdf.cell(
-        0, 5,
-        _latin(f"Site ID: {header['site_id']}  |  Industry: {header['industry']}  |  "
-               f"Rules: {header['state']}  |  Period: {header['period']}  |  {header['granularity']}"),
-        new_x="LMARGIN", new_y="NEXT",
-    )
-    if header["conditions_text"] and header["conditions_text"] != "-":
-        pdf.cell(0, 5, _latin(f"Conditions: {header['conditions_text']}"), new_x="LMARGIN", new_y="NEXT")
-    pdf.cell(0, 5, _latin(f"Generated: {header['generated_at']}"), new_x="LMARGIN", new_y="NEXT")
-    pdf.ln(3)
+    pdf.cell(0, 8, _latin(f"OCEMS Compliance Report - {fi.get('name') or header.get('site_name', '-')}"),
+             new_x="LMARGIN", new_y="NEXT")
+
+    pdf.set_font("Helvetica", "B", 10)
+    pdf.cell(0, 5, "Factory Information", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Helvetica", "", 8.5)
+    info_rows = [
+        ("Site ID / Industry", f"{fi.get('site_id') or header.get('site_id', '-')} | "
+                               f"{fi.get('industry') or header.get('industry', '-')}"),
+        ("Conditions / Process", str(fi.get("conditions_text") or header.get("conditions_text", "-"))),
+        ("Address", f"{fi.get('address', '-')}, {fi.get('city', '-')}, {fi.get('district', '-')}, "
+                    f"{fi.get('state_name', '-')}"),
+        ("Rules / Timezone", f"{fi.get('state_rules') or header.get('state', '-')} | "
+                             f"{fi.get('timezone', '-')}"),
+        ("Period / Granularity", f"{header.get('period', '-')} | {header.get('granularity', '-')}"),
+        ("Generated", str(header.get("generated_at", "-"))),
+    ]
+    for k, v in info_rows:
+        pdf.cell(0, 4.6, _latin(f"{k}: {v}"), new_x="LMARGIN", new_y="NEXT")
+
+    station_rows = header.get("station_rows") or []
+    pdf.set_font("Helvetica", "B", 10)
+    pdf.cell(0, 6, "Stations, Processes & Monitored Parameters", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Helvetica", "", 8)
+    if station_rows:
+        for row in station_rows:
+            line = (f"{row.get('Station', '-')} [{row.get('Type', '-')}] - "
+                    f"{row.get('Process', '-')}: {row.get('Parameters', '-')}")
+            pdf.multi_cell(0, 4.2, _latin(line), new_x="LMARGIN", new_y="NEXT")
+    else:
+        pdf.cell(0, 4.5, "No stations configured.", new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(2)
 
     def draw_table(title: str, df: pd.DataFrame, widths: list[int], cols: list[str]) -> None:
         pdf.set_font("Helvetica", "B", 11)
@@ -330,10 +495,10 @@ def export_pdf(header: dict, summary_df: pd.DataFrame, avail_df: pd.DataFrame,
             pdf.set_fill_color(31, 78, 120)
             pdf.set_text_color(255, 255, 255)
             for col_name, w in zip(cols, widths):
-                pdf.cell(w, 6, _latin(col_name)[:24], border=1, fill=True)
+                pdf.cell(w, 6, _latin(col_name)[:28], border=1, fill=True)
             pdf.ln()
             pdf.set_text_color(0, 0, 0)
-            pdf.set_font("Helvetica", "", 8)
+            pdf.set_font("Helvetica", "", 7.5)
 
         header_row()
         for _, row in df.iterrows():
@@ -346,13 +511,14 @@ def export_pdf(header: dict, summary_df: pd.DataFrame, avail_df: pd.DataFrame,
             for col_name, w in zip(cols, widths):
                 val = row.get(col_name)
                 txt = "-" if val is None or (isinstance(val, float) and pd.isna(val)) else str(val)
-                pdf.cell(w, 5.5, _latin(txt)[:28], border=1, fill=is_exc)
+                pdf.cell(w, 5.5, _latin(txt)[:30], border=1, fill=is_exc)
             pdf.ln()
         pdf.ln(3)
 
-    sum_cols = ["Station", "Type", "Parameter", "Unit", "Limit Min", "Limit Max",
-                "Total Periods", "Valid (U)", "Min Value", "Avg Value", "Max Value", "Exceedances"]
-    sum_widths = [38, 18, 24, 18, 18, 18, 22, 18, 20, 20, 20, 22]
+    sum_cols = ["Station", "Type", "Process / Category", "Parameter", "Unit", "Limit Min",
+                "Limit Max", "Limit Source", "Total Periods", "Valid (U)", "Min Value",
+                "Avg Value", "Max Value", "Exceedances"]
+    sum_widths = [30, 14, 28, 20, 14, 14, 14, 42, 16, 14, 14, 14, 14, 16]
     draw_table("Parameter Summary", summary_df, sum_widths, sum_cols)
 
     if not avail_df.empty:
@@ -373,20 +539,11 @@ def export_pdf(header: dict, summary_df: pd.DataFrame, avail_df: pd.DataFrame,
 # ---- Streamlit page --------------------------------------------------------
 
 def _format_conditions(site_meta: dict) -> str:
-    conds = site_meta.get("conditions") or {}
-    parts = []
-    if isinstance(conds, dict):
-        for k, v in conds.items():
-            if isinstance(v, dict):
-                for fk, fv in v.items():
-                    parts.append(f"{k}.{fk}={fv}")
-            else:
-                parts.append(f"{k}={v}")
-    return ", ".join(parts) if parts else "-"
+    return format_conditions(site_meta)
 
 
 def page_reports() -> None:
-    st.caption("Generate simple emission & effluent compliance reports from PostgreSQL + site limits.")
+    st.caption("Generate emission & effluent compliance reports from PostgreSQL + live industry limits.")
 
     site_paths = list_site_paths()
     if not site_paths:
@@ -418,6 +575,40 @@ def page_reports() -> None:
         st.error("'From date' cannot be after 'To date'.")
         return
 
+    factory = factory_information(profile, site_meta)
+    stations = station_summary_rows(profile)
+    header = {
+        "site_id": profile.site_id,
+        "site_name": profile.name,
+        "industry": factory["industry"],
+        "state": profile.state,
+        "conditions_text": factory["conditions_text"],
+        "period": f"{start_day} to {end_day}",
+        "granularity": granularity,
+        "generated_at": datetime.now(tz).strftime("%Y-%m-%d %H:%M:%S %Z"),
+        "factory_info": factory,
+        "station_rows": stations,
+    }
+
+    # Factory intro is shown even when the database has no readings yet.
+    with st.container(border=True):
+        st.markdown(f"### {factory['name']} (`{factory['site_id']}`)")
+        i1, i2, i3 = st.columns(3)
+        with i1:
+            st.write(f"**Industry:** {factory['industry']}")
+            st.write(f"**Conditions / process:** {factory['conditions_text']}")
+            st.write(f"**Timezone:** {factory['timezone']}")
+        with i2:
+            st.write(f"**Address:** {factory['address']}")
+            st.write(f"**City / District:** {factory['city']} / {factory['district']}")
+        with i3:
+            st.write(f"**Geographic state:** {factory['state_name']}")
+            st.write(f"**State rules file:** `{factory['state_rules']}`")
+            st.write(f"**Industry codes:** {factory['industry_codes']}")
+        st.markdown("**Stations, processes & monitored parameters**")
+        st.dataframe(pd.DataFrame(stations, columns=["Station", "Type", "Process", "Parameters"]),
+                     width="stretch", hide_index=True)
+
     try:
         readings_df, avail_df, station_labels = fetch_report_data(
             db_dsn, profile, start_day, end_day, granularity)
@@ -427,28 +618,13 @@ def page_reports() -> None:
 
     summary_df, detail_df = build_report_tables(readings_df, profile, site_meta, station_labels)
 
-    industry_label = profile.industry_name or ", ".join(profile.industries) or "-"
-    cond_text = _format_conditions(site_meta)
-    header = {
-        "site_id": profile.site_id,
-        "site_name": profile.name,
-        "industry": industry_label,
-        "state": profile.state,
-        "conditions_text": cond_text,
-        "period": f"{start_day} to {end_day}",
-        "granularity": granularity,
-        "generated_at": datetime.now(tz).strftime("%Y-%m-%d %H:%M:%S %Z"),
-    }
-
-    st.caption(f"**Factory:** {profile.name} (`{profile.site_id}`) | **Industry:** {industry_label} | **Conditions:** {cond_text}")
-
     if detail_df.empty:
         st.info("No data recorded in PostgreSQL for this site and date range yet. "
                 "(Note: 15-minute blocks appear after the first 15-min boundary; try '1-minute values' if you just started.)")
         return
 
-    stations = ["All"] + sorted(detail_df["Station"].unique().tolist())
-    sel_station = st.selectbox("Filter by station", stations, key="rep_station")
+    stations_filter = ["All"] + sorted(detail_df["Station"].unique().tolist())
+    sel_station = st.selectbox("Filter by station", stations_filter, key="rep_station")
     if sel_station != "All":
         detail_view = detail_df[detail_df["Station"] == sel_station].reset_index(drop=True)
         summary_view = summary_df[summary_df["Station"] == sel_station].reset_index(drop=True)

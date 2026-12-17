@@ -9,11 +9,16 @@ from __future__ import annotations
 
 import hashlib
 import math
+import os
 import re
+import shutil
+import socket
 import struct
+import subprocess
 import sys
 import tempfile
-from datetime import datetime
+import time
+from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -25,11 +30,12 @@ import pandas as pd
 import streamlit as st
 import yaml
 
+from common import compliance as _compliance
 from common import device_profile as dp
 from common.device_profile import load_site_profile
-from common.state_rules import load_state
+from common.state_rules import load_state, match_state_for_geography
 from gateway.modbus_source import ModbusSource
-from tools.validate_site import validate_live, validate_profile
+from tools.validate_site import LiveCheck, validate_live, validate_profile
 
 SITES_DIR = dp.SITES_DIR
 DEVICES_DIR = dp.DEVICES_DIR
@@ -275,17 +281,26 @@ def build_configs(rows: list, device_name: str, site_cfg: dict, conn_cfg: dict) 
     }
 
     industries = [i.strip() for i in str(site_cfg.get("industries") or "").split(",") if i.strip()]
+    site_meta = {
+        "site_id": site_id,
+        "name": site_name,
+        "state": state,
+        "timezone": tz,
+        "device": device_name,
+        "industries": industries,
+        "industry_name": str(site_cfg.get("industry_name") or "").strip(),
+        "attributes": parse_key_values(site_cfg.get("attributes") or ""),
+    }
+    # Additive factory/company intro fields; omitted when blank for backward compatibility.
+    for key in ("address", "city", "district", "state_name"):
+        value = str(site_cfg.get(key) or "").strip()
+        if value:
+            site_meta[key] = value
+    conditions = site_cfg.get("conditions")
+    if isinstance(conditions, dict) and conditions:
+        site_meta["conditions"] = conditions
     site = {
-        "site": {
-            "site_id": site_id,
-            "name": site_name,
-            "state": state,
-            "timezone": tz,
-            "device": device_name,
-            "industries": industries,
-            "industry_name": str(site_cfg.get("industry_name") or "").strip(),
-            "attributes": parse_key_values(site_cfg.get("attributes") or ""),
-        },
+        "site": site_meta,
         "channels": [],
     }
 
@@ -566,12 +581,23 @@ def example_rows() -> list:
 
 # ---- UI -------------------------------------------------------------------
 
-def show_readings(profile):
-    live = validate_live(profile)
+def show_readings(profile, live=None):
+    if live is None:
+        live = validate_live(profile)
     for w in live.warnings:
         st.warning(w)
     for e in live.errors:
         st.error(e)
+    if any("cannot connect to DAS" in str(e).lower() for e in live.errors):
+        conn = profile.connection
+        endpoint = f"{conn.host}:{conn.port}" if conn.type == "tcp" else str(conn.serial_port)
+        st.info(
+            f"Nothing is listening at {endpoint}. For a real DAS, check the IP/port and cable. "
+            "For a new site that will use the General simulator: no simulator exists for this site yet — "
+            "validate offline, then click '4. Save & start General simulator' (or save and start it from "
+            "'Collector & Simulator'). It picks a free port automatically and the collector uses that "
+            "generated port."
+        )
     if not live.readings:
         return live
     def fmt_t(t):
@@ -660,27 +686,8 @@ def _parse_condition_spec(field: str, spec) -> dict | None:
 
 
 def _industry_conditions(industry_code: str) -> dict | None:
-    """Read monitoring conditions for an industry from industries.yaml.
-
-    Supports plain option lists, {label, input_type, options} dicts, and {unit, value} specs.
-    """
-    ind = template_industries().get(str(industry_code or "").upper())
-    if not ind:
-        return None
-    mon = ind.get("monitoring") or {}
-    result = {}
-    for section, sec in mon.items():
-        if not isinstance(sec, dict):
-            continue
-        conds = sec.get("conditions") or {}
-        specs = []
-        for field, raw_spec in conds.items():
-            parsed = _parse_condition_spec(str(field), raw_spec)
-            if parsed is not None:
-                specs.append(parsed)
-        if specs:
-            result[str(section)] = specs
-    return result or None
+    """Read monitoring conditions for an industry from industries.yaml."""
+    return _compliance.industry_conditions(industry_code)
 
 
 def _selected_keys_for_section(selected_conditions: dict, section: str) -> set[str]:
@@ -727,37 +734,7 @@ def _resolve_param_limits(raw_limits, selected_keys: set[str]) -> tuple[float | 
 
 def industry_parameter_preview(industry_code: str, selected_conditions: dict) -> list[dict]:
     """Return resolved stations, parameters, units, and compliance limits for the selected industry."""
-    ind = template_industries().get(str(industry_code or "").upper())
-    if not ind:
-        return []
-    mon = ind.get("monitoring") or {}
-    out = []
-    for section, sec in mon.items():
-        if not isinstance(sec, dict):
-            continue
-        keys = _selected_keys_for_section(selected_conditions, str(section))
-        for unit in sec.get("units_of_operation") or []:
-            for station in unit.get("stations") or []:
-                mtype = str(station.get("monitoring_type") or "")
-                stype = "STACK" if str(section).upper() == "STACK" or mtype.upper() == "CEMS" else "EFFLUENT"
-                station_name = str(station.get("station_name") or unit.get("unit_name") or stype)
-                for p in station.get("parameters") or []:
-                    pol_id = str(p["id"])
-                    lo, hi = _resolve_param_limits(p.get("limits"), keys)
-                    out.append({
-                        "section": str(section),
-                        "type": stype,
-                        "unit_name": str(unit.get("unit_name") or ""),
-                        "station_name": station_name,
-                        "parameter": pol_id.upper() if pol_id.islower() else pol_id,
-                        "pollutant": pol_id,
-                        "name": str(p.get("name") or pol_id),
-                        "unit": str(p.get("unit") or ""),
-                        "min": lo,
-                        "max": hi,
-                        "raw_limits": p.get("limits") or {},
-                    })
-    return out
+    return _compliance.industry_parameter_preview(industry_code, selected_conditions)
 
 
 def _short_station_id(industry_code: str, station_name: str, seen: set[str]) -> str:
@@ -832,19 +809,145 @@ def _sync_industry_defaults() -> None:
 def sync_channel_limits(rows: list[dict], industry_code: str, selected_conditions: dict) -> list[dict]:
     """Update min/max on existing channel rows from the resolved industry limits without touching registers."""
     preview = industry_parameter_preview(industry_code, selected_conditions)
-    by_key = {(item["type"], item["pollutant"].lower()): item for item in preview}
-    by_pol = {item["pollutant"].lower(): item for item in preview}
     updated = []
     for r in rows:
         row = dict(r)
-        pol = str(row.get("pollutant") or row.get("parameter") or "").strip().lower()
-        stype = str(row.get("type") or "").strip().upper()
-        match = by_key.get((stype, pol)) or by_pol.get(pol)
+        match = _compliance.match_preview_item(
+            preview,
+            station_type=str(row.get("type") or "").strip().upper(),
+            station=str(row.get("station") or ""),
+            process=str(row.get("process") or ""),
+            pollutant=str(row.get("pollutant") or row.get("parameter") or ""),
+        )
         if match is not None:
             row["min"] = match["min"]
             row["max"] = match["max"]
         updated.append(row)
     return updated
+
+
+def _sync_state_from_geography() -> None:
+    """Select the matching state rules board file when geographic state changes."""
+    matched = match_state_for_geography(st.session_state.get("geo_state", ""))
+    if matched and matched in (state_names() or []):
+        st.session_state["state_name"] = matched
+
+
+def _check_with_temp_general_simulator(site_text: str, device_text: str) -> tuple:
+    """Start a temporary General simulator from the form configs, test Modbus, then stop it.
+
+    Prints/returns (LiveCheck, runtime_profile_or_None). Takes up to ~1 minute because the
+    unchanged DAS engine publishes its first 1-minute values just after a minute boundary.
+    """
+    from tools.build_site_sim import find_free_port, write_site_sim
+
+    runtime_root = ROOT / ".runtime"
+    runtime_root.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix="onb_sim_", dir=str(runtime_root)))
+    proc = None
+    try:
+        site_obj = yaml.safe_load(site_text) or {}
+        device_name = str((site_obj.get("site") or {}).get("device") or "device")
+        (tmp / "site.yaml").write_text(site_text, encoding="utf-8")
+        (tmp / f"{device_name}.yaml").write_text(device_text, encoding="utf-8")
+        port = find_free_port(5400, 5600)
+        sim = write_site_sim(tmp / "site.yaml", port=port, out_dir=tmp / "sim")
+
+        # Faster polling only inside this temporary test config (DAS logic unchanged).
+        plant_path = Path(sim["plant_config"])
+        plant_raw = yaml.safe_load(plant_path.read_text(encoding="utf-8")) or {}
+        plant_raw.setdefault("simulation", {})["poll_seconds"] = 1
+        plant_path.write_text(yaml.safe_dump(plant_raw, sort_keys=False, allow_unicode=True),
+                              encoding="utf-8")
+
+        log_path = tmp / "sim.log"
+        log_file = open(log_path, "w", encoding="utf-8")
+        kwargs: dict = {"cwd": str(ROOT), "stdout": log_file, "stderr": subprocess.STDOUT}
+        if os.name == "nt":
+            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+        proc = subprocess.Popen(
+            [sys.executable, "-m", "das_simulator.run_site",
+             "--config-dir", sim["config_dir"], "--port", str(port)],
+            **kwargs,
+        )
+        log_file.close()
+
+        deadline = time.time() + 15
+        ready = False
+        while time.time() < deadline:
+            if proc.poll() is not None:
+                break
+            with socket.socket() as s:
+                s.settimeout(0.3)
+                if s.connect_ex(("127.0.0.1", int(port))) == 0:
+                    if proc.poll() is not None:
+                        break
+                    ready = True
+                    break
+            time.sleep(0.2)
+        if not ready:
+            tail = ""
+            try:
+                tail = "\n".join(
+                    log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-10:])
+            except Exception:
+                pass
+            return LiveCheck(False, [f"temporary General simulator did not start: {tail or 'port not open'}"]), None
+
+        # The DAS engine publishes the first 1-minute value just after the next minute boundary.
+        now = datetime.now()
+        next_boundary = now.replace(second=0, microsecond=0) + timedelta(minutes=1)
+        wait_s = max(0.0, (next_boundary - now).total_seconds()) + 3.0
+        time.sleep(wait_s)
+
+        profile = load_site_profile(sim["site_path"])
+        live = validate_live(profile)
+        return live, profile
+    except Exception as exc:
+        return LiveCheck(False, [f"temporary General simulator test failed: {exc}"]), None
+    finally:
+        if proc is not None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=5)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _write_onboarded_site(factory_folder: bool, site_file: str, device_name: str,
+                          site_text: str, device_text: str) -> Path:
+    if factory_folder:
+        folder = SITES_DIR / site_file
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "site.yaml").write_text(site_text, encoding="utf-8")
+        (folder / f"{device_name}.yaml").write_text(device_text, encoding="utf-8")
+        return folder / "site.yaml"
+    SITES_DIR.mkdir(parents=True, exist_ok=True)
+    DEVICES_DIR.mkdir(parents=True, exist_ok=True)
+    (DEVICES_DIR / f"{device_name}.yaml").write_text(device_text, encoding="utf-8")
+    saved = SITES_DIR / f"{site_file}.yaml"
+    saved.write_text(site_text, encoding="utf-8")
+    return saved
+
+
+def _upsert_site_to_db(saved_site: Path) -> str:
+    try:
+        import psycopg
+        from gateway.collector import store_site
+        from gateway.settings import Settings
+
+        saved_profile = load_site_profile(saved_site)
+        with psycopg.connect(Settings().db_dsn, connect_timeout=3) as conn:
+            store_site(conn, saved_profile)
+        return ("Company info, address, geographic state and conditions upserted into PostgreSQL `sites`. "
+                "Run sql/migrate_add_company_info.sql on an older database to add the new columns.")
+    except Exception as exc:
+        return ("Saved files; PostgreSQL site info will be upserted when the collector starts "
+                f"(not updated now: {exc}).")
 
 
 def page_onboarding() -> None:
@@ -862,9 +965,12 @@ def page_onboarding() -> None:
                                       value="new_site", key="site_file")
             site_id = st.text_input("Site ID (stable database key)", value="new_site", key="site_id",
                                     help="Letters, digits, '_' or '-'; used as site_id in PostgreSQL.")
-            site_name = st.text_input("Factory / site name", value="New factory", key="site_name")
+            site_name = st.text_input("Company / factory name", value="New factory", key="site_name")
             states = state_names() or ["CPCB_MPCB"]
-            state = st.selectbox("State rules", states, key="state_name")
+            default_state_idx = states.index("CPCB_MPCB") if "CPCB_MPCB" in states else 0
+            state = st.selectbox("State board rules", states, index=default_state_idx,
+                                 key="state_name",
+                                 help="Rules file under config/states. Saved in sites.state and used by the DAS/collector.")
             timezone = st.text_input("Timezone", value="Asia/Kolkata", key="timezone")
             factory_folder = st.checkbox(
                 "Save in a per-factory folder (site.yaml + device file together)", value=False,
@@ -890,7 +996,26 @@ def page_onboarding() -> None:
             attributes = st.text_input("Extra site attributes (key=value, comma separated)",
                                        value="", key="attributes",
                                        help="Optional extra attributes; industry conditions below are saved automatically.")
-        st.caption("Process names are entered per channel in tab 3; they are stored in station_metadata.")
+
+        g1, g2 = st.columns(2)
+        with g1:
+            address = st.text_input("Factory address", value="", key="address")
+            city = st.text_input("City", value="", key="city")
+        with g2:
+            district = st.text_input("District", value="", key="district")
+            geo_state = st.text_input(
+                "Geographic state", value="Maharashtra", key="geo_state",
+                on_change=_sync_state_from_geography,
+                help="State where the factory is located (e.g. Maharashtra, Gujarat). "
+                     "Maps to the matching config/states board file; saved as state_name in PostgreSQL.")
+            matched_state = match_state_for_geography(geo_state)
+            if matched_state:
+                st.caption(f"Matching board rules file: `{matched_state}`")
+            else:
+                st.caption("No board file mapped for this state; choose State board rules manually.")
+
+        st.caption("Process names (e.g. Boiler stack, ETP Outlet, STP Outlet) are entered per channel in tab 3; "
+                   "they are stored in station_metadata.")
 
         selected_conditions: dict = {}
         if industry and industry != "(none)":
@@ -942,23 +1067,56 @@ def page_onboarding() -> None:
 
             preview = industry_parameter_preview(industry, selected_conditions)
             if preview:
-                with st.expander("Applicable parameters & compliance limits (live preview)", expanded=True):
-                    st.dataframe(pd.DataFrame([{
+                def _limit_text(p: dict) -> str:
+                    lo, hi = p.get("min"), p.get("max")
+                    if lo is not None and hi is not None:
+                        return f"{lo:g} - {hi:g}"
+                    if hi is not None:
+                        return f"<= {hi:g}"
+                    if lo is not None:
+                        return f">= {lo:g}"
+                    return "-"
+
+                categories: dict[tuple, dict] = {}
+                for p in preview:
+                    ckey = (p["section"], p["type"], p["unit_name"], p["station_name"])
+                    row = categories.setdefault(ckey, {
                         "Section": p["section"],
                         "Type": p["type"],
-                        "Station": p["station_name"],
-                        "Parameter": p["parameter"],
-                        "Pollutant": p["pollutant"],
-                        "Unit": p["unit"],
-                        "Min": p["min"],
-                        "Max": p["max"],
-                    } for p in preview]), width="stretch", hide_index=True)
+                        "Category": p["unit_name"] or "-",
+                        "Station / Outlet": p["station_name"],
+                        "Parameters": [],
+                    })
+                    unit_txt = f" ({p['unit']})" if p.get("unit") else ""
+                    row["Parameters"].append(
+                        f"{p['parameter']}{unit_txt} [{_limit_text(p)}]")
+                category_df = pd.DataFrame([
+                    {**row, "Parameters": ", ".join(row["Parameters"])}
+                    for row in categories.values()
+                ])
+
+                with st.expander("Applicable parameters & compliance limits (live preview)", expanded=True):
+                    st.caption("Station categories (one row per outlet, grouped like Sugar Industry):")
+                    st.dataframe(category_df, width="stretch", hide_index=True)
+                    with st.expander("All parameter rows & limits", expanded=False):
+                        st.dataframe(pd.DataFrame([{
+                            "Section": p["section"],
+                            "Type": p["type"],
+                            "Category": p["unit_name"] or "-",
+                            "Station / Outlet": p["station_name"],
+                            "Parameter": p["parameter"],
+                            "Pollutant": p["pollutant"],
+                            "Unit": p["unit"],
+                            "Min": p["min"],
+                            "Max": p["max"],
+                        } for p in preview]), width="stretch", hide_index=True)
                     if st.button("Load these channels & limits into Tab 3", key="load_ind_t1"):
                         st.session_state.rows_df = _rows_df(industry_channel_rows(industry, selected_conditions))
                         st.session_state.ch_version += 1
                         st.session_state.pop("tested_for", None)
                         st.session_state.pop("validated_for", None)
-                        st.success(f"Loaded {len(preview)} channels for {industry} into Tab 3 (Stations & channels).")
+                        st.success(f"Loaded {len(preview)} channels in {len(category_df)} station categories "
+                                   f"for {industry} into Tab 3 (Stations & channels).")
 
         st.session_state["industry_conditions"] = selected_conditions
 
@@ -968,7 +1126,11 @@ def page_onboarding() -> None:
             conn_type = st.selectbox("Connection type", ["tcp", "rtu"], key="conn_type")
             if conn_type == "tcp":
                 host = st.text_input("Host / IP", value="127.0.0.1", key="host")
-                port = st.number_input("Port", min_value=1, max_value=65535, value=502, step=1, key="port")
+                port = st.number_input(
+                    "Port", min_value=1, max_value=65535, value=502, step=1, key="port",
+                    help="Real DAS Modbus TCP port is usually 502. For the General simulator you do not "
+                         "need to match this: save the site, start General simulator in Collector & "
+                         "Simulator (it assigns a free port), and the collector uses that generated port.")
             with_c = st.number_input("Unit / slave ID", min_value=0, max_value=247, value=1, step=1,
                                      key="unit_id")
         with c2:
@@ -1068,13 +1230,13 @@ def page_onboarding() -> None:
             "industry_name": (industry_name.strip()
                               or (industries[industry].get("name", "") if industry != "(none)" else "")),
             "attributes": attributes,
+            "address": address, "city": city, "district": district,
+            "state_name": geo_state,
+            "conditions": st.session_state.get("industry_conditions") or {},
         }
 
         try:
             device_dict, site_dict = build_configs(channel_rows, device_name, site_cfg, conn_cfg)
-            ic = st.session_state.get("industry_conditions") or {}
-            if ic:
-                site_dict.setdefault("site", {})["conditions"] = ic
             site_text = yaml.safe_dump(site_dict, sort_keys=False, allow_unicode=True)
             device_text = yaml.safe_dump(device_dict, sort_keys=False, allow_unicode=True)
         except Exception as exc:
@@ -1110,42 +1272,85 @@ def page_onboarding() -> None:
         if not validated:
             st.caption("Not validated for the current form values yet.")
 
+        test_target = st.radio(
+            "Test connection against",
+            ["Real DAS (TCP/RTU, read-only)", "General simulator (temporary test, no save needed)"],
+            horizontal=True, key="conn_test_target",
+            help="Real DAS connects to the address on Tab 2. General simulator starts a temporary "
+                 "parameter-driven simulator from this form, reads Modbus from it, shows readings, then stops it.")
         if st.button("2. Test connection (read-only)"):
             profile, errors = validate_texts(
                 site_text, device_text, state, industry if industry != "(none)" else "")
             if errors:
                 st.session_state.pop("tested_for", None)
+                st.session_state.pop("sim_tested_for", None)
                 st.error("\n".join(errors))
+            elif test_target.startswith("General"):
+                with st.spinner("Starting temporary General simulator and waiting for the first "
+                                "1-minute value (up to ~1 minute)..."):
+                    live, runtime_profile = _check_with_temp_general_simulator(site_text, device_text)
+                if runtime_profile is not None:
+                    show_readings(runtime_profile, live)
+                else:
+                    for e in live.errors:
+                        st.error(e)
+                if live.ok:
+                    st.session_state["sim_tested_for"] = current
+                    st.success("General simulator test passed: Modbus reads and 1-minute values work. "
+                               "(Temporary test simulator was stopped; no site files were saved.)")
+                else:
+                    st.session_state.pop("sim_tested_for", None)
             else:
                 live = show_readings(profile)
                 if live.ok:
                     st.session_state["tested_for"] = current
-                    st.success("Live validation passed.")
+                    st.success("Real DAS live validation passed.")
                 else:
                     st.session_state.pop("tested_for", None)
 
         tested = st.session_state.get("tested_for") == current
+        sim_tested = st.session_state.get("sim_tested_for") == current
         st.write("Offline validation: passed" if validated else "Offline validation: not passed / stale.")
-        st.write("Connection tested for these exact files." if tested
-                 else "Connection not tested for these files yet.")
-        if st.button("3. Save files", disabled=not (validated and tested)):
-            if factory_folder:
-                folder = SITES_DIR / site_file
-                folder.mkdir(parents=True, exist_ok=True)
-                (folder / "site.yaml").write_text(site_text, encoding="utf-8")
-                (folder / f"{device_name}.yaml").write_text(device_text, encoding="utf-8")
-                saved_site = folder / "site.yaml"
-            else:
-                SITES_DIR.mkdir(parents=True, exist_ok=True)
-                DEVICES_DIR.mkdir(parents=True, exist_ok=True)
-                (DEVICES_DIR / f"{device_name}.yaml").write_text(device_text, encoding="utf-8")
-                (SITES_DIR / f"{site_file}.yaml").write_text(site_text, encoding="utf-8")
-                saved_site = SITES_DIR / f"{site_file}.yaml"
+        if tested:
+            st.write("Real DAS connection tested for these exact files.")
+        elif sim_tested:
+            st.write("General simulator test passed for these exact files (temporary test stopped).")
+        else:
+            st.write("Connection not tested for these files yet.")
+        if not tested:
+            st.caption("Live connection test is optional when creating a new simulated site: validate offline, "
+                       "then use '4. Save & start General simulator' (or save and start it from "
+                       "'Collector & Simulator').")
+        save_col, start_col = st.columns(2)
+        with save_col:
+            save_clicked = st.button("3. Save files", disabled=not validated, use_container_width=True)
+        with start_col:
+            start_clicked = st.button("4. Save & start General simulator", disabled=not validated,
+                                      type="primary", use_container_width=True,
+                                      help="Saves the site, then starts the parameter-driven General simulator "
+                                           "for this site on a free port.")
+        if save_clicked or start_clicked:
+            saved_site = _write_onboarded_site(
+                factory_folder, site_file, device_name, site_text, device_text)
             rel = saved_site.relative_to(ROOT) if str(saved_site).startswith(str(ROOT)) else saved_site
             st.success(f"Saved {site_path_preview} and {device_path_preview}. "
                        f"Start collecting from '3. Collector & Simulator' (or run: python -m gateway.collector {rel})")
+            st.caption(_upsert_site_to_db(saved_site))
             st.caption("The collector upserts the site row, station labels, minute values and DAS "
-                       "blocks into PostgreSQL. Run sql/schema.sql once to create the tables.")
+                       "blocks into PostgreSQL. Run sql/schema.sql (or sql/migrate_add_company_info.sql on an "
+                       "existing database) once.")
+            if start_clicked:
+                try:
+                    from tools.process_control import start_site_simulator
+
+                    saved_profile = load_site_profile(saved_site)
+                    entry = start_site_simulator(saved_profile.site_id, str(saved_site))
+                    st.success(
+                        f"General simulator started for **{saved_profile.name}** (`{saved_profile.site_id}`) "
+                        f"on port **{entry.get('port')}** (PID {entry.get('pid')}). "
+                        "Now open 'Collector & Simulator' and click Start on this site's collector.")
+                except Exception as exc:
+                    st.error(f"Saved files, but could not start General simulator: {exc}")
 
 
 def _swap_bytes(reg: int) -> int:

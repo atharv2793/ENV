@@ -16,7 +16,7 @@ import streamlit as st
 from common.device_profile import list_site_paths, load_site_profile, site_label
 from tools.collector_ui import page_collector_control
 from tools.onboarding_ui import page_onboarding, page_scanner
-from tools.process_control import collector_status, simulator_status
+from tools.process_control import collector_status, running_simulators_count
 from tools.receiver_ui import render_page
 from tools.reports import page_reports
 
@@ -38,11 +38,11 @@ def _sidebar_status() -> None:
                 running_collectors += 1
         except Exception:
             pass
-    sim_on = simulator_status()["running"]
+    simulators = running_simulators_count()
     st.sidebar.divider()
     st.sidebar.caption(
         f"Active collectors: **{running_collectors}** | "
-        f"Simulator: **{'Running' if sim_on else 'Stopped'}**"
+        f"Simulators: **{simulators} running**"
     )
 
 

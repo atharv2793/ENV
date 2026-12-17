@@ -1,0 +1,218 @@
+# Generic simulation parameter catalog.
+#
+# Used by tools/build_site_sim.py to generate a simulator plant/das profile from an
+# onboarded site file. The simulator is parameter-driven, NOT industry-driven: each
+# channel's simulation profile comes from the entry below (reference values are seeded
+# from the existing DISTILLERY / SUGAR definitions in industries.yaml).
+#
+# Simulation modes:
+#   upper  : one-sided upper reference limit (limit_ref) scaled by operating/max/min fractions
+#            baseline   = operating_fraction * limit_ref
+#            min        = min_fraction * baseline
+#            max        = max_fraction * limit_ref
+#   range  : two-sided reference range (min_ref .. max_ref); baseline = midpoint,
+#            published range extends by margin_fraction * (max_ref - min_ref) on both sides
+#   free   : explicit baseline / min / max (for O2, FLOW, temperature, etc.)
+#
+# Compliance limits used in reports still come from config/compliance/industries.yaml.
+# Only simulation reference values live here.
+
+defaults:
+  noise_fraction: 0.01
+  drift_fraction: 0.004
+  reversion: 0.02
+  ref_o2: 11.0          # reference O2 (%) used when a stack has O2 + O2-corrected gases
+  o2_correct_params: [SO2, SOx, NOx]
+
+parameters:
+  PM:
+    name: PM
+    label: Particulate Matter
+    unit: mg/Nm3
+    aliases: [pm, particulate_matter, particulate matter, particulate]
+    simulation:
+      mode: upper
+      limit_ref: 150
+      operating_fraction: 0.6
+      max_fraction: 1.4
+      min_fraction: 0.4
+      load_follow: true
+      o2_correct: false
+
+  SO2:
+    name: SO2
+    label: Sulfur Dioxide
+    unit: mg/Nm3
+    aliases: [so2, so_2, sulfur_dioxide, sulphur_dioxide, sulfur dioxide, sulphur dioxide]
+    simulation:
+      mode: upper
+      limit_ref: 200
+      operating_fraction: 0.6
+      max_fraction: 1.4
+      min_fraction: 0.4
+      load_follow: true
+      o2_correct: true
+
+  SOx:
+    name: SOx
+    label: Oxides of Sulfur
+    unit: mg/Nm3
+    aliases: [sox, so_x, sulfur_oxides, sulphur_oxides, sulfur oxides, sulphur oxides]
+    simulation:
+      mode: upper
+      limit_ref: 200
+      operating_fraction: 0.6
+      max_fraction: 1.4
+      min_fraction: 0.4
+      load_follow: true
+      o2_correct: true
+
+  NOx:
+    name: NOx
+    label: Oxides of Nitrogen
+    unit: mg/Nm3
+    aliases: [nox, no_x, nitrogen_oxides, nitrogen oxides]
+    simulation:
+      mode: upper
+      limit_ref: 100
+      operating_fraction: 0.6
+      max_fraction: 1.4
+      min_fraction: 0.4
+      load_follow: true
+      o2_correct: true
+
+  CO:
+    name: CO
+    label: Carbon Monoxide
+    unit: mg/Nm3
+    aliases: [co, carbon_monoxide, carbon monoxide]
+    simulation:
+      mode: upper
+      limit_ref: 100
+      operating_fraction: 0.6
+      max_fraction: 1.4
+      min_fraction: 0.4
+      load_follow: false
+      o2_correct: false
+
+  O2:
+    name: O2
+    label: Oxygen
+    unit: "%"
+    aliases: [o2, o_2, oxygen]
+    simulation:
+      mode: free
+      baseline: 10.0
+      min: 5.0
+      max: 18.0
+      load_follow: false
+      o2_correct: false
+
+  pH:
+    name: pH
+    label: pH
+    unit: pH
+    aliases: [ph, p_h]
+    simulation:
+      mode: range
+      min_ref: 5.5
+      max_ref: 8.5
+      margin_fraction: 0.2
+      load_follow: false
+      o2_correct: false
+
+  TEMP:
+    name: TEMP
+    label: Temperature
+    unit: degC
+    aliases: [temp, temperature, tmp]
+    simulation:
+      mode: free
+      baseline: 35.0
+      min: 20.0
+      max: 55.0
+      load_follow: false
+      o2_correct: false
+
+  OIL_GREASE:
+    name: OIL_GREASE
+    label: Oil and Grease
+    unit: mg/L
+    aliases: [oil_grease, oilgrease, oil_and_grease, oil & grease, oil and grease, oil&grease, oil_&_grease]
+    simulation:
+      mode: upper
+      limit_ref: 10
+      operating_fraction: 0.6
+      max_fraction: 1.4
+      min_fraction: 0.4
+      load_follow: false
+      o2_correct: false
+
+  TSS:
+    name: TSS
+    label: Total Suspended Solids
+    unit: mg/L
+    aliases: [tss, total_suspended_solids, total suspended solids]
+    simulation:
+      mode: upper
+      limit_ref: 100
+      operating_fraction: 0.6
+      max_fraction: 1.4
+      min_fraction: 0.4
+      load_follow: false
+      o2_correct: false
+
+  BOD:
+    name: BOD
+    label: Biochemical Oxygen Demand
+    unit: mg/L
+    aliases: [bod, biochemical_oxygen_demand, biochemical oxygen demand]
+    simulation:
+      mode: upper
+      limit_ref: 30
+      operating_fraction: 0.6
+      max_fraction: 1.4
+      min_fraction: 0.4
+      load_follow: false
+      o2_correct: false
+
+  COD:
+    name: COD
+    label: Chemical Oxygen Demand
+    unit: mg/L
+    aliases: [cod, chemical_oxygen_demand, chemical oxygen demand]
+    simulation:
+      mode: upper
+      limit_ref: 250
+      operating_fraction: 0.6
+      max_fraction: 1.4
+      min_fraction: 0.4
+      load_follow: false
+      o2_correct: false
+
+  TDS:
+    name: TDS
+    label: Total Dissolved Solids
+    unit: mg/L
+    aliases: [tds, total_dissolved_solids, total dissolved solids]
+    simulation:
+      mode: upper
+      limit_ref: 2100
+      operating_fraction: 0.6
+      max_fraction: 1.4
+      min_fraction: 0.4
+      load_follow: false
+      o2_correct: false
+
+  FLOW:
+    name: FLOW
+    label: Flow
+    unit: m3/d
+    aliases: [flow, flow_rate, flowrate]
+    simulation:
+      mode: free
+      baseline: 1000.0
+      min: 700.0
+      max: 1300.0
+      load_follow: false
+      o2_correct: false

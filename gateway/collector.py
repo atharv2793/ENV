@@ -12,6 +12,7 @@ stores and audit-checks the completed values it publishes.
 """
 from __future__ import annotations
 
+import json
 import logging
 import sys
 import time
@@ -32,6 +33,27 @@ LABELS_EVERY_S = 300
 MAX_GAP_FILL_MINUTES = 1440     # at most one day of F rows per gap between two observed minutes
 
 SITE_SQL = """
+INSERT INTO sites (site_id, name, state, timezone, industry_code, industry_name,
+                   address, city, district, state_name, conditions, updated_at)
+VALUES (%(site_id)s, %(name)s, %(state)s, %(timezone)s, %(industry_code)s,
+        %(industry_name)s, %(address)s, %(city)s, %(district)s, %(state_name)s,
+        %(conditions)s::jsonb, now())
+ON CONFLICT (site_id) DO UPDATE SET
+    name          = EXCLUDED.name,
+    state         = EXCLUDED.state,
+    timezone      = EXCLUDED.timezone,
+    industry_code = EXCLUDED.industry_code,
+    industry_name = EXCLUDED.industry_name,
+    address       = EXCLUDED.address,
+    city          = EXCLUDED.city,
+    district      = EXCLUDED.district,
+    state_name    = EXCLUDED.state_name,
+    conditions    = EXCLUDED.conditions,
+    updated_at    = now();
+"""
+
+# Used only when the database has not had sql/migrate_add_company_info.sql applied yet.
+SITE_SQL_LEGACY = """
 INSERT INTO sites (site_id, name, state, timezone, industry_code, updated_at)
 VALUES (%(site_id)s, %(name)s, %(state)s, %(timezone)s, %(industry_code)s, now())
 ON CONFLICT (site_id) DO UPDATE SET
@@ -136,11 +158,27 @@ def load_seen(conn, site_id: str, seen: SeenValues) -> None:
 
 def store_site(conn, site: SiteProfile) -> None:
     industry_code = site.industries[0][:20] if site.industries else None
-    with conn.cursor() as cur:
-        cur.execute(SITE_SQL, {
-            "site_id": site.site_id, "name": site.name, "state": site.state,
-            "timezone": site.timezone, "industry_code": industry_code,
-        })
+    legacy_params = {
+        "site_id": site.site_id, "name": site.name, "state": site.state,
+        "timezone": site.timezone, "industry_code": industry_code,
+    }
+    params = {
+        **legacy_params,
+        "industry_name": site.industry_name or None,
+        "address": site.address or None,
+        "city": site.city or None,
+        "district": site.district or None,
+        "state_name": site.state_name or None,
+        "conditions": json.dumps(site.conditions or {}, default=str),
+    }
+    try:
+        with conn.cursor() as cur:
+            cur.execute(SITE_SQL, params)
+    except psycopg.errors.UndefinedColumn:
+        # Backward-compatible: older database without the additive company columns.
+        conn.rollback()
+        with conn.cursor() as cur:
+            cur.execute(SITE_SQL_LEGACY, legacy_params)
     conn.commit()
 
 

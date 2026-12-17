@@ -160,6 +160,12 @@ class SiteProfile:
     registers: dict = field(default_factory=dict)
     metadata: Optional[MetadataLayout] = None
     profile_version: int = 1
+    # Additive factory / company metadata (older site files leave these empty).
+    address: str = ""
+    city: str = ""
+    district: str = ""
+    state_name: str = ""
+    conditions: dict = field(default_factory=dict)
 
 
 # ---- small parsing helpers -------------------------------------------------
@@ -620,4 +626,9 @@ def load_site_profile(site_path) -> SiteProfile:
         registers=registers,
         metadata=_metadata_layout(d, conn),
         profile_version=version,
+        address=str(s.get("address", "") or ""),
+        city=str(s.get("city", "") or ""),
+        district=str(s.get("district", "") or ""),
+        state_name=str(s.get("state_name", "") or ""),
+        conditions=dict(s.get("conditions") or {}) if isinstance(s.get("conditions"), dict) else {},
     )
