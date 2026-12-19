@@ -14,17 +14,13 @@ import streamlit as st
 from common.device_profile import list_site_paths, load_site_profile, site_label
 from gateway.settings import Settings
 from tools.process_control import (
-    SCENARIO_SIMULATORS,
     collector_status,
     general_simulator_status,
     read_log_tail,
-    scenario_simulator_status,
     site_simulator_status,
     start_collector,
-    start_scenario_simulator,
     start_site_simulator,
     stop_collector,
-    stop_scenario_simulator,
     stop_site_simulator,
 )
 
@@ -45,36 +41,6 @@ def _fetch_health_map(db_dsn: str) -> tuple[dict, str | None]:
         return {r["site_id"]: r for r in rows}, None
     except Exception as exc:
         return {}, str(exc)
-
-
-def _scenario_simulator_card(key_name: str) -> None:
-    spec = SCENARIO_SIMULATORS[key_name]
-    stat = scenario_simulator_status(key_name)
-    meta = stat.get("meta") or {}
-    with st.container(border=True):
-        st.markdown(f"#### {spec['label']}")
-        st.caption(f"Scenario: `{Path(spec['scenario']).name}`")
-        if stat["running"]:
-            st.success(f"🟢 Running on port **{meta.get('port')}** (PID {stat['pid']})")
-            st.caption(f"Site: `{meta.get('site_id', '-')}` | config: `{meta.get('config_dir', '-')}`")
-            if st.button(f"Stop {key_name} simulator", key=f"sim_{key_name}_stop",
-                         use_container_width=True):
-                stop_scenario_simulator(key_name)
-                st.rerun()
-        else:
-            st.caption("⚪ Stopped")
-            if st.button(f"Start {key_name} simulator", key=f"sim_{key_name}_start",
-                         type="primary", use_container_width=True):
-                try:
-                    start_scenario_simulator(key_name)
-                except Exception as exc:
-                    st.error(f"Could not start simulator: {exc}")
-                else:
-                    st.rerun()
-        log_tail = read_log_tail(stat.get("log_path"), lines=15)
-        if log_tail:
-            with st.expander("Log"):
-                st.code(log_tail, language="text")
 
 
 def _general_simulator_card(site_paths: list[Path]) -> None:
@@ -208,15 +174,10 @@ def page_collector_control() -> None:
             st.dataframe(pd.DataFrame(list(health_map.values())), width="stretch", hide_index=True)
 
     st.divider()
-    st.subheader("Simulators")
-    st.caption("Three simulators are available: Sugar, Distillery and the General (parameter-driven) simulator.")
-    sim_c1, sim_c2, sim_c3 = st.columns(3)
-    with sim_c1:
-        _general_simulator_card(site_paths)
-    with sim_c2:
-        _scenario_simulator_card("sugar")
-    with sim_c3:
-        _scenario_simulator_card("distillery")
+    st.subheader("Simulator")
+    st.caption("General (parameter-driven) simulator: builds a simulated DAS for any onboarded site, "
+               "centred on that site's limits from the regulatory catalogue.")
+    _general_simulator_card(site_paths)
 
 
 def main() -> None:

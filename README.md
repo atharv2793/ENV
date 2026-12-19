@@ -42,7 +42,6 @@ No Python changes are needed for a standard DAS or state.
     │   ├── regulatory/              THE ONLY place compliance limits are defined (rules/*.yaml)
     │   ├── states/cpcb_mpcb.yaml    flags, 75% rules, 15-min block, grace, O2 limit
     │   └── sites/<factory>/...      onboarded factory site + device YAML (no demo site)
-    ├── scenarios/                   distillery.yaml, sugar.yaml (simulator scenarios)
     ├── common/
     │   ├── device_profile.py        loads site + device files (v2 layout or legacy tags)
     │   ├── state_rules.py           loads state rules
@@ -51,20 +50,17 @@ No Python changes are needed for a standard DAS or state.
     ├── das_simulator/               test DAS (Modbus TCP server)
     │   ├── das_engine.py            internal 1-min / 15-min averaging
     │   ├── simulator.py             plant model
-    │   ├── metadata_map.py          optional industry/station/process text registers
     │   ├── modbus_server.py
     │   ├── main.py                  generic simulator
-    │   └── run_scenario.py          scenario simulator (builds config then serves)
     ├── gateway/
     │   ├── settings.py              environment settings
     │   ├── modbus_source.py         reads channels from any DAS (one block read per channel)
     │   ├── collector.py             the service: read, store, gaps, health, labels
     │   ├── rollup.py                15-minute audit blocks from the DAS's own minutes
-    │   ├── metadata_reader.py       station labels from DAS registers or site file
+    │   ├── metadata_reader.py       station labels from the site file
     │   └── uploader.py              submits DAS 15-minute values to the portal
     ├── sql/schema.sql               tables, indexes, views (drops and recreates)
     └── tools/
-        ├── build_scenario.py        scenario -> plant/device/site config
         ├── validate_site.py         offline + live validation gate
         ├── new_site.py              quick read-only live check
         ├── onboarding_ui.py         factory wizard + register scanner
@@ -146,16 +142,16 @@ compliance assignments are written too:
     python -m regulatory.rule_validator        # catalogue integrity / governance checks
     python -m unittest discover -s tests -t .  # rule engine, onboarding, export round-trip
 
-No rule in the catalogue is `verified` yet: the cement rules are `illustrative` and the
-SUGAR/DISTILLERY/STEEL limits are `legacy_unverified`. Confirming them requires an explicit
-acknowledgement in Step 6.
+Limit values are checked against the government text before they are entered in
+`config/regulatory/rules`, so Step 6 needs no acknowledgement and activation shows no
+"not verified" warnings.
 
 ### Where limits come from (one place)
 
 Every compliance limit is defined in `config/regulatory/rules/*.yaml` and nowhere else.
 Onboarding never asks for a limit (the old one-page "Legacy quick wizard", where limits
 were typed per channel, was removed). Site and device channel files carry no limits.
-Reports, the General simulator and the scenario simulators read them through
+Reports and the General simulator read them through
 `regulatory/limits.py`:
 
 1. a channel with a confirmed assignment uses that exact rule version from the catalogue;
@@ -180,10 +176,10 @@ in `config/compliance/parameters.yaml`; when a channel has a catalogue limit
     # Run that generated simulator (same DAS engine and Modbus registers)
     python -m das_simulator.run_site --config-dir .runtime/sim/<site_id> --port 5030
 
-In the unified console (`streamlit run app.py`, **Collector & Simulator**) there are
-exactly three simulator cards: **Sugar**, **Distillery** (isolated scenario configs under
-`.runtime/sim/scenario_<name>/`) and **General** (choose an onboarded site). All three can
-run simultaneously on different automatically allocated ports along with site collectors.
+In the unified console (`streamlit run app.py`, **Collector & Simulator**) there is one
+simulator card, **General**: choose an onboarded site and it builds and runs a simulated
+DAS for it (the former Sugar/Distillery scenario simulators were removed; the General
+simulator covers every industry).
 
 The sidebar **Register scanner** reads holding (FC3) or input (FC4) registers, honours
 the documented address base (0, 1, 40001), and shows raw words plus interpretations for
@@ -195,8 +191,8 @@ The same checks are available from the command line:
     python -m tools.validate_site config/sites/<site>.yaml
 
 Exit code 0 means the DAS is readable and usable values match the site file. Visit
-`station_metadata` for the labels (from DAS registers when the device declares a metadata
-layout, otherwise from the labels typed in the site file).
+`station_metadata` for the labels (always from the labels typed in the site file during
+onboarding; they are never read from DAS registers).
 
 ## Device profile format (`profile_version: 2`)
 
@@ -233,15 +229,6 @@ A DAS that repeats the same register block per channel is described by one `layo
         heartbeat: 9000
         minute_seq: 9001
         channel_count: 9002
-      metadata:                  # optional ASCII labels published by the DAS
-        register: holding
-        industry: {address: 8000, registers: 32}
-        channel:
-          base: 8100
-          stride: 60
-          station: {offset: 0, registers: 10}
-          process: {offset: 10, registers: 40}
-          type: {offset: 50, registers: 4}
 
 Channel register = `base + index * stride + field offset - address_base`.
 

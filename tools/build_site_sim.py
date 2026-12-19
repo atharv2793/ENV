@@ -28,10 +28,61 @@ if str(ROOT) not in sys.path:
 import yaml
 
 from common.device_profile import load_site_profile, resolve_site_path
-from tools.build_scenario import build_device
+from common import register_map as rm
 
 PARAMETERS_FILE = ROOT / "config" / "compliance" / "parameters.yaml"
 RUNTIME_DIR = ROOT / ".runtime" / "sim"
+
+
+STATUS_MAP = {0: "U", 1: "C", 2: "M", 3: "F", 4: "Z", 5: "D"}
+
+FIELD_LAYOUT = {
+    "minute_value": rm.MIN_VAL,
+    "minute_status": rm.MIN_STATUS,
+    "minute_ts": rm.MIN_TS,
+    "block_value": rm.BLK_VAL,
+    "block_status": rm.BLK_STATUS,
+    "block_ts": rm.BLK_TS,
+}
+
+
+def build_device(plant_channels: list, port: int = 5020) -> tuple:
+    """profile_version 2: one layout describes every channel's register block."""
+    device = {
+        "profile_version": 2,
+        "device": {
+            "name": "DAS simulator (general)",
+            "connection": {"type": "tcp", "host": "127.0.0.1", "port": int(port),
+                           "timeout_s": 3, "unit_id": 1, "address_base": 0},
+            "polling": {"interval_s": 10, "retries": 3, "backoff_s": 1},
+            "layout": {
+                "base": rm.CH_BASE,
+                "stride": rm.CH_STRIDE,
+                "value_datatype": "float32",
+                "value_word_order": "ABCD",
+                "ts_datatype": "uint32",
+                "ts_word_order": "ABCD",
+                "status_map": dict(STATUS_MAP),
+                "fields": dict(FIELD_LAYOUT),
+            },
+            "registers": {
+                "heartbeat": rm.HEARTBEAT_REG,
+                "minute_seq": rm.MINUTE_SEQ_REG,
+                "channel_count": rm.CHANNEL_COUNT_REG,
+            },
+        },
+    }
+    channels = [{
+        "index": ch["index"],
+        "station": ch["station"],
+        "type": ch["type"],
+        "parameter": ch["name"],
+        "pollutant": ch["pollutant"],
+        "unit": ch["unit"],
+        "range_min": ch["pub_min"],   # simulator output range (plausibility), not a limit
+        "range_max": ch["pub_max"],
+    } for ch in plant_channels]
+    return device, channels
 
 
 def _norm(text) -> str:

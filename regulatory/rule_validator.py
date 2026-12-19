@@ -1,9 +1,10 @@
-"""Integrity and governance checks for the regulatory catalogue.
+"""Integrity checks for the regulatory catalogue (structure only).
 
     python -m regulatory.rule_validator          # prints problems, exit 1 on errors
 
-Errors make a rule unusable; warnings flag data that is usable for design/testing but
-not for production compliance (illustrative / legacy / missing metadata).
+Checks that rules are well formed (codes, units, conditions, calculations, versions).
+Rule values are checked against the government text by the team before they are
+entered, so there is no verification/status checking here.
 """
 from __future__ import annotations
 
@@ -112,22 +113,6 @@ def validate_catalogue(cat: Catalogue) -> list[CatalogueIssue]:
             if v["supersedes"] is not None and int(v["supersedes"]) not in {x["version_no"] for x in rule["versions"]}:
                 err(vw, f"supersedes version {v['supersedes']} which does not exist")
 
-            if status == "verified":
-                missing = []
-                if not (v["clause_ref"] or v["table_ref"]):
-                    missing.append("clause/table reference")
-                if not v["effective_from"]:
-                    missing.append("effective_from")
-                if not v["reviewed_by"] or not v["reviewed_at"]:
-                    missing.append("reviewer and review date")
-                if missing:
-                    err(vw, "verified rule is missing: " + ", ".join(missing))
-            elif status == "illustrative":
-                warn(vw, "ILLUSTRATIVE - not verified law; not for production compliance")
-            elif status == "legacy_unverified":
-                warn(vw, "in-house transcription (legacy_unverified); verify against the official source before production use")
-            elif status == "draft":
-                warn(vw, "draft - not reviewed")
 
             for msg in validate_condition(v["conditions"], cat.attributes):
                 err(vw, msg)

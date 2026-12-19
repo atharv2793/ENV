@@ -9,13 +9,10 @@ from typing import Optional
 
 from common.device_profile import (
     Channel,
-    ChannelMetadata,
     Connection,
     DeviceTag,
-    MetadataLayout,
     Polling,
     SiteProfile,
-    TextField,
 )
 
 
@@ -63,23 +60,6 @@ def _tag_from_dict(data: dict | None) -> DeviceTag | None:
 
 def profile_to_snapshot(profile: SiteProfile) -> dict:
     conn = profile.connection
-    metadata = None
-    if profile.metadata is not None:
-        m = profile.metadata
-        cm = m.channels
-        metadata = {
-            "industry_address": m.industry_address,
-            "industry_registers": m.industry_registers,
-            "register": m.register,
-            "channels": {
-                "base": cm.base,
-                "stride": cm.stride,
-                "register": cm.register,
-                "station": {"offset": cm.station.offset, "registers": cm.station.registers},
-                "process": {"offset": cm.process.offset, "registers": cm.process.registers},
-                "type": {"offset": cm.type.offset, "registers": cm.type.registers},
-            },
-        }
     return {
         "profile_version": profile.profile_version,
         "site_id": profile.site_id,
@@ -114,7 +94,6 @@ def profile_to_snapshot(profile: SiteProfile) -> dict:
             "backoff_s": profile.polling.backoff_s,
         },
         "registers": dict(profile.registers),
-        "metadata": metadata,
         "channels": [{
             "station_id": ch.station_id,
             "station_type": ch.station_type,
@@ -157,26 +136,6 @@ def profile_from_snapshot(data: dict) -> SiteProfile:
         retries=max(1, int(p.get("retries", 3))),
         backoff_s=float(p.get("backoff_s", 1)),
     )
-    metadata = None
-    m = data.get("metadata")
-    if m:
-        cm = m["channels"]
-        metadata = MetadataLayout(
-            industry_address=int(m["industry_address"]),
-            industry_registers=int(m.get("industry_registers", 32)),
-            register=str(m.get("register", "holding")),
-            channels=ChannelMetadata(
-                base=int(cm["base"]),
-                stride=int(cm["stride"]),
-                register=str(cm.get("register", "holding")),
-                station=TextField(offset=int(cm["station"]["offset"]),
-                                  registers=int(cm["station"]["registers"])),
-                process=TextField(offset=int(cm["process"]["offset"]),
-                                  registers=int(cm["process"]["registers"])),
-                type=TextField(offset=int(cm["type"]["offset"]),
-                               registers=int(cm["type"]["registers"])),
-            ),
-        )
     channels = []
     for ch in data.get("channels") or []:
         channels.append(Channel(
@@ -210,7 +169,6 @@ def profile_from_snapshot(data: dict) -> SiteProfile:
         industry_name=str(data.get("industry_name", "")),
         attributes={str(k): str(v) for k, v in (data.get("attributes") or {}).items()},
         registers={str(k): int(v) for k, v in (data.get("registers") or {}).items()},
-        metadata=metadata,
         profile_version=int(data.get("profile_version", 1)),
         address=str(data.get("address", "")),
         city=str(data.get("city", "")),

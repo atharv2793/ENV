@@ -306,7 +306,7 @@ def run(site_path: str, once: bool = False) -> None:
 
                 if last_labels is None or time.monotonic() - last_labels >= LABELS_EVERY_S:
                     try:
-                        n = store_labels(conn, read_station_labels(source, site))
+                        n = store_labels(conn, read_station_labels(site))
                         log.info("labels stored: %d stations", n)
                     except Exception as exc:
                         log.warning("label read failed (values continue): %s", exc)

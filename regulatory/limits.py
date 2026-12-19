@@ -81,7 +81,7 @@ def _from_requirement(req: dict, rule_code: str, version: dict | None, source: s
 
 
 def _status_suffix(status: str) -> str:
-    return "" if status == "verified" else f", {status.replace('_', ' ')}"
+    return ""   # rule values are checked by the team before they are entered; no status label
 
 
 def _rule_version(cat: Catalogue, rule_code: str, version_no) -> dict | None:
@@ -187,28 +187,3 @@ def is_exceedance(value: float, limit: ChannelLimit) -> str | None:
     if limit.min is not None and (value < limit.min or (not limit.min_inclusive and value == limit.min)):
         return "below"
     return None
-
-
-# ---- industry-level lookup (scenario simulators) ----------------------------------
-
-def industry_parameter_limits(industry: str, attributes: dict | None = None, catalogue: Catalogue | None = None,
-                              as_of: date | None = None) -> dict[str, list[ChannelLimit]]:
-    """{parameter: [ChannelLimit]} for every catalogue rule of an industry whose conditions
-    hold for `attributes` (attributes not given make a condition UNKNOWN -> skipped)."""
-    from regulatory.conditions import evaluate
-    cat = catalogue or load_catalogue()
-    as_of = as_of or date.today()
-    attrs = dict(attributes or {})
-    attrs.setdefault("industry", industry)
-    out: dict[str, list[ChannelLimit]] = {}
-    for code, rule in cat.rules.items():
-        if industry not in (rule["scope"].get("industries") or []):
-            continue
-        version = cat.version_in_force(rule, as_of, ACTIVE_STATUSES)
-        if version is None or evaluate(version["conditions"], attrs, cat.attributes).result != "TRUE":
-            continue
-        for req in version["requirements"]:
-            if req.get("kind") in LIMIT_KINDS:
-                out.setdefault(req["parameter"], []).append(
-                    _from_requirement(req, code, version, SOURCE_CANDIDATE, f"Catalogue: {code} v{version['version_no']}"))
-    return out

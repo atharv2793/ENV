@@ -15,10 +15,6 @@ RUNTIME_DIR = ROOT / ".runtime"
 PID_FILE = RUNTIME_DIR / "processes.json"
 
 # The console exposes exactly three simulators: sugar, distillery and the generic one.
-SCENARIO_SIMULATORS = {
-    "sugar": {"label": "Sugar simulator", "scenario": ROOT / "scenarios" / "sugar.yaml"},
-    "distillery": {"label": "Distillery simulator", "scenario": ROOT / "scenarios" / "distillery.yaml"},
-}
 GENERAL_SIMULATOR_KEY = "simulator:general"
 
 
@@ -235,65 +231,6 @@ def _allocate_simulator_port(start: int = 5020, state: dict | None = None) -> in
     while port in used:
         port = int(find_free_port(port + 1))
     return port
-
-
-def start_simulator(scenario_path: str, port: int = 5020) -> dict:
-    return start_managed_process(
-        key="simulator",
-        args=["-m", "das_simulator.run_scenario", str(scenario_path), "--port", str(int(port))],
-        meta={"scenario": str(scenario_path), "port": int(port)},
-    )
-
-
-def stop_simulator() -> bool:
-    return stop_managed_process("simulator")
-
-
-def simulator_status() -> dict:
-    return get_process_status("simulator")
-
-
-def start_scenario_simulator(name: str, port: int | None = None) -> dict:
-    """Start the named scenario simulator (sugar or distillery) on an isolated runtime config."""
-    key_name = str(name).strip().lower()
-    if key_name not in SCENARIO_SIMULATORS:
-        raise ValueError(f"unknown scenario simulator {name!r}")
-    key = f"simulator:{key_name}"
-    state = _load_state()
-    existing = state.get(key)
-    if existing and is_pid_running(existing.get("pid")):
-        return existing
-
-    spec = SCENARIO_SIMULATORS[key_name]
-    if port is None:
-        port = _allocate_simulator_port(state=state)
-
-    from tools.build_scenario import write_scenario_runtime
-
-    sim = write_scenario_runtime(spec["scenario"], port=int(port))
-    return start_managed_process(
-        key=key,
-        args=["-m", "das_simulator.run_scenario", str(spec["scenario"]),
-              "--port", str(int(port)), "--config-dir", sim["config_dir"]],
-        meta={
-            "simulator": key_name,
-            "label": spec["label"],
-            "scenario": str(spec["scenario"]),
-            "site_id": sim["site_id"],
-            "port": int(port),
-            "config_dir": sim["config_dir"],
-            "sim_site_path": sim["site_path"],
-            "device_path": sim["device_path"],
-        },
-    )
-
-
-def stop_scenario_simulator(name: str) -> bool:
-    return stop_managed_process(f"simulator:{str(name).strip().lower()}")
-
-
-def scenario_simulator_status(name: str) -> dict:
-    return get_process_status(f"simulator:{str(name).strip().lower()}")
 
 
 def general_simulator_status() -> dict:

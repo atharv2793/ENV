@@ -3,12 +3,12 @@
 **This folder is the one and only place compliance limits are defined.** Factories never
 type limits: onboarding collects factory characteristics, the applicability engine
 (`regulatory/rule_matcher.py`) decides which rules apply, and a reviewer confirms them.
-Reports, the General simulator and the scenario simulators all read limits from here
+Reports and the General simulator read limits from here
 through `regulatory/limits.py`. Site and device channel files never hold a limit (a
 channel only carries `limit_ref`, the confirmed assignment ids).
 
-To add or change a limit, edit `rules/*.yaml` (add a new version, do not overwrite a
-verified one) and run `python -m regulatory.rule_validator`.
+To add or change a limit, edit `rules/*.yaml` (add a new version when a limit changes, so old
+reports keep the old value) and run `python -m regulatory.rule_validator`.
 
 | File | Contents |
 |---|---|
@@ -26,17 +26,12 @@ codes unchanged) with status `legacy_unverified`. Cement examples are in
 
 ## Rule status
 
-| status | meaning |
-|---|---|
-| `verified` | Source, clause/table, dates and reviewer present; usable in production |
-| `draft` | Being transcribed; not reviewed |
-| `illustrative` | Example used to test the design; **not verified law** |
-| `legacy_unverified` | In-house transcription (SUGAR/DISTILLERY/STEEL); needs source verification |
-| `retired` | Kept for history; never assigned to new factories |
-
-`python -m regulatory.rule_validator` checks the whole catalogue. A rule can only be
-`verified` when it has a clause/table reference, an effective date and a reviewer.
-There is no separate source register: rules are not cross-checked against a sources file.
+Limit values are checked against the government text by the team **before** they are
+entered here, so the platform does not ask for verification: there are no
+acknowledgements, no "not verified" warnings and no required review fields. `status` is
+kept only as a label; the one status with an effect is `retired` (never assigned to a
+factory). `python -m regulatory.rule_validator` checks structure only (codes, units,
+conditions, calculations, overlapping versions).
 
 ## Conditions
 

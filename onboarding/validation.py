@@ -22,7 +22,7 @@ from regulatory.rule_matcher import UNRESOLVED, ApplicabilityReport
 STEP_NAMES = {
     1: "Company & factory", 2: "Industry & plant", 3: "Processes", 4: "Monitoring points",
     5: "Applicability information", 6: "Applicable standards", 7: "Devices & mappings",
-    8: "Test, review & activate",
+    8: "Test & activate",
 }
 
 
@@ -363,13 +363,8 @@ def validate_step7(draft: dict, catalogue, assignments: list[dict]) -> list[Issu
 
 
 def validate_step8(draft: dict) -> list[Issue]:
-    out = []
-    review = draft.get("review") or {}
-    if _blank(review.get("reviewer")):
-        out.append(Issue(8, "error", "Authorised reviewer name is required"))
-    if not review.get("approved"):
-        out.append(Issue(8, "error", "Reviewer approval is required before activation"))
-    return out
+    """No separate review/approval step: clicking Activate is the approval."""
+    return []
 
 
 def validate_all(draft: dict, catalogue, report: ApplicabilityReport, requests: list[dict],

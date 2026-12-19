@@ -8,7 +8,7 @@ to config/onboarding/<site_id>.json at any time:
 
     1 Company & factory      2 Industry & plant       3 Processes
     4 Monitoring points      5 Applicability info     6 Applicable standards (review)
-    7 Devices & mappings     8 Test, review & activate
+    7 Devices & mappings     8 Test & activate
 
 All logic lives in the pure `regulatory` and `onboarding` packages; this module only
 renders widgets and moves values in and out of the draft.
@@ -46,12 +46,7 @@ from regulatory.rule_matcher import (APPLICABLE, NOT_APPLICABLE, UNRESOLVED, eva
                                      missing_builtin_attributes, required_attributes)
 from regulatory.rule_validator import validate_catalogue
 
-STATUS_BADGE = {
-    "verified": ":green-badge[verified]",
-    "illustrative": ":orange-badge[ILLUSTRATIVE — not verified law]",
-    "legacy_unverified": ":orange-badge[legacy — unverified]",
-    "draft": ":gray-badge[draft]",
-}
+STATUS_BADGE: dict = {}   # rule values are checked before entry: no verification badges
 APPLICABILITY_BADGE = {
     APPLICABLE: ":green-badge[APPLICABLE]",
     UNRESOLVED: ":orange-badge[UNRESOLVED]",
@@ -62,7 +57,6 @@ DECISION_BADGE = {
     "confirmed": ":green-badge[confirmed]", "rejected": ":red-badge[rejected]",
     "deferred": ":orange-badge[deferred]",
 }
-ALL_STATUSES = ["verified", "draft", "illustrative", "legacy_unverified"]
 
 
 # ---- session helpers ---------------------------------------------------------------
@@ -537,12 +531,8 @@ def _candidate_card(draft: dict, c, reviewer: str) -> None:
                                    index=options.index(cur["decision"]) if cur.get("decision") in options else 0,
                                    key=_k(f"dec_{c.key}"))
         note = cols[1].text_input("Note (required to reject/defer)", cur.get("note", ""), key=_k(f"note_{c.key}"))
-        ack = False
-        if c.verification_status != "verified" and choice == "confirmed":
-            ack = cols[2].checkbox("I acknowledge this rule is not verified law", value=bool(cur.get(
-                "acknowledged_unverified")), key=_k(f"ack_{c.key}"))
         if cols[3].button("Save", key=_k(f"save_{c.key}")):
-            errors = oc.set_decision(draft, c, choice, reviewer, note, ack)
+            errors = oc.set_decision(draft, c, choice, reviewer, note)
             if errors:
                 for e in errors:
                     st.error(e)
@@ -577,8 +567,8 @@ def step6_standards(draft: dict, cat, report) -> None:
         st.info("No candidate rules. Check industry (Step 2), process categories (Step 3) and monitoring points (Step 4).")
         return
     if summary["blocking"]:
-        bulk = [x for x in summary["blocking"] if x.applicability == APPLICABLE and x.verification_status == "verified"]
-        if bulk and st.button(f"Confirm all {len(bulk)} pending APPLICABLE verified rules"):
+        bulk = [x for x in summary["blocking"] if x.applicability == APPLICABLE]
+        if bulk and st.button(f"Confirm all {len(bulk)} pending APPLICABLE rules"):
             for x in bulk:
                 oc.set_decision(draft, x, "confirmed", decided_by)
             st.rerun()
@@ -766,25 +756,12 @@ def step8_activate(draft: dict, cat, report, assignments, issues_no_review) -> N
     if st.session_state.get("onb_tested") == current:
         st.caption("Communication tested for these exact files.")
 
-    st.markdown("**3. Review & approval**")
-    review = draft["review"]
-    c1, c2 = st.columns(2)
-    review["reviewer"] = c1.text_input("Authorised reviewer", review.get("reviewer", ""), key=_k("reviewer8"))
-    review["role"] = c2.text_input("Role", review.get("role", ""), key=_k("role8"))
-    review["notes"] = st.text_area("Review notes", review.get("notes", ""), key=_k("notes8"), height=70)
-    unverified = sorted({a["rule_code"] for a in assignments if a["verification_status"] != "verified"})
-    if unverified:
-        st.warning(f"{len(unverified)} assigned rule(s) are not verified law: {', '.join(unverified)}. "
-                   "They were individually acknowledged in Step 6.")
-    review["approved"] = st.checkbox(
-        "I have reviewed the factory configuration, applicable requirements, sources and device mappings",
-        value=bool(review.get("approved")), key=_k("approved8"))
     final = validate_all(draft, cat, report, required_attributes(cat, draft, _as_of(draft), _statuses(draft)),
                          missing_builtin_attributes(cat, draft, _as_of(draft), _statuses(draft)), assignments,
                          [s["name"] for s in list_state_metadata()])
     final_errors = [i for i in final if i.severity == "error"]
 
-    st.markdown("**4. Activate**")
+    st.markdown("**3. Activate**")
     target_path = ROOT / site_rel
     overwrite_ok = True
     if target_path.exists():
@@ -815,7 +792,8 @@ def _activate(draft, cat, report, assignments, site_text, device_text, device_na
     now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     draft["assignments"] = assignments
     draft["status"] = "activated"
-    draft["review"]["approved_at"] = now
+    draft["review"].update(approved=True, approved_at=now)
+    draft["review"]["reviewer"] = (draft["review"].get("reviewer") or "").strip() or "onboarding user"
     draft["activated_files"] = {"site": str(saved.relative_to(ROOT)) if str(saved).startswith(str(ROOT))
                                 else str(saved)}
     draft.setdefault("history", []).append({"at": now, "event": "activated",
@@ -887,10 +865,7 @@ def page_guided_onboarding() -> None:
         picked = st.date_input("Evaluate rules in force on", value=_as_of(draft), key=_k("as_of"),
                                format="YYYY-MM-DD")
         ev["as_of"] = picked.isoformat() if picked else None
-        chosen = st.multiselect("Rule statuses to consider", ALL_STATUSES,
-                                default=ev.get("include_statuses") or ALL_STATUSES, key=_k("statuses"),
-                                help="Remove 'illustrative' / 'legacy_unverified' to see only verified rules.")
-        ev["include_statuses"] = None if set(chosen) == set(ALL_STATUSES) else chosen
+        ev["include_statuses"] = None   # every rule in the catalogue is considered (except retired)
 
     as_of, statuses = _as_of(draft), _statuses(draft)
     state_list = [s["name"] for s in list_state_metadata()]

@@ -44,7 +44,7 @@ def version_sha(rule: dict, version: dict) -> str:
 
 
 def seed_regulatory_master(conn, catalogue) -> dict:
-    """Upsert the catalogue. A verified version whose content changed is refused."""
+    """Upsert the catalogue (rule versions are updated when their content changes)."""
     counts = {"rules": 0, "versions": 0}
     with conn.cursor() as cur:
         for code, ind in catalogue.industries.items():
@@ -101,9 +101,6 @@ def _upsert_version(cur, rule: dict, v: dict) -> int:
     row = cur.fetchone()
     if row and row[1] == sha:
         return int(row[0])
-    if row and row[2] == "verified":
-        raise ValueError(f"{rule['rule_code']} v{v['version_no']} is verified in the database and its "
-                         "content changed: publish a new version instead of editing a verified one")
     params = (v["status"], None, v.get("clause_ref"), v.get("table_ref"), v.get("page_ref"),
               v.get("publication_date"), v.get("effective_from"), v.get("effective_to"), v.get("supersedes"),
               _j(v.get("conditions") or {}), _j(v), sha, v.get("reviewed_by"), v.get("reviewed_at"),
@@ -281,7 +278,7 @@ def persist_activation(conn, *, draft: dict, catalogue, assignments: list[dict],
             """INSERT INTO config_versions (site_id, version_no, status, snapshot, notes, created_by, activated_at)
                VALUES (%s,%s,'active',%s::jsonb,%s,%s, now()) RETURNING id""",
             (site_id, version_no, _j(config_snapshot), draft["review"].get("notes") or None,
-             draft["review"].get("reviewer")))
+             draft["review"].get("reviewer") or "onboarding user"))
         config_version_id = cur.fetchone()[0]
         cur.execute("UPDATE sites SET active_config_version_id=%s WHERE site_id=%s", (config_version_id, site_id))
         result["config_version"] = {"id": config_version_id, "version_no": version_no}
@@ -310,7 +307,7 @@ def persist_activation(conn, *, draft: dict, catalogue, assignments: list[dict],
         cur.execute(
             """INSERT INTO onboarding_reviews (site_id, config_version_id, reviewer, role, decision, notes, issues)
                VALUES (%s,%s,%s,%s,'approved',%s,%s::jsonb)""",
-            (site_id, config_version_id, review.get("reviewer"), review.get("role") or None,
+            (site_id, config_version_id, review.get("reviewer") or "onboarding user", review.get("role") or None,
              review.get("notes") or None, _j(issues)))
     conn.commit()
     return result

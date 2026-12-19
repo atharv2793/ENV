@@ -3,8 +3,6 @@
 Rules are never silently assigned:
 
 * only an APPLICABLE candidate can be confirmed;
-* a candidate whose rule is not `verified` (illustrative, draft, legacy) can only be
-  confirmed with an explicit acknowledgement;
 * UNRESOLVED candidates must be resolved (provide the missing information) or be
   explicitly deferred/rejected with a note before activation;
 * every decision stores the candidate fingerprint, so a decision becomes STALE when
@@ -45,9 +43,6 @@ def set_decision(draft: dict, cand: Candidate, decision: str, by: str, note: str
     if decision == "confirmed":
         if cand.applicability != APPLICABLE:
             errors.append(f"only APPLICABLE rules can be confirmed ({cand.rule_code} is {cand.applicability})")
-        if cand.verification_status != "verified" and not acknowledged_unverified:
-            errors.append(f"{cand.rule_code} is {cand.verification_status}: tick the acknowledgement "
-                          "that this rule is not verified law before confirming it")
     if decision in ("rejected", "deferred") and not str(note or "").strip():
         errors.append(f"a note is required when a rule is {decision}")
     if errors:

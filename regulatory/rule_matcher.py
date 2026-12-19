@@ -332,12 +332,6 @@ def evaluate_applicability(cat: Catalogue, draft: dict, as_of: date | None = Non
             else:
                 applicability = UNRESOLVED
             warnings = []
-            if version["status"] != "verified":
-                warnings.append({
-                    "illustrative": "ILLUSTRATIVE rule — not verified law",
-                    "legacy_unverified": "In-house limit — not yet verified",
-                    "draft": "Draft rule — not reviewed",
-                }.get(version["status"], f"status {version['status']}"))
             for r in requirements:
                 if r.get("design_check") and "NOT" in r["design_check"]["result"]:
                     warnings.append(f"Stack height {r['design_check']['actual']:g} m is below the "
@@ -402,8 +396,6 @@ def evaluate_applicability(cat: Catalogue, draft: dict, as_of: date | None = Non
 
 def _matching_policy(cat: Catalogue, levels: list[str]) -> dict | None:
     for p in cat.policies or []:
-        if str(p.get("status")) != "verified":
-            continue
         wanted = set(p.get("authority_levels") or [])
         if wanted and set(levels) <= wanted:
             return p

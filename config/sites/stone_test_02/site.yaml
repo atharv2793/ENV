@@ -1,0 +1,130 @@
+site:
+  site_id: stone_test_02
+  name: Sahyadri Stone Crusher Plant 2
+  state: CPCB_MPCB
+  timezone: Asia/Kolkata
+  device: DAS
+  industries:
+  - STONE_CRUSHING
+  industry_name: Stone Crushing Unit
+  attributes: {}
+  address: Gat No 210, Khed Shivapur
+  city: Pune
+  district: Pune
+  state_name: Maharashtra
+channels:
+- index: 0
+  station: SPM_NORTH
+  type: STACK
+  process: Stone crusher
+  parameter: SPM
+  pollutant: SPM
+  unit: ug/m3
+  limit_ref:
+  - SPM_NORTH|SCU-SPM|v1|R1
+onboarding:
+  schema_version: 1
+  company:
+    company_id: sahyadri_agg
+    name: Sahyadri Aggregates Pvt Ltd
+    identifiers: {}
+  site:
+    geographic_state: Maharashtra
+    state_rules: CPCB_MPCB
+    authority: MPCB
+    identifiers: {}
+    consents: []
+  industry:
+    industry_code: STONE_CRUSHING
+    plant_category: ''
+    production_capacity: null
+    production_capacity_unit: ''
+    commissioning_date: null
+    operating_notes: ''
+  site_attributes: {}
+  process_units:
+  - process_unit_id: STONE_CRUSHER
+    name: Stone crusher
+    process_category: STONE_CRUSHER
+    attributes: {}
+    capacity: null
+    capacity_unit: null
+  monitoring_points:
+  - monitoring_point_id: SPM_NORTH
+    name: SPM monitor north side
+    medium: AIR
+    point_type: vent
+    process_unit_id: STONE_CRUSHER
+    location: 8 m north of secondary crusher
+    monitoring_method: CEMS
+    attributes: {}
+    stack_height_m: null
+    stack_diameter_m: null
+    discharge_destination: null
+  devices:
+  - device_id: DAS
+    name: Factory DAS
+    model: ''
+    simulated: true
+    protocol: tcp
+    host: 127.0.0.1
+    port: 5020
+    serial_port: COM1
+    baudrate: 9600
+    parity: N
+    stopbits: 1
+    unit_id: 1
+    timeout_s: 3.0
+    register: holding
+    address_base: 0
+    interval_s: 10.0
+    retries: 3
+    backoff_s: 1.0
+  channel_mappings:
+  - device_id: DAS
+    channel_id: SPM_NORTH_SPM
+    monitoring_point_id: SPM_NORTH
+    parameter: SPM
+    unit: ug/m3
+  channels:
+  - device_id: DAS
+    channel_id: SPM_NORTH_SPM
+    address_source: vendor_document
+  compliance_assignments:
+  - assignment_id: SPM_NORTH|SCU-SPM|v1|R1
+    monitoring_point_id: SPM_NORTH
+    parameter: SPM
+    rule_code: SCU-SPM
+    version_no: 1
+    verification_status: draft
+    authority_level: central_statutory
+    requirement:
+      kind: limit
+      operator: LTE
+      value: 600
+      min: null
+      max: null
+      min_inclusive: true
+      max_inclusive: true
+      unit: ug/m3
+      averaging_period: null
+      reference_conditions: {}
+      monitoring_method: SPM sampler placed 3-10 m from crusher
+      limit_text: ≤ 600 ug/m3
+      requirement_type: fixed limit
+    condition_text: always applies
+    references:
+      clause_ref: null
+      table_ref: E(P) Rules Schedule I - Stone crushing unit
+      page_ref: null
+      publication_date: null
+      reviewed_by: null
+      reviewed_at: null
+    confirmed_by: onboarding user
+    confirmed_at: '2026-12-19T06:48:04+00:00'
+  review:
+    reviewer: gg
+    role: ''
+    approved: true
+    approved_at: '2026-12-19T06:51:20+00:00'
+    notes: jknkjncjk

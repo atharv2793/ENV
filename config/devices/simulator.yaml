@@ -37,20 +37,3 @@ device:
     heartbeat: 9000
     minute_seq: 9001
     channel_count: 9002
-  metadata:
-    register: holding
-    industry:
-      address: 8000
-      registers: 32
-    channel:
-      base: 8100
-      stride: 60
-      station:
-        offset: 0
-        registers: 10
-      process:
-        offset: 10
-        registers: 40
-      type:
-        offset: 50
-        registers: 4

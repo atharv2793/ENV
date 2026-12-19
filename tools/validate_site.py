@@ -89,18 +89,6 @@ def validate_profile(profile: SiteProfile) -> list:
         if ch.block is not None and ch.block.status_address is not None and not ch.block.status_map:
             errors.append(f"{label}: block status register has no status_map")
 
-    if profile.metadata is not None:
-        cl = profile.metadata.channels
-        if cl.stride <= 0:
-            errors.append("device metadata.channel.stride must be positive")
-        if profile.metadata.industry_registers <= 0:
-            errors.append("device metadata.industry.registers must be positive")
-        span = max(cl.station.offset + cl.station.registers,
-                   cl.process.offset + cl.process.registers,
-                   cl.type.offset + cl.type.registers)
-        if span > cl.stride:
-            errors.append(f"device metadata channel fields span {span} registers, "
-                          f"larger than stride {cl.stride}")
     return errors
 
 
@@ -142,18 +130,6 @@ def validate_live(profile: SiteProfile) -> LiveCheck:
         if int(das["channel_count"]) < highest:
             errors.append(f"DAS reports {das['channel_count']} channels, but site file uses "
                           f"channel index up to {highest - 1}")
-
-    if profile.metadata is not None:
-        from gateway.metadata_reader import read_station_labels
-        probe = ModbusSource(profile)
-        try:
-            read_station_labels(probe, profile)
-        except ValueError as exc:
-            errors.append(f"DAS metadata mismatch: {exc}")
-        except Exception as exc:
-            warnings.append(f"DAS metadata registers not readable ({exc}); site-file labels will be used")
-        finally:
-            probe.close()
 
     return LiveCheck(not errors, errors, warnings, readings, das)
 

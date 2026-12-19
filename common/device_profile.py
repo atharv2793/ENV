@@ -120,31 +120,6 @@ class Channel:
 
 
 @dataclass(frozen=True)
-class TextField:
-    offset: int
-    registers: int
-
-
-@dataclass(frozen=True)
-class ChannelMetadata:
-    base: int
-    stride: int
-    station: TextField
-    process: TextField
-    type: TextField
-    register: str = "holding"
-
-
-@dataclass(frozen=True)
-class MetadataLayout:
-    """Optional DAS-published station labels (ASCII text registers)."""
-    industry_address: int
-    industry_registers: int
-    channels: ChannelMetadata
-    register: str = "holding"
-
-
-@dataclass(frozen=True)
 class SiteProfile:
     site_id: str
     name: str
@@ -158,7 +133,6 @@ class SiteProfile:
     industry_name: str = ""
     attributes: dict = field(default_factory=dict)
     registers: dict = field(default_factory=dict)
-    metadata: Optional[MetadataLayout] = None
     profile_version: int = 1
     # Additive factory / company metadata (older site files leave these empty).
     address: str = ""
@@ -500,44 +474,6 @@ def _channels_from_layout(site_raw: dict, device_raw: dict, conn: Connection) ->
     return channels
 
 
-# ---- optional DAS-published metadata --------------------------------------
-
-def _text_field(raw: dict, default_offset: int, default_regs: int) -> TextField:
-    raw = raw or {}
-    offset, regs = int(raw.get("offset", default_offset)), int(raw.get("registers", default_regs))
-    if offset < 0 or regs <= 0:
-        raise ValueError(f"metadata field needs offset >= 0 and registers > 0, got {offset}/{regs}")
-    return TextField(offset=offset, registers=regs)
-
-
-def _metadata_layout(d: dict, conn: Connection) -> Optional[MetadataLayout]:
-    raw = d.get("metadata")
-    if not raw:
-        return None
-    raw = raw if isinstance(raw, dict) else {}
-    register = _register_type(raw.get("register") or d.get("register"), conn.register)
-    industry = raw.get("industry") or {}
-    if not industry or "address" not in industry:
-        raise ValueError("device.metadata needs industry.address")
-    ch = raw.get("channel") or {}
-    if "base" not in ch or "stride" not in ch:
-        raise ValueError("device.metadata.channel needs base and stride")
-    channels = ChannelMetadata(
-        base=_protocol(ch["base"], conn.address_base),
-        stride=int(ch["stride"]),
-        station=_text_field(ch.get("station"), 0, 10),
-        process=_text_field(ch.get("process"), 10, 40),
-        type=_text_field(ch.get("type"), 50, 4),
-        register=register,
-    )
-    return MetadataLayout(
-        industry_address=_protocol(industry["address"], conn.address_base),
-        industry_registers=int(industry.get("registers", 32)),
-        channels=channels,
-        register=register,
-    )
-
-
 # ---- site resolution -------------------------------------------------------
 
 def site_label(path) -> str:
@@ -630,7 +566,6 @@ def load_site_profile(site_path) -> SiteProfile:
         industry_name=str(s.get("industry_name", "") or ""),
         attributes={str(k): str(v) for k, v in (s.get("attributes") or {}).items()},
         registers=registers,
-        metadata=_metadata_layout(d, conn),
         profile_version=version,
         address=str(s.get("address", "") or ""),
         city=str(s.get("city", "") or ""),

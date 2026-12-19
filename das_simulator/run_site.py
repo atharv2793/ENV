@@ -1,8 +1,7 @@
 """Runs the generic DAS simulator for one generated site config.
 
-Same DAS engine and Modbus register map as das_simulator.run_scenario, but the plant
-profile is generated from an onboarded site file (tools/build_site_sim.py) instead of
-an industry scenario.
+The plant profile is generated from an onboarded site file (tools/build_site_sim.py);
+values are centred on the site's limits from the regulatory catalogue.
 
     python -m das_simulator.run_site --config-dir .runtime/sim/<site_id> --port 5020
 """
@@ -19,7 +18,6 @@ from common import register_map as rm
 from common.config import load_plant_config
 from common.device_profile import load_site_profile
 from common.state_rules import load_state
-from das_simulator import metadata_map as mm
 from das_simulator.das_engine import DasEngine
 from das_simulator.modbus_server import ModbusDatastore, run_server
 from das_simulator.simulator import PlantSimulator
@@ -59,18 +57,8 @@ async def main() -> None:
     tz = ZoneInfo(profile.timezone or rules.timezone)
     n = len(plant.channels)
 
-    process_by_channel = {ch.index: ch.process for ch in profile.channels}
-    meta = [
-        (ch.index, ch.station.station_id, ch.station.monitoring_type,
-         process_by_channel.get(ch.index, ""))
-        for ch in plant.channels
-    ]
-    industry = profile.industry_name or (profile.industries[0] if profile.industries else "") or profile.name
-
-    size = max(rm.register_count(n), mm.total_register_count(n))
-    datastore = ModbusDatastore(size)
+    datastore = ModbusDatastore(rm.register_count(n))
     das = DasEngine(plant, rules, datastore.write)
-    mm.write_metadata(datastore.write, industry, meta)
     sim = PlantSimulator(plant)
 
     log.info("Site simulator: %s (%s) | %d stations | %d channels | state %s | port %d",

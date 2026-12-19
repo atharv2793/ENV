@@ -53,7 +53,7 @@ The simulator is **parameter-driven, NOT industry-driven**.
     - no limits -> catalog defaults
   - Supports O2 correction for STACK stations with O2 channel and O2-corrected gases.
   - `find_free_port` skips ports already accepting connections (Windows SO_REUSEADDR issue).
-- `das_simulator/run_site.py` — runs the generated config using the **same** `DasEngine`, Modbus datastore/register map, metadata map, and 1-min/15-min publishing as the scenario simulators.
+- `das_simulator/run_site.py` — runs the generated config using the **same** `DasEngine`, Modbus datastore/register map, and 1-min/15-min publishing as the scenario simulators.
 
 ### B. Exactly three simulators in UI
 
@@ -139,7 +139,7 @@ Key files:
 - **Live limits read from `industries.yaml` at report time** (no frozen snapshot)
 - Uses `match_preview_item` per channel so multi-outlet industries get distinct correct limits
 - `Parameter Summary` has **Process / Category** column
-- Exports: Excel, PDF, CSV
+- No file exports (CSV/Excel/PDF downloads were removed); the report is on-screen only
 - Missing industry limit falls back to channel min/max with label `Channel range (fallback)`; if neither exists, `No compliance limit configured`
 
 ### F. Database & collector company info
@@ -170,7 +170,7 @@ When extending, preserve these:
 1. **Simulator generation is parameter-driven**, not industry-driven. Industry/conditions drive compliance/reporting only.
 2. **Do not change**:
    - DAS engine logic (`das_simulator/das_engine.py`)
-   - Modbus register map/layout (`common/register_map.py`, `das_simulator/metadata_map.py`, profile v2 layout)
+   - Modbus register map/layout (`common/register_map.py`, profile v2 layout)
    - simulator write logic
    - collector read/store/rollup logic (`gateway/collector.py`, `gateway/rollup.py`, etc.)
    Keep changes additive and backward-compatible with existing site/device YAMLs.
@@ -217,7 +217,7 @@ Run from repo root with `.venv\Scripts\python.exe`.
 
 ## 5. Verification done previously
 
-- Full STEEL flow: `industry_parameter_preview("STEEL", {})` -> 17 channels across 5 outlet categories -> onboarding -> General simulator -> per-outlet limits resolved correctly (Blast Furnace TSS max 50, Rolling Mill pH 6–9) -> Excel/PDF exports work.
+- Full STEEL flow: `industry_parameter_preview("STEEL", {})` -> 17 channels across 5 outlet categories -> onboarding -> General simulator -> per-outlet limits resolved correctly (Blast Furnace TSS max 50, Rolling Mill pH 6–9).
 - Three simulators (Sugar/Distillery/General) started and stopped simultaneously on separate ports.
 - Temporary General simulator connection test passed for `Sugar_s` (6/6 usable 1-min channels) and cleaned up after itself.
 - `compileall` passes.

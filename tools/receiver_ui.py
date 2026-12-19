@@ -5,7 +5,6 @@
 Read-only: it uses the same site/device files and Modbus reader as the collector.
 Tabs:
   Live from DAS  - 1-min and 15-min values, flags, times, errors, plausible ranges
-  DAS metadata   - industry name, per-channel station/process/type from registers 8000+
   Register map   - every device tag address, datatype, status map, live raw registers
   Database       - what the collector stored (station_metadata, minute/block tables)
 """
@@ -65,43 +64,6 @@ def _connect(profile: SiteProfile) -> ModbusSource:
         source.close()
         raise
     return source
-
-
-def _text(regs, field) -> str:
-    part = regs[field.offset:field.offset + field.registers]
-    raw = b"".join(int(r).to_bytes(2, "big") for r in part)
-    return raw.decode("ascii", errors="replace").strip()
-
-
-def _read_metadata(source: ModbusSource, site: SiteProfile) -> tuple[str, list]:
-    """Industry name + one row per channel from the DAS's optional metadata layout."""
-    layout = site.metadata
-    if layout is None:
-        return site.industry_name or ", ".join(site.industries), []
-    cl = layout.channels
-    span = max(cl.station.offset + cl.station.registers,
-               cl.process.offset + cl.process.registers,
-               cl.type.offset + cl.type.registers)
-    industry = source.read_text_block(
-        layout.industry_address, layout.industry_registers, layout.register)
-    rows = []
-    for ch in site.channels:
-        base = cl.base + ch.index * cl.stride
-        regs = source._read_with_retry(base, span, cl.register)
-        station = _text(regs, cl.station)
-        process = _text(regs, cl.process)
-        stype = _text(regs, cl.type)
-        rows.append({
-            "channel": ch.index + 1,
-            "register_base": base,
-            "register_end": base + span - 1,
-            "station_das": station,
-            "type_das": stype,
-            "process": process,
-            "station_file": ch.station_id,
-            "matches_file": station == ch.station_id,
-        })
-    return industry, rows
 
 
 def _read_raw(source: ModbusSource, tags: dict) -> tuple[dict, dict]:
@@ -185,47 +147,19 @@ def _channel_addresses(ch) -> dict:
     }
 
 
-def _station_summary(profile: SiteProfile, meta_rows: list) -> list:
-    meta_by_channel = {m["channel"]: m for m in meta_rows}
-    stations = {}
-    for i, ch in enumerate(profile.channels):
-        st = stations.setdefault(ch.station_id, {
-            "station": ch.station_id,
-            "type": ch.station_type,
-            "process": "",
-            "pollutants": [],
-            "units": [],
-            "channels": 0,
-        })
-        meta = meta_by_channel.get(i + 1)
-        if meta:
-            if not st["process"]:
-                st["process"] = meta["process"]
-            if meta["type_das"] and st["type"] != meta["type_das"]:
-                st["type"] = f"{ch.station_type} (DAS: {meta['type_das']})"
-        st["pollutants"].append(ch.parameter)
-        if ch.unit:
-            st["units"].append(ch.unit)
-        st["channels"] += 1
-    return list(stations.values())
-
-
 # ---- tabs -----------------------------------------------------------------
 
 def read_live(profile: SiteProfile) -> dict:
     source = _connect(profile)
     try:
         readings = source.read_snapshot()
-        try:
-            industry, meta_rows = _read_metadata(source, profile)
-            meta_error = None
-        except Exception as exc:
-            industry, meta_rows, meta_error = "", [], str(exc)
         raw, raw_errors = _read_raw(source, _all_tags(profile))
     finally:
         source.close()
-    return {"readings": readings, "industry": industry, "meta": meta_rows,
-            "meta_error": meta_error, "raw": raw, "raw_errors": raw_errors}
+    # Station labels come from the site file (onboarding), never from DAS registers.
+    industry = profile.industry_name or ", ".join(profile.industries)
+    return {"readings": readings, "industry": industry,
+            "raw": raw, "raw_errors": raw_errors}
 
 
 def _render_summary(profile: SiteProfile, data: dict) -> None:
@@ -243,18 +177,16 @@ def _render_summary(profile: SiteProfile, data: dict) -> None:
 
 def _render_readings(profile: SiteProfile, data: dict) -> None:
     readings: list[ChannelReading] = data["readings"]
-    meta_by_channel = {m["channel"]: m for m in data["meta"]}
     raw = data["raw"]
 
     rows = []
     for i, r in enumerate(readings):
         ch = profile.channels[i]
-        meta = meta_by_channel.get(i + 1) or {}
         rows.append({
             "#": i + 1,
             "Station": r.station_id,
             "Type": r.station_type,
-            "Process": meta.get("process", ""),
+            "Process": ch.process,
             "Pollutant": r.parameter,
             "Unit": r.unit,
             "1-min value": None if r.minute_value is None else round(r.minute_value, 3),
@@ -271,33 +203,19 @@ def _render_readings(profile: SiteProfile, data: dict) -> None:
     st.subheader("Per-channel register details and raw registers")
     for i, r in enumerate(readings):
         ch = profile.channels[i]
-        meta = meta_by_channel.get(i + 1) or {}
         title = (f"#{i + 1}  {r.station_id} / {r.parameter}  "
                  f"[{r.minute_status}] {_fmt_value(r.minute_value) or 'blank'} {r.unit}  |  "
                  f"regs {ch.span_start}-{ch.span_start + ch.span_count - 1}")
         with st.expander(title):
-            left, right = st.columns(2)
-            with left:
-                st.write("**Channel from site/device files**")
-                st.json({
-                    "station": r.station_id,
-                    "station_type": r.station_type,
-                    "pollutant": r.parameter,
-                    "unit": r.unit,
-                    "register_addresses": _channel_addresses(ch),
-                })
-            with right:
-                st.write("**Labels read from DAS metadata**")
-                if meta:
-                    st.json({
-                        "register_range": f"{meta['register_base']}-{meta['register_end']}",
-                        "station": meta["station_das"],
-                        "type": meta["type_das"],
-                        "process": meta["process"],
-                        "matches_site_file": meta["matches_file"],
-                    })
-                else:
-                    st.info("Metadata registers not read (see DAS metadata tab).")
+            st.write("**Channel from site/device files**")
+            st.json({
+                "station": r.station_id,
+                "station_type": r.station_type,
+                "process": ch.process,
+                "pollutant": r.parameter,
+                "unit": r.unit,
+                "register_addresses": _channel_addresses(ch),
+            })
             st.write("**Live values and status**")
             st.json({
                 "1-minute": {
@@ -325,55 +243,6 @@ def _render_readings(profile: SiteProfile, data: dict) -> None:
             st.write("**Device tags and raw registers (read just now)**")
             tag_rows = [_tag_row(tag, raw) for tag in _channel_tags(ch).values()]
             st.dataframe(pd.DataFrame(tag_rows), width="stretch", hide_index=True)
-
-
-def _render_metadata(profile: SiteProfile, data: dict) -> None:
-    meta_rows = data["meta"]
-    layout = profile.metadata
-    if layout is None:
-        st.info("This device profile has no DAS metadata layout. Station labels come from "
-                "the site file (industry_name / process) if present.")
-        st.json({"site_id": profile.site_id, "industry_name": profile.industry_name,
-                 "industries": list(profile.industries)})
-        return
-    st.subheader("Industry name from DAS")
-    if data["meta_error"]:
-        st.error(f"Could not read metadata registers: {data['meta_error']}")
-        return
-    st.json({
-        "register_range": f"{layout.industry_address}-"
-                          f"{layout.industry_address + layout.industry_registers - 1}",
-        "industry_name": data["industry"],
-    })
-
-    st.subheader("Stations and processes")
-    if meta_rows:
-        stations = _station_summary(profile, meta_rows)
-        st.dataframe(pd.DataFrame([{
-            "Station": s["station"],
-            "Type": s["type"],
-            "Process": s["process"],
-            "Pollutants": ", ".join(s["pollutants"]),
-            "Units": ", ".join(s["units"]),
-            "Channels": s["channels"],
-        } for s in stations]), width="stretch", hide_index=True)
-
-        st.subheader("Per-channel labels from metadata registers")
-        df = pd.DataFrame([{
-            "#": m["channel"],
-            "Register range": f"{m['register_base']}-{m['register_end']}",
-            "Station (DAS)": m["station_das"],
-            "Type (DAS)": m["type_das"],
-            "Process (DAS)": m["process"],
-            "Station (site file)": m["station_file"],
-            "Matches": m["matches_file"],
-        } for m in meta_rows])
-        st.dataframe(df, width="stretch", hide_index=True)
-        cl = layout.channels
-        st.caption(f"Metadata layout: industry at {layout.industry_address} "
-                   f"({layout.industry_registers} regs); channel base {cl.base}, "
-                   f"stride {cl.stride}; station offset {cl.station.offset}, "
-                   f"process offset {cl.process.offset}, type offset {cl.type.offset}.")
 
 
 def _render_register_map(profile: SiteProfile, data: dict) -> None:
@@ -487,14 +356,12 @@ def render_page(site_path: str) -> None:
         return
 
     _render_summary(profile, data)
-    tabs = st.tabs(["Live from DAS", "DAS metadata", "Register map", "Database"])
+    tabs = st.tabs(["Live from DAS", "Register map", "Database"])
     with tabs[0]:
         _render_readings(profile, data)
     with tabs[1]:
-        _render_metadata(profile, data)
-    with tabs[2]:
         _render_register_map(profile, data)
-    with tabs[3]:
+    with tabs[2]:
         _render_database(profile)
 
 

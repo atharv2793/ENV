@@ -71,12 +71,8 @@ class CatalogueTests(unittest.TestCase):
         rm = CAT.rules["LEGACY-STEEL-ROLLING_MILL_EFFLUENT_OUTLET-PH"]["versions"][0]["requirements"][0]
         self.assertEqual((rm["kind"], rm["min"], rm["max"]), ("range", 6.0, 9.0))
 
-    def test_verified_requires_governance_fields(self):
-        cat = load_catalogue()
-        rule = cat.rules["CEM-KILN-PM-NEW"]
-        rule["versions"][0]["status"] = "verified"
-        msgs = [i.message for i in validate_catalogue(cat) if i.level == "error"]
-        self.assertTrue(any("verified rule is missing" in m for m in msgs))
+    def test_no_status_warnings(self):
+        self.assertEqual([i.text() for i in validate_catalogue(CAT)], [])   # no verification nagging
 
 
 class CementExampleTests(unittest.TestCase):
@@ -170,10 +166,10 @@ class ReviewAndExportTests(unittest.TestCase):
         self.d, self.kiln = cement_draft(pys=0.3, so2_rate=100, height=60)
         self.report = evaluate_applicability(CAT, self.d, AS_OF)
 
-    def test_unverified_needs_ack_and_unresolved_cannot_be_confirmed(self):
+    def test_confirm_without_ack_and_unresolved_cannot_be_confirmed(self):
         c = by_rule(self.report, self.kiln, "CEM-KILN-PM-NEW")
-        self.assertTrue(set_decision(self.d, c, "confirmed", "Reviewer"))
-        self.assertEqual(set_decision(self.d, c, "confirmed", "Reviewer", acknowledged_unverified=True), [])
+        self.assertEqual(set_decision(self.d, c, "confirmed", "Reviewer"), [])    # no acknowledgement needed
+        self.assertEqual(c.warnings, [])
         d2, kiln2 = cement_draft()
         r2 = evaluate_applicability(CAT, d2, AS_OF)
         unresolved = next(c for c in r2.by_point(kiln2) if c.applicability == UNRESOLVED)
@@ -329,13 +325,6 @@ class SingleLimitSourceTests(unittest.TestCase):
         self.assertEqual(is_exceedance(150.0, lt150), "above")
         self.assertIsNone(is_exceedance(150.0, ChannelLimit(max=150.0)))
         self.assertEqual(is_exceedance(5.0, ChannelLimit(min=5.5, max=8.5)), "below")
-
-    def test_scenario_limits_come_from_catalogue(self):
-        from tools.build_scenario import load_limits
-        water = load_limits("SUGAR", {"discharge_type": "Disposal in Surface Water"})
-        land = load_limits("SUGAR", {"discharge_type": "Disposal on Land"})
-        self.assertEqual((water.get("TSS"), land.get("TSS")), ((None, 30.0), (None, 100.0)))
-        self.assertEqual(water.get("oil_grease"), (None, 10.0))       # alias resolves
 
     def test_no_limit_file_outside_the_catalogue(self):
         root = Path(__file__).resolve().parent.parent

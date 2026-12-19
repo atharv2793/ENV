@@ -1,14 +1,12 @@
-"""Station labels: read them from the DAS when its profile declares a metadata layout,
-otherwise use the labels typed into the site file during onboarding.
+"""Station labels (industry, station type, process) from the site file written by onboarding.
 
-Read-only: this module never writes to the DAS. The database row is keyed by
+Labels are never read from DAS registers. The database row is keyed by
 (site_id, station_id), so two factories with the same station ID do not overwrite
 each other.
 """
 from __future__ import annotations
 
 from common.device_profile import SiteProfile
-from gateway.modbus_source import ModbusSource
 
 UPSERT_SQL = """
 INSERT INTO station_metadata
@@ -24,7 +22,7 @@ ON CONFLICT (site_id, station_id) DO UPDATE SET
 
 
 def labels_from_site(site: SiteProfile) -> list:
-    """Labels typed in the onboarding/site file, for a real DAS with no metadata registers."""
+    """Labels typed in the onboarding/site file."""
     if not site.industry_name and not site.industries:
         return []
     industry = site.industry_name or ", ".join(site.industries) or site.name
@@ -39,59 +37,12 @@ def labels_from_site(site: SiteProfile) -> list:
     return rows
 
 
-def read_station_labels(source: ModbusSource, site: SiteProfile) -> list:
-    """One label row per station. Uses the device's optional metadata layout when present,
-    otherwise the labels stored in the site file by the onboarding UI."""
-    layout = site.metadata
-    if layout is None:
-        rows = labels_from_site(site)
-        if rows:
-            return rows
-        raise ValueError(
-            f"device '{site.device}' has no metadata layout and site '{site.site_id}' "
-            "has no industry/industry_name label")
-
-    ch_layout = layout.channels
-    span = max(ch_layout.station.offset + ch_layout.station.registers,
-               ch_layout.process.offset + ch_layout.process.registers,
-               ch_layout.type.offset + ch_layout.type.registers)
-    try:
-        industry = source.read_text_block(
-            layout.industry_address, layout.industry_registers, layout.register)
-
-        rows, seen = [], set()
-        for ch in site.channels:
-            if ch.station_id in seen:
-                continue
-            seen.add(ch.station_id)
-
-            base = ch_layout.base + ch.index * ch_layout.stride
-            regs = source._read_with_retry(base, span, ch_layout.register)
-            station = _text(regs, ch_layout.station)
-            process = _text(regs, ch_layout.process)
-            stype = _text(regs, ch_layout.type)
-
-            if station != ch.station_id:
-                raise ValueError(f"channel index {ch.index}: logger says station '{station}', "
-                                 f"site file says '{ch.station_id}'")
-            rows.append({"site_id": site.site_id, "station_id": ch.station_id,
-                         "industry_name": industry, "station_type": stype,
-                         "process_name": process})
+def read_station_labels(site: SiteProfile) -> list:
+    """One label row per station, from the labels stored in the site file by onboarding."""
+    rows = labels_from_site(site)
+    if rows:
         return rows
-    except ValueError:
-        # Station mismatch between DAS metadata and site file: keep it visible.
-        raise
-    except Exception:
-        rows = labels_from_site(site)
-        if rows:
-            return rows
-        raise
-
-
-def _text(regs: list, field) -> str:
-    part = regs[field.offset:field.offset + field.registers]
-    raw = b"".join(int(r).to_bytes(2, "big") for r in part)
-    return raw.decode("ascii", errors="replace").strip()
+    raise ValueError(f"site '{site.site_id}' has no industry/industry_name label")
 
 
 def store_labels(conn, rows: list) -> int:

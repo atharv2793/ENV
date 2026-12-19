@@ -268,11 +268,5 @@ class ModbusSource:
                 out.setdefault("errors", []).append(f"{key}: {exc}")
         return out
 
-    def read_text_block(self, address: int, count: int, register: str = "holding") -> str:
-        """Read ASCII text published in registers (two characters per register, high byte first)."""
-        regs = self._read_with_retry(address, count, register)
-        raw = b"".join(int(r).to_bytes(2, "big") for r in regs)
-        return raw.decode("ascii", errors="replace").strip()
-
     def close(self) -> None:
         self.client.close()
