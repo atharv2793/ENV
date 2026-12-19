@@ -342,6 +342,37 @@ class SingleLimitSourceTests(unittest.TestCase):
         self.assertFalse((root / "config" / "compliance" / "industries.yaml").exists())
 
 
+class IndustryFieldsTests(unittest.TestCase):
+    """Onboarding asks only the optional fields an industry's rules use."""
+
+    def test_fields_follow_the_rules(self):
+        from regulatory.fields import industry_fields
+        self.assertEqual(industry_fields(CAT, "CEMENT"),
+                         {"plant_category", "plant_commissioning_date", "stack_height_m"})
+        self.assertEqual(industry_fields(CAT, "SUGAR"), set())
+        self.assertEqual(industry_fields(CAT, None), set())
+
+    def test_override_show_and_hide(self):
+        import copy
+        from regulatory.fields import industry_fields
+        cat = copy.deepcopy(CAT)
+        cat.industries["SUGAR"]["onboarding_fields"] = {"show": ["production_capacity"], "hide": []}
+        cat.industries["CEMENT"]["onboarding_fields"] = {"show": [], "hide": ["stack_height_m"]}
+        self.assertEqual(industry_fields(cat, "SUGAR"), {"production_capacity"})
+        self.assertNotIn("stack_height_m", industry_fields(cat, "CEMENT"))
+
+    def test_hidden_fields_are_not_validated(self):
+        from onboarding.validation import validate_step2, validate_step4
+        d = new_draft()
+        d["industry"].update(industry_code="SUGAR", production_capacity=-5, commissioning_date="not a date")
+        d["process_units"], d["monitoring_points"] = suggest_from_industry(d, CAT)
+        d["monitoring_points"][0]["stack_height_m"] = -1
+        self.assertEqual([i.message for i in validate_step2(d, CAT) if i.severity == "error"], [])
+        self.assertEqual([i.message for i in validate_step4(d, CAT)], [])
+        d["industry"]["industry_code"] = "CEMENT"
+        self.assertTrue(any("Commissioning date" in i.message for i in validate_step2(d, CAT)))
+
+
 class EvaluationTests(unittest.TestCase):
     REQ = {"kind": "limit", "operator": "LTE", "value": 30, "unit": "mg/Nm3", "limit_text": "≤ 30 mg/Nm3"}
 

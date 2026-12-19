@@ -54,6 +54,11 @@ def validate_catalogue(cat: Catalogue) -> list[CatalogueIssue]:
         for t in ind.get("templates") or []:
             if t.get("process_category") not in cat.process_categories:
                 err(f"industry {code}", f"template process category '{t.get('process_category')}' is not defined")
+        from regulatory.fields import OPTIONAL_FIELDS
+        for k, names in (ind.get("onboarding_fields") or {}).items():
+            for f in names:
+                if f not in OPTIONAL_FIELDS:
+                    err(f"industry {code}", f"onboarding_fields.{k}: '{f}' is not one of {sorted(OPTIONAL_FIELDS)}")
 
     for code, rule in cat.rules.items():
         where = f"rule {code}"
@@ -95,8 +100,6 @@ def validate_catalogue(cat: Catalogue) -> list[CatalogueIssue]:
             status = v["status"]
             if status not in RULE_STATUSES:
                 err(vw, f"status '{status}' must be one of {RULE_STATUSES}")
-            if v["source_id"] and v["source_id"] not in cat.sources:
-                err(vw, f"source_id '{v['source_id']}' is not in sources")
             try:
                 start = to_date(v["effective_from"]) if v["effective_from"] else None
                 end = to_date(v["effective_to"]) if v["effective_to"] else None
@@ -110,18 +113,9 @@ def validate_catalogue(cat: Catalogue) -> list[CatalogueIssue]:
                 err(vw, f"supersedes version {v['supersedes']} which does not exist")
 
             if status == "verified":
-                src = cat.sources.get(v["source_id"] or "") or {}
                 missing = []
-                if not v["source_id"]:
-                    missing.append("source_id")
-                if not (src.get("url") or src.get("document_path")):
-                    missing.append("source URL or document")
-                if not src.get("reference_no") or "VERIFY" in str(src.get("reference_no")).upper():
-                    missing.append("exact notification/rule reference")
                 if not (v["clause_ref"] or v["table_ref"]):
                     missing.append("clause/table reference")
-                if not v["publication_date"] and not src.get("publication_date"):
-                    missing.append("publication date")
                 if not v["effective_from"]:
                     missing.append("effective_from")
                 if not v["reviewed_by"] or not v["reviewed_at"]:

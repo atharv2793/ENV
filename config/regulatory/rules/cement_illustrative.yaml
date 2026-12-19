@@ -21,7 +21,6 @@ rules:
     versions:
       - version_no: 1
         status: illustrative
-        source_id: CEMENT_STANDARDS_ILLUSTRATIVE
         table_ref: "TO VERIFY"
         effective_from: 2014-08-25
         conditions:
@@ -51,7 +50,6 @@ rules:
     versions:
       - version_no: 1
         status: illustrative
-        source_id: CEMENT_STANDARDS_ILLUSTRATIVE
         table_ref: "TO VERIFY"
         effective_from: 2014-08-25
         conditions:
@@ -78,7 +76,6 @@ rules:
     versions:
       - version_no: 1
         status: illustrative
-        source_id: CEMENT_STANDARDS_ILLUSTRATIVE
         table_ref: "TO VERIFY"
         effective_from: 2014-08-25
         conditions:
@@ -97,7 +94,6 @@ rules:
     versions:
       - version_no: 1
         status: illustrative
-        source_id: CEMENT_STANDARDS_ILLUSTRATIVE
         table_ref: "TO VERIFY"
         effective_from: 2014-08-25
         conditions:
@@ -117,7 +113,6 @@ rules:
     versions:
       - version_no: 1
         status: illustrative
-        source_id: CEMENT_STANDARDS_ILLUSTRATIVE
         table_ref: "TO VERIFY"
         effective_from: 2014-08-25
         conditions:
@@ -136,7 +131,6 @@ rules:
     versions:
       - version_no: 1
         status: illustrative
-        source_id: CEMENT_STANDARDS_ILLUSTRATIVE
         clause_ref: "TO VERIFY"
         effective_from: 2014-08-25
         conditions:

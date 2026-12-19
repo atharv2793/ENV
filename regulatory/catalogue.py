@@ -3,7 +3,7 @@
 Sources of data (all YAML, all versioned in git, seeded to PostgreSQL by
 onboarding.persistence):
 
-    config/regulatory/*.yaml          sources, industries, process categories,
+    config/regulatory/*.yaml          industries, process categories,
                                       attributes, extra parameters, precedence
     config/regulatory/rules/*.yaml    compliance rules with versions
     config/compliance/parameters.yaml measured-parameter catalogue (existing file)
@@ -80,7 +80,6 @@ def option_labels(definition: dict) -> dict:
 
 @dataclass
 class Catalogue:
-    sources: dict = field(default_factory=dict)
     industries: dict = field(default_factory=dict)
     process_categories: dict = field(default_factory=dict)
     attributes: dict = field(default_factory=dict)
@@ -141,7 +140,7 @@ class Catalogue:
 
     def to_snapshot(self) -> dict:
         return {
-            "sources": self.sources, "industries": self.industries,
+            "industries": self.industries,
             "process_categories": self.process_categories, "attributes": self.attributes,
             "parameters": self.parameters, "rules": self.rules, "policies": self.policies,
         }
@@ -179,7 +178,6 @@ def _norm_version(v: dict) -> dict:
     return {
         "version_no": int(v.get("version_no") or 1),
         "status": str(v.get("status") or "draft"),
-        "source_id": v.get("source_id"),
         "clause_ref": v.get("clause_ref"),
         "table_ref": v.get("table_ref"),
         "page_ref": v.get("page_ref"),
@@ -246,12 +244,6 @@ def load_catalogue(regulatory_dir=None, parameters_file=None) -> Catalogue:
             "code": str(code), "name": str(spec.get("label") or code), "unit": str(spec.get("unit") or ""),
             "aliases": [str(a) for a in spec.get("aliases") or []], "kind": str(spec.get("kind") or "measured")}
 
-    for sid, spec in (_read(base / "sources.yaml").get("sources") or {}).items():
-        spec = dict(spec or {})
-        spec["source_id"] = str(sid)
-        spec["publication_date"] = _iso(spec.get("publication_date"))
-        cat.sources[str(sid)] = spec
-
     for code, spec in (_read(base / "process_categories.yaml").get("process_categories") or {}).items():
         spec = spec or {}
         cat.process_categories[str(code)] = {
@@ -267,7 +259,10 @@ def load_catalogue(regulatory_dir=None, parameters_file=None) -> Catalogue:
             "plant_categories": [dict(p) for p in spec.get("plant_categories") or []],
             "process_categories": [str(p) for p in spec.get("process_categories") or []],
             "templates": [dict(t) for t in spec.get("templates") or []],
-            "capacity_unit_hint": str(spec.get("capacity_unit_hint") or ""), "origin": "industries.yaml"}
+            "capacity_unit_hint": str(spec.get("capacity_unit_hint") or ""),
+            "onboarding_fields": {k: [str(x) for x in ((spec.get("onboarding_fields") or {}).get(k) or [])]
+                                  for k in ("show", "hide")},
+            "origin": "industries.yaml"}
 
     for key, spec in (_read(base / "attributes.yaml").get("attributes") or {}).items():
         cat.attributes[str(key)] = _norm_attribute(str(key), spec)

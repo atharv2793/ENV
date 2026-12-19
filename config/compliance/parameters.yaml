@@ -38,6 +38,17 @@ parameters:
       min_fraction: 0.4
       load_follow: true
       o2_correct: false
+  SPM:
+    name: SPM
+    label: Suspended Particulate Matter
+    unit: ug/m3
+    aliases: [spm, suspended_particulate_matter, suspended particulate matter]
+    simulation:
+      mode: upper
+      limit_ref: 600
+      operating_fraction: 0.6
+      max_fraction: 1.4
+      min_fraction: 0.4
 
   SO2:
     name: SO2

@@ -126,7 +126,6 @@ class Candidate:
     missing_attributes: list
     condition_text: str
     requirements: list
-    source: dict
     references: dict
     effective_from: str | None
     effective_to: str | None
@@ -149,7 +148,7 @@ class Candidate:
             "condition_traces": [t.to_dict() for t in self.condition_traces],
             "missing_attributes": list(self.missing_attributes),
             "condition_text": self.condition_text, "requirements": self.requirements,
-            "source": self.source, "references": self.references,
+            "references": self.references,
             "effective_from": self.effective_from, "effective_to": self.effective_to,
             "warnings": list(self.warnings), "fingerprint": self.fingerprint,
         }
@@ -332,12 +331,11 @@ def evaluate_applicability(cat: Catalogue, draft: dict, as_of: date | None = Non
                 applicability = NOT_APPLICABLE
             else:
                 applicability = UNRESOLVED
-            source = dict(cat.sources.get(version.get("source_id") or "") or {})
             warnings = []
             if version["status"] != "verified":
                 warnings.append({
                     "illustrative": "ILLUSTRATIVE rule — not verified law",
-                    "legacy_unverified": "Legacy limit — source not verified",
+                    "legacy_unverified": "In-house limit — not yet verified",
                     "draft": "Draft rule — not reviewed",
                 }.get(version["status"], f"status {version['status']}"))
             for r in requirements:
@@ -353,7 +351,6 @@ def evaluate_applicability(cat: Catalogue, draft: dict, as_of: date | None = Non
                 applicability=applicability, scope_traces=scope_out.traces,
                 condition_traces=cond_out.traces, missing_attributes=missing,
                 condition_text=describe(version["conditions"]), requirements=requirements,
-                source=source,
                 references={k: version.get(k) for k in ("clause_ref", "table_ref", "page_ref",
                                                         "publication_date", "reviewed_by", "reviewed_at")},
                 effective_from=version.get("effective_from"), effective_to=version.get("effective_to"),

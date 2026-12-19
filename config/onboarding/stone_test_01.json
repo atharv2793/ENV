@@ -1,0 +1,229 @@
+{
+  "schema_version": 1,
+  "status": "activated",
+  "company": {
+    "company_id": "deccan_stone",
+    "name": "Deccan Stone Crushers Pvt Ltd",
+    "identifiers": {}
+  },
+  "site": {
+    "site_id": "stone_test_01",
+    "name": "Deccan Stone Crusher Unit 1",
+    "address": "Survey No 112, Wagholi",
+    "city": "Pune",
+    "district": "Pune",
+    "geographic_state": "Maharashtra",
+    "state_rules": "CPCB_MPCB",
+    "authority": "MPCB",
+    "timezone": "Asia/Kolkata",
+    "identifiers": {},
+    "consents": [],
+    "file_name": "stone_test_01",
+    "factory_folder": true
+  },
+  "industry": {
+    "industry_code": "STONE_CRUSHING",
+    "plant_category": "",
+    "production_capacity": null,
+    "production_capacity_unit": "",
+    "commissioning_date": null,
+    "operating_notes": ""
+  },
+  "site_attributes": {},
+  "process_units": [
+    {
+      "process_unit_id": "STONE_CRUSHER",
+      "name": "Stone crusher",
+      "process_category": "STONE_CRUSHER",
+      "attributes": {},
+      "capacity": null,
+      "capacity_unit": null
+    }
+  ],
+  "monitoring_points": [
+    {
+      "monitoring_point_id": "SPM_MONITOR",
+      "name": "SPM monitor 3-10 m from crusher",
+      "medium": "AIR",
+      "point_type": "vent",
+      "process_unit_id": "STONE_CRUSHER",
+      "location": "5 m downwind of primary crusher",
+      "monitoring_method": "CEMS",
+      "attributes": {},
+      "stack_height_m": null,
+      "stack_diameter_m": null,
+      "discharge_destination": null
+    }
+  ],
+  "evaluation": {
+    "as_of": "2026-12-19",
+    "include_statuses": null
+  },
+  "decisions": {
+    "SPM_MONITOR|SCU-SPM|v1": {
+      "decision": "confirmed",
+      "fingerprint": "8f4188ab10fcfafc",
+      "by": "onboarding user",
+      "at": "2026-12-19T06:18:53+00:00",
+      "note": "",
+      "acknowledged_unverified": true,
+      "rule_code": "SCU-SPM",
+      "version_no": 1,
+      "monitoring_point_id": "SPM_MONITOR"
+    }
+  },
+  "assignments": [
+    {
+      "assignment_id": "SPM_MONITOR|SCU-SPM|v1|R1",
+      "site_id": "stone_test_01",
+      "monitoring_point_id": "SPM_MONITOR",
+      "process_unit_id": "STONE_CRUSHER",
+      "parameter": "SPM",
+      "rule_code": "SCU-SPM",
+      "rule_title": "Stone crushing unit - SPM measured 3 m to 10 m from process equipment",
+      "version_no": 1,
+      "verification_status": "draft",
+      "authority_level": "central_statutory",
+      "jurisdiction": "IN",
+      "requirement": {
+        "requirement_id": "R1",
+        "parameter": "SPM",
+        "kind": "limit",
+        "operator": "LTE",
+        "value": 600,
+        "min": null,
+        "max": null,
+        "min_inclusive": true,
+        "max_inclusive": true,
+        "unit": "ug/m3",
+        "averaging_period": null,
+        "reference_conditions": {},
+        "monitoring_method": "SPM sampler placed 3-10 m from crusher",
+        "calculation": null,
+        "notes": "",
+        "parameter_name": "Suspended Particulate Matter",
+        "parameter_kind": "measured",
+        "calculation_result": null,
+        "resolved": true,
+        "missing_inputs": [],
+        "requirement_type": "fixed limit",
+        "limit_text": "≤ 600 ug/m3"
+      },
+      "condition_text": "always applies",
+      "matched_conditions": [
+        {
+          "attribute": "industry",
+          "op": "IN",
+          "expected": "[STONE_CRUSHING]",
+          "actual": "STONE_CRUSHING",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: industries"
+        },
+        {
+          "attribute": "process_category",
+          "op": "IN",
+          "expected": "[STONE_CRUSHER]",
+          "actual": "STONE_CRUSHER",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: process_categories"
+        },
+        {
+          "attribute": "medium",
+          "op": "IN",
+          "expected": "[AIR]",
+          "actual": "AIR",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: media"
+        }
+      ],
+      "references": {
+        "clause_ref": null,
+        "table_ref": "E(P) Rules Schedule I - Stone crushing unit",
+        "page_ref": null,
+        "publication_date": null,
+        "reviewed_by": null,
+        "reviewed_at": null
+      },
+      "effective_from": null,
+      "effective_to": null,
+      "confirmed_by": "onboarding user",
+      "confirmed_at": "2026-12-19T06:18:53+00:00",
+      "acknowledged_unverified": true,
+      "note": "",
+      "candidate_fingerprint": "8f4188ab10fcfafc",
+      "catalogue_fingerprint": "21ed990c5d536f0a6ffedd6b9d4f8f9d47041f2c32df792658cb53a4261f5cbc",
+      "evaluated_as_of": "2026-12-19"
+    }
+  ],
+  "devices": [
+    {
+      "device_id": "DAS",
+      "name": "Factory DAS",
+      "model": "",
+      "simulated": true,
+      "protocol": "tcp",
+      "host": "127.0.0.1",
+      "port": 5020,
+      "serial_port": "COM1",
+      "baudrate": 9600,
+      "parity": "N",
+      "stopbits": 1,
+      "unit_id": 1,
+      "timeout_s": 3.0,
+      "register": "holding",
+      "address_base": 0,
+      "interval_s": 10.0,
+      "retries": 3,
+      "backoff_s": 1.0
+    }
+  ],
+  "channels": [
+    {
+      "device_id": "DAS",
+      "channel_id": "SPM_MONITOR_SPM",
+      "minute_addr": 0,
+      "minute_status_addr": 2,
+      "minute_ts_addr": 3,
+      "block_addr": 5,
+      "block_status_addr": 7,
+      "block_ts_addr": 8,
+      "datatype": "float32",
+      "word_order": "ABCD",
+      "status_map": "0:U,1:C,2:M,3:F,4:Z,5:D",
+      "scale": 1.0,
+      "offset": 0.0,
+      "address_source": "vendor_document"
+    }
+  ],
+  "mappings": [
+    {
+      "device_id": "DAS",
+      "channel_id": "SPM_MONITOR_SPM",
+      "monitoring_point_id": "SPM_MONITOR",
+      "parameter": "SPM",
+      "unit": "ug/m3"
+    }
+  ],
+  "review": {
+    "reviewer": "s",
+    "role": "gg",
+    "approved": true,
+    "approved_at": "2026-12-19T06:22:46+00:00",
+    "notes": "wdd"
+  },
+  "history": [
+    {
+      "at": "2026-12-19T06:22:46+00:00",
+      "event": "activated",
+      "note": "by s; 1 requirement assignment(s)"
+    }
+  ],
+  "activated_files": {
+    "site": "config\\sites\\stone_test_01\\site.yaml"
+  },
+  "db_pending": false,
+  "saved_at": "2026-12-19T06:22:48+00:00"
+}

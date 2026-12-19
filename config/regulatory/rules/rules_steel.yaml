@@ -19,7 +19,6 @@ rules:
   versions:
   - version_no: 1
     status: legacy_unverified
-    source_id: LEGACY_INDUSTRIES_YAML
     effective_from: null
     notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
     requirements:
@@ -43,7 +42,6 @@ rules:
   versions:
   - version_no: 1
     status: legacy_unverified
-    source_id: LEGACY_INDUSTRIES_YAML
     effective_from: null
     notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
     requirements:
@@ -67,7 +65,6 @@ rules:
   versions:
   - version_no: 1
     status: legacy_unverified
-    source_id: LEGACY_INDUSTRIES_YAML
     effective_from: null
     notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
     requirements:
@@ -91,7 +88,6 @@ rules:
   versions:
   - version_no: 1
     status: legacy_unverified
-    source_id: LEGACY_INDUSTRIES_YAML
     effective_from: null
     notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
     requirements:
@@ -115,7 +111,6 @@ rules:
   versions:
   - version_no: 1
     status: legacy_unverified
-    source_id: LEGACY_INDUSTRIES_YAML
     effective_from: null
     notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
     requirements:
@@ -139,7 +134,6 @@ rules:
   versions:
   - version_no: 1
     status: legacy_unverified
-    source_id: LEGACY_INDUSTRIES_YAML
     effective_from: null
     notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
     requirements:
@@ -163,7 +157,6 @@ rules:
   versions:
   - version_no: 1
     status: legacy_unverified
-    source_id: LEGACY_INDUSTRIES_YAML
     effective_from: null
     notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
     requirements:
@@ -187,7 +180,6 @@ rules:
   versions:
   - version_no: 1
     status: legacy_unverified
-    source_id: LEGACY_INDUSTRIES_YAML
     effective_from: null
     notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
     requirements:
@@ -211,7 +203,6 @@ rules:
   versions:
   - version_no: 1
     status: legacy_unverified
-    source_id: LEGACY_INDUSTRIES_YAML
     effective_from: null
     notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
     requirements:
@@ -235,7 +226,6 @@ rules:
   versions:
   - version_no: 1
     status: legacy_unverified
-    source_id: LEGACY_INDUSTRIES_YAML
     effective_from: null
     notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
     requirements:
@@ -259,7 +249,6 @@ rules:
   versions:
   - version_no: 1
     status: legacy_unverified
-    source_id: LEGACY_INDUSTRIES_YAML
     effective_from: null
     notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
     requirements:
@@ -283,7 +272,6 @@ rules:
   versions:
   - version_no: 1
     status: legacy_unverified
-    source_id: LEGACY_INDUSTRIES_YAML
     effective_from: null
     notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
     requirements:
@@ -307,7 +295,6 @@ rules:
   versions:
   - version_no: 1
     status: legacy_unverified
-    source_id: LEGACY_INDUSTRIES_YAML
     effective_from: null
     notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
     requirements:
@@ -331,7 +318,6 @@ rules:
   versions:
   - version_no: 1
     status: legacy_unverified
-    source_id: LEGACY_INDUSTRIES_YAML
     effective_from: null
     notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
     requirements:
@@ -355,7 +341,6 @@ rules:
   versions:
   - version_no: 1
     status: legacy_unverified
-    source_id: LEGACY_INDUSTRIES_YAML
     effective_from: null
     notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
     requirements:
@@ -379,7 +364,6 @@ rules:
   versions:
   - version_no: 1
     status: legacy_unverified
-    source_id: LEGACY_INDUSTRIES_YAML
     effective_from: null
     notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
     requirements:
@@ -403,7 +387,6 @@ rules:
   versions:
   - version_no: 1
     status: legacy_unverified
-    source_id: LEGACY_INDUSTRIES_YAML
     effective_from: null
     notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
     requirements:

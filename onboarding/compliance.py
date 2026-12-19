@@ -103,7 +103,6 @@ def build_assignments(draft: dict, report: ApplicabilityReport) -> list[dict]:
                 "requirement": req,
                 "condition_text": c.condition_text,
                 "matched_conditions": [t.to_dict() for t in c.scope_traces + c.condition_traces],
-                "source": c.source,
                 "references": c.references,
                 "effective_from": c.effective_from,
                 "effective_to": c.effective_to,

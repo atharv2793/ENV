@@ -4,7 +4,7 @@ Writes, in one transaction (after the legacy `sites` upsert the collector also d
 
     companies, sites (extra columns)               factory configuration
     process_units, monitoring_points               hierarchy (env-13 tables, extended)
-    regulatory_sources ... compliance_calculations regulatory master (seeded from YAML)
+    industry_categories ... compliance_calculations regulatory master (seeded from YAML)
     parameter_catalog                              parameters used
     connection_profiles, sources, source_points    devices and device channels
     monitored_parameters, point_mappings           channel -> monitoring point parameter
@@ -45,20 +45,8 @@ def version_sha(rule: dict, version: dict) -> str:
 
 def seed_regulatory_master(conn, catalogue) -> dict:
     """Upsert the catalogue. A verified version whose content changed is refused."""
-    counts = {"sources": 0, "rules": 0, "versions": 0}
+    counts = {"rules": 0, "versions": 0}
     with conn.cursor() as cur:
-        for sid, s in catalogue.sources.items():
-            cur.execute(
-                """INSERT INTO regulatory_sources (source_id, title, issuer, document_type, reference_no,
-                       publication_date, url, document_path, notes, updated_at)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s, now())
-                   ON CONFLICT (source_id) DO UPDATE SET title=EXCLUDED.title, issuer=EXCLUDED.issuer,
-                       document_type=EXCLUDED.document_type, reference_no=EXCLUDED.reference_no,
-                       publication_date=EXCLUDED.publication_date, url=EXCLUDED.url,
-                       document_path=EXCLUDED.document_path, notes=EXCLUDED.notes, updated_at=now()""",
-                (sid, s.get("title") or sid, s.get("issuer"), s.get("document_type"), s.get("reference_no"),
-                 s.get("publication_date"), s.get("url"), s.get("document_path"), s.get("notes")))
-            counts["sources"] += 1
         for code, ind in catalogue.industries.items():
             cur.execute(
                 """INSERT INTO industry_categories (code, name, plant_categories, process_categories, origin, updated_at)
@@ -116,7 +104,7 @@ def _upsert_version(cur, rule: dict, v: dict) -> int:
     if row and row[2] == "verified":
         raise ValueError(f"{rule['rule_code']} v{v['version_no']} is verified in the database and its "
                          "content changed: publish a new version instead of editing a verified one")
-    params = (v["status"], v.get("source_id"), v.get("clause_ref"), v.get("table_ref"), v.get("page_ref"),
+    params = (v["status"], None, v.get("clause_ref"), v.get("table_ref"), v.get("page_ref"),
               v.get("publication_date"), v.get("effective_from"), v.get("effective_to"), v.get("supersedes"),
               _j(v.get("conditions") or {}), _j(v), sha, v.get("reviewed_by"), v.get("reviewed_at"),
               v.get("notes"))
@@ -314,7 +302,7 @@ def persist_activation(conn, *, draft: dict, catalogue, assignments: list[dict],
                 (a["assignment_id"], site_id, a.get("process_unit_id"), a["monitoring_point_id"], a["parameter"],
                  a["rule_code"], row[0] if row else None, a["verification_status"], _j(a),
                  _j({"condition_text": a["condition_text"], "matched": a["matched_conditions"],
-                     "source": a.get("source"), "references": a.get("references")}),
+                     "references": a.get("references")}),
                  config_version_id, a["confirmed_by"], a["confirmed_at"], a.get("acknowledged_unverified", False)))
         result["assignments"] = len(assignments)
 

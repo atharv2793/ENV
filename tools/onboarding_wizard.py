@@ -40,6 +40,7 @@ from onboarding.models import (ADDRESS_SOURCES, MEDIA, MONITORING_METHODS, POINT
                                blank_device, new_draft, normalize_draft, suggest_from_industry)
 from onboarding.validation import STEP_NAMES, attribute_value, validate_all
 from regulatory.catalogue import load_catalogue, option_labels, option_values
+from regulatory.fields import industry_fields
 from regulatory.conditions import FALSE, TRUE, to_date, to_number
 from regulatory.rule_matcher import (APPLICABLE, NOT_APPLICABLE, UNRESOLVED, evaluate_applicability,
                                      missing_builtin_attributes, required_attributes)
@@ -146,6 +147,9 @@ def _records(df: pd.DataFrame, schema: dict) -> list[dict]:
 
 
 def _editor(name: str, records: list[dict], schema: dict, column_config: dict, **kwargs) -> list[dict]:
+    if st.session_state.get(f"cols_{name}") != tuple(schema):
+        st.session_state[f"cols_{name}"] = tuple(schema)
+        _reset_editor(name)
     ver = st.session_state.get(f"ver_{name}", 0)
     ed_key = f"ed_{name}_{_rev()}_{ver}"
     base_key = f"base_{name}"
@@ -161,11 +165,16 @@ def _reset_editor(name: str) -> None:
     st.session_state.pop(f"base_{name}", None)
 
 
-def _merge_attributes(new_rows: list[dict], old_rows: list[dict], id_key: str) -> list[dict]:
+def _merge_attributes(new_rows: list[dict], old_rows: list[dict], id_key: str,
+                      hidden: tuple = ()) -> list[dict]:
+    """Carry over Step-5 attributes and the values of columns hidden for this industry
+    (so switching the industry back does not lose what was typed)."""
     old = {r.get(id_key): r for r in old_rows or []}
     for i, r in enumerate(new_rows):
         prev = old.get(r.get(id_key)) or (old_rows[i] if i < len(old_rows or []) else {})
         r["attributes"] = dict((prev or {}).get("attributes") or {})
+        for k in hidden:
+            r[k] = (prev or {}).get(k)
     return new_rows
 
 
@@ -278,7 +287,8 @@ def step2_industry(draft: dict, cat) -> None:
     current = ind.get("industry_code") or ""
     ind["industry_code"] = c1.selectbox("Industry", options, index=options.index(current) if current in options else 0,
                                         format_func=fmt, key=_k("industry"))
-    pcs = cat.plant_categories(ind["industry_code"]) if ind["industry_code"] else []
+    fields = industry_fields(cat, ind["industry_code"])
+    pcs = cat.plant_categories(ind["industry_code"]) if "plant_category" in fields else []
     pc_codes = [""] + [p["code"] for p in pcs]
     pc_names = {p["code"]: p["name"] for p in pcs}
     if pcs:
@@ -286,24 +296,28 @@ def step2_industry(draft: dict, cat) -> None:
         ind["plant_category"] = c2.selectbox(
             "Plant category / subcategory", pc_codes, index=pc_codes.index(cur) if cur in pc_codes else 0,
             format_func=lambda c: pc_names.get(c, "(not specified)"), key=_k("plant_cat"))
-    else:
-        ind["plant_category"] = ""
-        c2.caption("No plant categories are defined for this industry in the catalogue.")
 
+    # Only the plant details this industry's rules use are asked (regulatory.fields).
     c1, c2, c3 = st.columns(3)
-    cap = c1.text_input("Production capacity", "" if ind.get("production_capacity") is None
-                        else f"{ind['production_capacity']:g}", key=_k("cap"))
-    try:
-        ind["production_capacity"] = to_number(cap)
-    except ValueError:
-        c1.error("Enter a number")
-    hint = (cat.industries.get(ind["industry_code"]) or {}).get("capacity_unit_hint", "")
-    ind["production_capacity_unit"] = c2.text_input("Capacity unit", ind.get("production_capacity_unit") or hint,
-                                                    key=_k("cap_unit"))
-    cd = to_date(ind.get("commissioning_date")) if ind.get("commissioning_date") else None
-    picked = c3.date_input("Plant commissioning date", value=cd, min_value=date(1900, 1, 1),
-                           max_value=date(2100, 12, 31), key=_k("commissioned"), format="YYYY-MM-DD")
-    ind["commissioning_date"] = picked.isoformat() if picked else None
+    if "production_capacity" in fields:
+        cap = c1.text_input("Production capacity", "" if ind.get("production_capacity") is None
+                            else f"{ind['production_capacity']:g}", key=_k("cap"))
+        try:
+            ind["production_capacity"] = to_number(cap)
+        except ValueError:
+            c1.error("Enter a number")
+        hint = (cat.industries.get(ind["industry_code"]) or {}).get("capacity_unit_hint", "")
+        ind["production_capacity_unit"] = c2.text_input("Capacity unit",
+                                                        ind.get("production_capacity_unit") or hint,
+                                                        key=_k("cap_unit"))
+    if "plant_commissioning_date" in fields:
+        cd = to_date(ind.get("commissioning_date")) if ind.get("commissioning_date") else None
+        picked = c3.date_input("Plant commissioning date", value=cd, min_value=date(1900, 1, 1),
+                               max_value=date(2100, 12, 31), key=_k("commissioned"), format="YYYY-MM-DD")
+        ind["commissioning_date"] = picked.isoformat() if picked else None
+    if ind["industry_code"] and not fields & {"plant_category", "production_capacity", "plant_commissioning_date"}:
+        st.info("No plant details (category, capacity, commissioning date) are needed: none of this "
+                "industry's rules depend on them.")
     if ind["industry_code"]:
         rules = [r for r in cat.rules.values() if not r["scope"]["industries"]
                  or ind["industry_code"] in r["scope"]["industries"]]
@@ -330,27 +344,35 @@ def step3_processes(draft: dict, cat) -> None:
     for p in draft["process_units"]:
         if p.get("process_category") and p["process_category"] not in pc_options:
             pc_options.append(p["process_category"])
-    schema = {"process_unit_id": "text", "name": "text", "process_category": "text",
-              "capacity": "num", "capacity_unit": "text"}
+    fields = industry_fields(cat, ind)
+    schema = {"process_unit_id": "text", "name": "text", "process_category": "text"}
+    hidden: tuple = ("capacity", "capacity_unit")
+    if "process_capacity" in fields:
+        schema.update({"capacity": "num", "capacity_unit": "text"})
+        hidden = ()
     rows = _editor("process_units", draft["process_units"], schema, {
         "process_unit_id": st.column_config.TextColumn("process_unit_id", required=True,
                                                        help="Stable ID, e.g. KILN_1"),
         "process_category": st.column_config.SelectboxColumn("process_category", options=pc_options,
                                                              required=True),
     })
-    draft["process_units"] = _merge_attributes(rows, draft["process_units"], "process_unit_id")
+    draft["process_units"] = _merge_attributes(rows, draft["process_units"], "process_unit_id", hidden)
     with st.expander("Process categories in the catalogue"):
         st.dataframe(pd.DataFrame([{"code": c, "name": p["name"], "media": ", ".join(p["media"])}
                                    for c, p in cat.process_categories.items()]), hide_index=True)
 
 
-def step4_points(draft: dict) -> None:
+def step4_points(draft: dict, cat) -> None:
     st.caption("Stacks (AIR) and effluent outlets (EFFLUENT). Each needs a stable monitoring_point_id "
                "(it becomes the station ID used by the collector and reports).")
     pu_ids = [p["process_unit_id"] for p in draft["process_units"] if p.get("process_unit_id")]
+    fields = industry_fields(cat, draft["industry"].get("industry_code"))
+    optional = {"stack_height_m": "num", "stack_diameter_m": "num", "discharge_destination": "text"}
     schema = {"monitoring_point_id": "text", "name": "text", "medium": "text", "point_type": "text",
-              "process_unit_id": "text", "location": "text", "stack_height_m": "num",
-              "stack_diameter_m": "num", "discharge_destination": "text", "monitoring_method": "text"}
+              "process_unit_id": "text", "location": "text"}
+    schema.update({k: t for k, t in optional.items() if k in fields})
+    schema["monitoring_method"] = "text"
+    hidden = tuple(k for k in optional if k not in fields)
     rows = _editor("monitoring_points", draft["monitoring_points"], schema, {
         "monitoring_point_id": st.column_config.TextColumn("monitoring_point_id", required=True, max_chars=40),
         "medium": st.column_config.SelectboxColumn("medium", options=list(MEDIA), required=True),
@@ -363,7 +385,7 @@ def step4_points(draft: dict) -> None:
             "discharge_destination", help="EFFLUENT only, e.g. inland surface water, public sewer, land, ZLD"),
         "monitoring_method": st.column_config.SelectboxColumn("monitoring_method", options=MONITORING_METHODS),
     })
-    draft["monitoring_points"] = _merge_attributes(rows, draft["monitoring_points"], "monitoring_point_id")
+    draft["monitoring_points"] = _merge_attributes(rows, draft["monitoring_points"], "monitoring_point_id", hidden)
 
 
 def _attribute_widget(definition: dict, value, key: str):
@@ -494,11 +516,10 @@ def _candidate_card(draft: dict, c, reviewer: str) -> None:
                     else st.error
                 fn(f"Stack height check: actual {r['design_check']['actual']:g} m vs required "
                    f"{r['design_check']['required']:g} m — {r['design_check']['result']}")
-        src = c.source or {}
         refs = {k: v for k, v in (c.references or {}).items() if v}
-        st.caption(f"Source: {src.get('title', '-')} | reference: {src.get('reference_no') or '-'} | "
-                   + " | ".join(f"{k}: {v}" for k, v in refs.items())
-                   + f" | effective {c.effective_from or '-'} → {c.effective_to or 'open'} | "
+        st.caption(" | ".join(f"{k}: {v}" for k, v in refs.items())
+                   + (" | " if refs else "")
+                   + f"effective {c.effective_from or '-'} → {c.effective_to or 'open'} | "
                    f"authority: {c.authority_level} ({c.jurisdiction})")
         st.caption(f"Applies when: {c.condition_text}")
         with st.expander("Why — matched / failed / missing conditions"):
@@ -894,7 +915,7 @@ def page_guided_onboarding() -> None:
     elif step == 3:
         step3_processes(draft, cat)
     elif step == 4:
-        step4_points(draft)
+        step4_points(draft, cat)
     elif step == 5:
         step5_applicability(draft, cat, as_of, statuses)
     elif step == 6:

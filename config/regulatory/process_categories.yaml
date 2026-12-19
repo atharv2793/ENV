@@ -19,7 +19,7 @@ process_categories:
   ETP:              {name: "Effluent treatment plant (ETP)", media: [EFFLUENT], point_types: [outlet, inlet]}
   STP:              {name: "Sewage treatment plant (STP)", media: [EFFLUENT], point_types: [outlet, inlet]}
   OTHER:            {name: "Other process (describe in name)", media: [AIR, EFFLUENT], point_types: [stack, vent, outlet, inlet]}
-
+  STONE_CRUSHER: {name: "Stone crusher (crushing / screening)", media: [AIR], point_types: [vent], industries: [STONE_CRUSHING]} 
   # ---- used by SUGAR / DISTILLERY / STEEL rules (moved from config/compliance/industries.yaml) ----
   STACK:
     name: Stack

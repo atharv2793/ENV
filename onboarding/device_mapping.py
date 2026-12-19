@@ -211,7 +211,6 @@ def onboarding_section(draft: dict, assignments: list[dict]) -> dict:
                 "averaging_period", "reference_conditions", "monitoring_method", "limit_text",
                 "requirement_type")},
             "condition_text": a["condition_text"],
-            "source": {k: (a.get("source") or {}).get(k) for k in ("source_id", "title", "reference_no", "url")},
             "references": a.get("references"),
             "confirmed_by": a["confirmed_by"], "confirmed_at": a["confirmed_at"],
         } for a in assignments or []],

@@ -131,7 +131,7 @@ regulatory master data (`config/regulatory/`, see its README), device configurat
 | 3 Processes | process units (`process_unit_id`, category, capacity); industry templates are only suggestions |
 | 4 Monitoring points | stacks / outlets with a stable `monitoring_point_id`, process unit, stack height, discharge |
 | 5 Applicability info | only the attributes that candidate rules reference (e.g. location category, pyritic sulphur %) |
-| 6 Applicable standards | engine result per point: APPLICABLE / UNRESOLVED / not applicable, limit, averaging, source, version, matched conditions, conflicts, gaps; an authorised reviewer confirms, rejects or defers each one |
+| 6 Applicable standards | engine result per point: APPLICABLE / UNRESOLVED / not applicable, limit, averaging, version, matched conditions, conflicts, gaps; an authorised reviewer confirms, rejects or defers each one |
 | 7 Devices & mappings | devices, channels (addresses from vendor document or register scan; synthetic layout only on simulated devices), channel → monitoring point + parameter |
 | 8 Test, review & activate | all checks, offline validation with the collector's loader, optional read-only DAS / temporary simulator test, approval, activation |
 

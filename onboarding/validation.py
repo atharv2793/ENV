@@ -16,6 +16,7 @@ from onboarding.device_mapping import DB_LIMITS
 from onboarding.legacy_config import _word_order, parse_status_map
 from onboarding.models import ADDRESS_SOURCES, ID_RE, MEDIA, POINT_TYPES
 from regulatory.conditions import to_date, to_number
+from regulatory.fields import OPTIONAL_FIELDS, industry_fields
 from regulatory.rule_matcher import UNRESOLVED, ApplicabilityReport
 
 STEP_NAMES = {
@@ -93,30 +94,34 @@ def validate_step2(draft: dict, catalogue) -> list[Issue]:
     if code not in catalogue.industries:
         out.append(Issue(2, "error", f"Industry '{code}' is not in the regulatory catalogue"))
         return out
-    cats = [p["code"] for p in catalogue.plant_categories(code)]
+    fields = industry_fields(catalogue, code)
+    cats = [p["code"] for p in catalogue.plant_categories(code)] if "plant_category" in fields else []
     if cats and _blank(ind.get("plant_category")):
         out.append(Issue(2, "warning", "Plant category is empty: rules scoped by plant category stay unresolved"))
     elif ind.get("plant_category") and cats and ind["plant_category"] not in cats:
         out.append(Issue(2, "error", f"Plant category '{ind['plant_category']}' is not defined for {code}"))
-    try:
-        cap = to_number(ind.get("production_capacity"))
-        if cap is not None and cap < 0:
-            out.append(Issue(2, "error", "Production capacity cannot be negative"))
-        if cap is not None and _blank(ind.get("production_capacity_unit")):
-            out.append(Issue(2, "error", "Production capacity needs a unit"))
-    except ValueError as exc:
-        out.append(Issue(2, "error", f"Production capacity: {exc}"))
-    try:
-        cd = to_date(ind.get("commissioning_date"))
-        if cd and cd > date.today():
-            out.append(Issue(2, "warning", "Commissioning date is in the future"))
-    except ValueError as exc:
-        out.append(Issue(2, "error", f"Commissioning date: {exc}"))
+    if "production_capacity" in fields:
+        try:
+            cap = to_number(ind.get("production_capacity"))
+            if cap is not None and cap < 0:
+                out.append(Issue(2, "error", "Production capacity cannot be negative"))
+            if cap is not None and _blank(ind.get("production_capacity_unit")):
+                out.append(Issue(2, "error", "Production capacity needs a unit"))
+        except ValueError as exc:
+            out.append(Issue(2, "error", f"Production capacity: {exc}"))
+    if "plant_commissioning_date" in fields:
+        try:
+            cd = to_date(ind.get("commissioning_date"))
+            if cd and cd > date.today():
+                out.append(Issue(2, "warning", "Commissioning date is in the future"))
+        except ValueError as exc:
+            out.append(Issue(2, "error", f"Commissioning date: {exc}"))
     return out
 
 
 def validate_step3(draft: dict, catalogue) -> list[Issue]:
     out, seen = [], set()
+    fields = industry_fields(catalogue, (draft.get("industry") or {}).get("industry_code"))
     pus = draft.get("process_units") or []
     if not pus:
         out.append(Issue(3, "error", "Add at least one process unit"))
@@ -132,6 +137,8 @@ def validate_step3(draft: dict, catalogue) -> list[Issue]:
             out.append(Issue(3, "error", f"Process unit {pid}: name is required"))
         if p.get("process_category") not in catalogue.process_categories:
             out.append(Issue(3, "error", f"Process unit {pid}: unknown process category '{p.get('process_category')}'"))
+        if "process_capacity" not in fields:
+            continue
         try:
             cap = to_number(p.get("capacity"))
             if cap is not None and cap < 0:
@@ -143,8 +150,12 @@ def validate_step3(draft: dict, catalogue) -> list[Issue]:
     return out
 
 
-def validate_step4(draft: dict) -> list[Issue]:
+def validate_step4(draft: dict, catalogue=None) -> list[Issue]:
+    """Monitoring points. Optional fields are checked only when the industry's rules use
+    them (regulatory.fields); without a catalogue every optional field is checked."""
     out, seen = [], set()
+    code = (draft.get("industry") or {}).get("industry_code")
+    fields = industry_fields(catalogue, code) if catalogue is not None else set(OPTIONAL_FIELDS)
     pu_ids = {p.get("process_unit_id") for p in draft.get("process_units") or []}
     mps = draft.get("monitoring_points") or []
     if not mps:
@@ -169,15 +180,19 @@ def validate_step4(draft: dict) -> list[Issue]:
         if m.get("process_unit_id") not in pu_ids:
             out.append(Issue(4, "error", f"Monitoring point {mid}: process unit '{m.get('process_unit_id')}' does not exist"))
         for key, label in (("stack_height_m", "stack height"), ("stack_diameter_m", "stack diameter")):
+            if key not in fields:
+                continue
             try:
                 v = to_number(m.get(key))
                 if v is not None and v <= 0:
                     out.append(Issue(4, "error", f"Monitoring point {mid}: {label} must be positive"))
             except ValueError as exc:
                 out.append(Issue(4, "error", f"Monitoring point {mid}: {label} {exc}"))
-        if m.get("medium") == "AIR" and m.get("point_type") == "stack" and _blank(m.get("stack_height_m")):
+        if "stack_height_m" in fields and m.get("medium") == "AIR" and m.get("point_type") == "stack" \
+                and _blank(m.get("stack_height_m")):
             out.append(Issue(4, "warning", f"Stack {mid}: stack height is empty"))
-        if m.get("medium") == "EFFLUENT" and _blank(m.get("discharge_destination")):
+        if "discharge_destination" in fields and m.get("medium") == "EFFLUENT" \
+                and _blank(m.get("discharge_destination")):
             out.append(Issue(4, "warning", f"Outlet {mid}: discharge destination is empty"))
     return out
 
@@ -361,7 +376,7 @@ def validate_all(draft: dict, catalogue, report: ApplicabilityReport, requests: 
                  missing_builtin: list[dict], assignments: list[dict],
                  state_names: list[str] | None = None, include_review: bool = True) -> list[Issue]:
     issues = (validate_step1(draft, state_names) + validate_step2(draft, catalogue)
-              + validate_step3(draft, catalogue) + validate_step4(draft)
+              + validate_step3(draft, catalogue) + validate_step4(draft, catalogue)
               + validate_step5(requests, draft, missing_builtin) + validate_step6(draft, report)
               + validate_step7(draft, catalogue, assignments))
     if include_review:

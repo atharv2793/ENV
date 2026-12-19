@@ -103,3 +103,13 @@ industries:
       - name: Rolling Mill Effluent Outlet
         medium: EFFLUENT
         point_type: outlet
+  STONE_CRUSHING:
+    name: "Stone Crushing Unit"
+    plant_categories: []
+    capacity_unit_hint: "t/h"
+    process_categories: [STONE_CRUSHER]
+    templates:
+      - process_category: STONE_CRUSHER
+        name: "Stone crusher"
+        points:
+          - {name: "SPM monitor 3-10 m from crusher", medium: AIR, point_type: vent}

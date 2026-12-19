@@ -1,0 +1,27 @@
+# Stone crushing unit - E(P) Rules Schedule I.
+# status: draft until the value is checked against the official text.
+
+rules:
+  - rule_code: SCU-SPM
+    title: "Stone crushing unit - SPM measured 3 m to 10 m from process equipment"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope:
+      industries: [STONE_CRUSHING]
+      process_categories: [STONE_CRUSHER]
+      media: [AIR]
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "E(P) Rules Schedule I - Stone crushing unit"
+        effective_from: null
+        notes: "Measured between 3 m and 10 m from any process equipment of a stone crushing unit."
+        requirements:
+          - parameter: SPM
+            kind: limit
+            operator: LTE
+            value: 600
+            unit: ug/m3
+            averaging_period: null
+            monitoring_method: "SPM sampler placed 3-10 m from crusher"
