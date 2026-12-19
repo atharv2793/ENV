@@ -1,5 +1,5 @@
 # Scenario: sugar mill, boiler stack (CEMS) and final treated effluent outlet (ETP).
-# Parameters and limits come from config/compliance/industries.yaml (SUGAR).
+# Limits come from the regulatory catalogue (config/regulatory/rules/rules_sugar.yaml).
 # Change attributes.discharge_type to "Disposal on Land" or "Disposal in Surface Water"
 # to switch TSS and BOD limits (100 mg/L vs 30 mg/L).
 scenario:

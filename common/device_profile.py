@@ -300,8 +300,11 @@ def _device_tag(t: dict, default_register: str = "holding", address_base: int = 
         status_address=(_protocol(t["status_address"], address_base)
                         if t.get("status_address") is not None else None),
         status_map=status_map,
-        min_val=_opt_float(t.get("min")),
-        max_val=_opt_float(t.get("max")),
+        # Instrument plausibility range only. Legacy `min`/`max` keys held compliance
+        # limits and are ignored: a reading above a legal limit is an exceedance to
+        # record, not a fault to drop.
+        min_val=_opt_float(t.get("range_min")),
+        max_val=_opt_float(t.get("range_max")),
         register=_register_type(t.get("register"), default_register),
         null_value=_opt_float(t.get("null_value")),
     )
@@ -345,6 +348,7 @@ def _channels_from_tags(site_raw: dict, device_raw: dict, device_name: str,
 
         fields = [refs["minute"], refs["minute_ts"], refs["block"], refs["block_ts"]]
         start, count = _span(fields)
+        lo, hi = refs["minute"].min_val, refs["minute"].max_val   # instrument range (range_min/max)
         channels.append(Channel(
             station_id=station,
             station_type=station_type,
@@ -360,8 +364,8 @@ def _channels_from_tags(site_raw: dict, device_raw: dict, device_name: str,
             register=_channel_register(fields),
             pollutant=str(c.get("pollutant", "")),
             process=str(c.get("process", "")),
-            min_val=refs["minute"].min_val,
-            max_val=refs["minute"].max_val,
+            min_val=lo,
+            max_val=hi,
         ))
     if not channels:
         raise ValueError("site file has no channels")
@@ -442,7 +446,9 @@ def _channels_from_layout(site_raw: dict, device_raw: dict, conn: Connection) ->
         ch_base = base + index * stride
         scale = float(c.get("scale", layout_scale))
         offset = float(c.get("offset", layout_offset))
-        lo, hi = _opt_float(c.get("min")), _opt_float(c.get("max"))
+        # Instrument plausibility range only (range_min / range_max). Compliance limits
+        # come from the regulatory catalogue and never feed the fault check.
+        lo, hi = _opt_float(c.get("range_min")), _opt_float(c.get("range_max"))
 
         minute = tag(ch_base, "minute_value", value_dt, value_wo, scale, offset, index, "min")
         minute = replace(

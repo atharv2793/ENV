@@ -1,8 +1,8 @@
 """Generate a generic DAS simulator config from an onboarded site file.
 
 The simulator is parameter-driven: each channel uses a simulation profile from
-config/compliance/parameters.yaml (reference values seeded from DISTILLERY/SUGAR),
-not the site's industry. Industry/conditions remain for compliance reports only.
+config/compliance/parameters.yaml, re-centred on the channel's compliance limit from
+the regulatory catalogue when one applies (regulatory.limits).
 
     python -m tools.build_site_sim config/sites/<site>.yaml [--port 5020]
 
@@ -64,9 +64,16 @@ def _ascii_unit(unit, fallback="") -> str:
     return text[:16]
 
 
-def _fallback_spec(channel) -> dict:
+def _limit_bounds(limit) -> tuple:
+    """(min, max) of the catalogue limit for a channel (regulatory.limits.ChannelLimit)."""
+    if limit is None:
+        return None, None
+    return limit.min, limit.max
+
+
+def _fallback_spec(channel, limit=None) -> dict:
     """Sensible simulation profile for a parameter missing from the catalog."""
-    lo, hi = channel.min_val, channel.max_val
+    lo, hi = _limit_bounds(limit)
     if lo is None and hi is None:
         lo, hi = 0.0, 100.0
     elif lo is None:
@@ -88,25 +95,24 @@ def _fallback_spec(channel) -> dict:
     }
 
 
-def _lookup_spec(channel, lookup: dict) -> dict:
+def _lookup_spec(channel, lookup: dict, limit=None) -> dict:
     for candidate in (channel.pollutant, channel.parameter):
         norm = _norm(candidate)
         if norm and norm in lookup:
             return lookup[norm]
-    return _fallback_spec(channel)
+    return _fallback_spec(channel, limit)
 
 
-def _effective_spec(channel, lookup: dict) -> dict:
-    """Use the channel's configured min/max limits as simulation reference values when present.
+def _effective_spec(channel, lookup: dict, limit=None) -> dict:
+    """Use the channel's catalogue limit as the simulation reference when there is one.
 
-    Onboarded channels (loaded from an industry or synced in Tab 3) store compliance
-    min/max. Driving the generic simulation from those limits keeps generated readings
-    appropriate for the selected industry/outlet (e.g. Blast Furnace TSS max 50 vs
-    Coke Oven TSS max 100), while channels without limits keep the generic catalog
-    reference values from parameters.yaml.
+    The limit comes from the regulatory catalogue (regulatory.limits), never from the
+    site/device channel. Driving the simulation from it keeps readings appropriate for
+    the outlet (e.g. Blast Furnace TSS 50 vs Coke Oven TSS 100); channels without a
+    limit keep the generic reference values from parameters.yaml.
     """
-    spec = _lookup_spec(channel, lookup)
-    lo, hi = channel.min_val, channel.max_val
+    spec = _lookup_spec(channel, lookup, limit)
+    lo, hi = _limit_bounds(limit)
     if lo is None and hi is None:
         return spec
 
@@ -174,6 +180,8 @@ def build_sim_configs(site_path, port: int = 5020) -> dict:
     raw = yaml.safe_load(site_path.read_text(encoding="utf-8")) or {}
     site_meta = dict(raw.get("site") or {})
     lookup, defaults = load_catalog()
+    from regulatory.limits import site_channel_limits
+    limits = site_channel_limits(site_path, profile=profile)
 
     # Group channels by station (first-appearance order).
     stations: dict = {}
@@ -206,7 +214,8 @@ def build_sim_configs(site_path, port: int = 5020) -> dict:
     for st_no, st in enumerate(stations.values(), start=1):
         template_name = f"SCN_{st_no}"
         tpl_params: list = []
-        station_specs = [(ch, _effective_spec(ch, lookup)) for ch in st["channels"]]
+        station_specs = [(ch, _effective_spec(ch, lookup, limits.get((ch.station_id, ch.parameter))))
+                         for ch in st["channels"]]
 
         # O2 correction: only for STACK stations that declare an O2 channel and an
         # O2-corrected gas. The DAS engine applies the correction at sample time.

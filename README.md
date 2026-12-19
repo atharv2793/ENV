@@ -39,7 +39,7 @@ No Python changes are needed for a standard DAS or state.
     ├── requirements.txt
     ├── config/
     │   ├── plant_config.yaml        simulator plant (stations, templates, simulation)
-    │   ├── compliance/industries.yaml  limits per industry (used to build scenarios)
+    │   ├── regulatory/              THE ONLY place compliance limits are defined (rules/*.yaml)
     │   ├── states/cpcb_mpcb.yaml    flags, 75% rules, 15-min block, grace, O2 limit
     │   └── sites/<factory>/...      onboarded factory site + device YAML (no demo site)
     ├── scenarios/                   distillery.yaml, sugar.yaml (simulator scenarios)
@@ -115,31 +115,64 @@ To test another host/port, edit the device connection or override it in the site
       host: 192.168.1.50
       port: 502
 
-## Onboarding a real factory
+## Onboarding a factory (rule-driven, env-14)
 
-    streamlit run tools/onboarding_ui.py
+    streamlit run app.py            # 1. Factory Onboarding -> "Guided onboarding (rule-driven)"
 
-The wizard collects what a real DAS cannot tell us automatically: company/factory name,
-site ID, address, city, district, geographic state (mapped to a `config/states/*.yaml`
-board file), timezone, industry + conditions/process (e.g. effluent disposal in surface
-water or on land), attributes, connection (TCP/RTU), address convention, and per-channel
-register addresses, datatype, word order, status map, scale/range plus station, process
-(e.g. Boiler stack, ETP Outlet, STP Outlet), pollutant and unit.
+Four responsibilities are kept separate and linked by stable IDs:
+factory configuration (company, site, process units, monitoring points),
+regulatory master data (`config/regulatory/`, see its README), device configuration
+(devices, channels, register addresses) and monitoring data.
 
-Flow: **1. Validate** (offline) -> **2. Test connection (read-only)** (live) -> **3. Save
-files**. It writes a `profile_version: 2` device file and a site file with `site_id` and
-company intro fields, either to `config/devices/<device>.yaml` +
-`config/sites/<site>.yaml` or to a per-factory folder `config/sites/<site>/site.yaml`
-with the device file next to it. When PostgreSQL is reachable, the company intro and
-conditions are also upserted into `sites` immediately; otherwise the collector upserts
-them when it starts.
+| Step | What happens |
+|---|---|
+| 1 Company & factory | company_id, site_id, address, state rules file, authority, identifiers, consents |
+| 2 Industry & plant | industry, plant category, capacity, commissioning date |
+| 3 Processes | process units (`process_unit_id`, category, capacity); industry templates are only suggestions |
+| 4 Monitoring points | stacks / outlets with a stable `monitoring_point_id`, process unit, stack height, discharge |
+| 5 Applicability info | only the attributes that candidate rules reference (e.g. location category, pyritic sulphur %) |
+| 6 Applicable standards | engine result per point: APPLICABLE / UNRESOLVED / not applicable, limit, averaging, source, version, matched conditions, conflicts, gaps; an authorised reviewer confirms, rejects or defers each one |
+| 7 Devices & mappings | devices, channels (addresses from vendor document or register scan; synthetic layout only on simulated devices), channel → monitoring point + parameter |
+| 8 Test, review & activate | all checks, offline validation with the collector's loader, optional read-only DAS / temporary simulator test, approval, activation |
+
+Activation writes the existing `site.yaml` + device file (so the collector, simulator,
+scanner, live monitor and reports work unchanged) plus an `onboarding:` section with the
+factory configuration and confirmed assignments. Drafts are saved to
+`config/onboarding/<site_id>.json`; an existing site can be imported into a draft. When
+PostgreSQL is reachable the registry, regulatory master, versioned config snapshot and
+compliance assignments are written too:
+
+    python -m tools.migrate_db                 # applies sql/migrations/*.sql (additive)
+    python -m regulatory.rule_validator        # catalogue integrity / governance checks
+    python -m unittest discover -s tests -t .  # rule engine, onboarding, export round-trip
+
+No rule in the catalogue is `verified` yet: the cement rules are `illustrative` and the
+SUGAR/DISTILLERY/STEEL limits are `legacy_unverified`. Confirming them requires an explicit
+acknowledgement in Step 6.
+
+### Where limits come from (one place)
+
+Every compliance limit is defined in `config/regulatory/rules/*.yaml` and nowhere else.
+Onboarding never asks for a limit (the old one-page "Legacy quick wizard", where limits
+were typed per channel, was removed). Site and device channel files carry no limits.
+Reports, the General simulator and the scenario simulators read them through
+`regulatory/limits.py`:
+
+1. a channel with a confirmed assignment uses that exact rule version from the catalogue;
+2. an older site with no confirmed assignment uses the applicable catalogue rule, labelled
+   "not yet confirmed" in reports (re-run it through guided onboarding to confirm);
+3. otherwise the report says there is no limit; it never falls back to channel values.
+
+Channel `range_min` / `range_max` (optional) is only the instrument's plausible range
+used by the collector to flag faulty readings. Old `min` / `max` keys on channels or
+tags are ignored, so a reading above a legal limit is recorded as an exceedance instead
+of being dropped as a fault.
 
 ## General simulator from an onboarded site
 
 The simulator is parameter-driven, not industry-driven. Simulation reference values live
-in `config/compliance/parameters.yaml` (editable, seeded from the existing
-DISTILLERY/SUGAR reference data). Compliance limits for reports still come live from
-`config/compliance/industries.yaml`.
+in `config/compliance/parameters.yaml`; when a channel has a catalogue limit
+(`regulatory/limits.py`) the simulation is centred on it.
 
     # Generate per-site simulator configs under .runtime/sim/<site_id>/
     python -m tools.build_site_sim config/sites/<site>/site.yaml --port 5030

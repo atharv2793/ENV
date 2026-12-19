@@ -1,0 +1,218 @@
+# Sugar Industry limits, moved from config/compliance/industries.yaml (the old file is removed).
+# status: legacy_unverified -> transcribed in-house, NOT yet checked against the official
+# notification. Verify each row (source, clause/table, dates, averaging period) and publish a
+# new version with status: verified. This folder is the ONLY place limits are defined.
+
+rules:
+- rule_code: LEGACY-SUGAR-STACK_EMISSION_MONITORING-PM
+  title: Sugar Industry — Stack Emission Monitoring — Particulate Matter
+  rule_type: emission_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - SUGAR
+    process_categories:
+    - STACK
+    media:
+    - AIR
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    requirements:
+    - parameter: PM
+      kind: limit
+      operator: LT
+      value: 150.0
+      unit: mg/Nm3
+- rule_code: LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-PH
+  title: Sugar Industry — Final Treated Effluent Outlet — pH
+  rule_type: discharge_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - SUGAR
+    process_categories:
+    - ETP
+    media:
+    - EFFLUENT
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    requirements:
+    - parameter: pH
+      kind: range
+      min: 5.5
+      max: 8.5
+      unit: pH
+- rule_code: LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-TSS-DISPOSAL_ON_LAND
+  title: Sugar Industry — Final Treated Effluent Outlet — Total Suspended Solids (Disposal on Land)
+  rule_type: discharge_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - SUGAR
+    process_categories:
+    - ETP
+    media:
+    - EFFLUENT
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    conditions:
+      all:
+      - attribute: discharge_type
+        op: EQ
+        value: Disposal on Land
+    requirements:
+    - parameter: TSS
+      kind: limit
+      operator: LTE
+      value: 100.0
+      unit: mg/L
+- rule_code: LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-TSS-DISPOSAL_IN_SURFACE_WATER
+  title: Sugar Industry — Final Treated Effluent Outlet — Total Suspended Solids (Disposal in Surface Water)
+  rule_type: discharge_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - SUGAR
+    process_categories:
+    - ETP
+    media:
+    - EFFLUENT
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    conditions:
+      all:
+      - attribute: discharge_type
+        op: EQ
+        value: Disposal in Surface Water
+    requirements:
+    - parameter: TSS
+      kind: limit
+      operator: LTE
+      value: 30.0
+      unit: mg/L
+- rule_code: LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-BOD-DISPOSAL_ON_LAND
+  title: Sugar Industry — Final Treated Effluent Outlet — Biochemical Oxygen Demand (Disposal on Land)
+  rule_type: discharge_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - SUGAR
+    process_categories:
+    - ETP
+    media:
+    - EFFLUENT
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    conditions:
+      all:
+      - attribute: discharge_type
+        op: EQ
+        value: Disposal on Land
+    requirements:
+    - parameter: BOD
+      kind: limit
+      operator: LTE
+      value: 100.0
+      unit: mg/L
+- rule_code: LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-BOD-DISPOSAL_IN_SURFACE_WATER
+  title: Sugar Industry — Final Treated Effluent Outlet — Biochemical Oxygen Demand (Disposal in Surface Water)
+  rule_type: discharge_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - SUGAR
+    process_categories:
+    - ETP
+    media:
+    - EFFLUENT
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    conditions:
+      all:
+      - attribute: discharge_type
+        op: EQ
+        value: Disposal in Surface Water
+    requirements:
+    - parameter: BOD
+      kind: limit
+      operator: LTE
+      value: 30.0
+      unit: mg/L
+- rule_code: LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-OIL_GREASE
+  title: Sugar Industry — Final Treated Effluent Outlet — Oil and Grease
+  rule_type: discharge_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - SUGAR
+    process_categories:
+    - ETP
+    media:
+    - EFFLUENT
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    requirements:
+    - parameter: OIL_GREASE
+      kind: limit
+      operator: LTE
+      value: 10.0
+      unit: mg/L
+- rule_code: LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-TDS
+  title: Sugar Industry — Final Treated Effluent Outlet — Total Dissolved Solids
+  rule_type: discharge_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - SUGAR
+    process_categories:
+    - ETP
+    media:
+    - EFFLUENT
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    requirements:
+    - parameter: TDS
+      kind: limit
+      operator: LTE
+      value: 2100.0
+      unit: mg/L

@@ -1,6 +1,6 @@
 profile_version: 2
 device:
-  name: Susgar_s
+  name: new_site1
   connection:
     type: tcp
     timeout_s: 3.0

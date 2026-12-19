@@ -1,8 +1,9 @@
 """OCEMS compliance report generator (Emission / Effluent) with CSV, Excel & PDF exports.
 
-Limits are resolved live from config/compliance/industries.yaml at report time using:
-industry + site conditions + station type + pollutant. If no industry limit matches,
-the channel's configured min/max range is used as a fallback and labelled as such.
+Limits come only from the regulatory catalogue (config/regulatory/rules), through the
+rule versions confirmed for the site during onboarding (or, for sites not yet
+confirmed, the applicable catalogue rule, labelled as such). Channel min/max values in
+site/device files are never used as compliance limits.
 """
 from __future__ import annotations
 
@@ -20,14 +21,11 @@ import pandas as pd
 import streamlit as st
 import yaml
 
-from common.compliance import (
-    format_conditions,
-    industry_parameter_preview,
-    match_preview_item,
-    site_conditions_from_meta,
-)
+from common.compliance import format_conditions
 from common.device_profile import SiteProfile, list_site_paths, load_site_profile, resolve_site_path, site_label
 from gateway.settings import Settings
+from regulatory.limits import (SOURCE_CANDIDATE, SOURCE_CONFIRMED, SOURCE_NONE, ChannelLimit,
+                               is_exceedance, site_channel_limits)
 
 STATUS_TEXT = {
     "U": "Valid",
@@ -38,19 +36,14 @@ STATUS_TEXT = {
     "F": "Fault / No Data",
 }
 
-LIMIT_SOURCE_INDUSTRY = "industry"
-LIMIT_SOURCE_CHANNEL = "channel"
-LIMIT_SOURCE_NONE = "none"
+LIMIT_SOURCE_CONFIRMED = SOURCE_CONFIRMED
+LIMIT_SOURCE_CANDIDATE = SOURCE_CANDIDATE
+LIMIT_SOURCE_NONE = SOURCE_NONE
 
 
 def _site_yaml_meta(site_path: Path) -> dict:
     raw = yaml.safe_load(site_path.read_text(encoding="utf-8")) or {}
     return raw.get("site") or {}
-
-
-def _conditions_for_preview(site_meta: dict) -> dict:
-    """Convert site.conditions / site.attributes into {section: {field: value}} for limit lookup."""
-    return site_conditions_from_meta(site_meta)
 
 
 def factory_information(profile: SiteProfile, site_meta: dict) -> dict:
@@ -105,84 +98,64 @@ def station_summary_rows(profile: SiteProfile) -> list[dict]:
 
 
 def _limit_source_label(source: str, industry_code: str = "") -> str:
-    if source == LIMIT_SOURCE_INDUSTRY:
-        return f"Industry limit ({industry_code})" if industry_code else "Industry limit"
-    if source == LIMIT_SOURCE_CHANNEL:
-        return "Channel range (fallback)"
-    return "No compliance limit configured"
+    if source == LIMIT_SOURCE_CONFIRMED:
+        return "Confirmed rule (regulatory catalogue)"
+    if source == LIMIT_SOURCE_CANDIDATE:
+        return "Catalogue rule (not yet confirmed)"
+    return "No compliance limit in the regulatory catalogue"
 
 
-def resolve_channel_limit_details(profile: SiteProfile, site_meta: dict) -> dict[tuple[str, str], dict]:
-    """Resolve per-channel limits using industry + conditions + station type + pollutant.
+def _site_path_for(profile: SiteProfile, site_path=None) -> Path | None:
+    if site_path is not None:
+        return resolve_site_path(site_path)
+    for candidate in list_site_paths():
+        try:
+            if load_site_profile(candidate).site_id == profile.site_id:
+                return resolve_site_path(candidate)
+        except Exception:
+            continue
+    return None
 
-    Returns {(station_id, parameter): {min, max, source, source_label, industry_code}}.
-    Industry limits come live from industries.yaml; otherwise the channel min/max range is
-    used as a fallback, and when neither exists the source is 'none'.
+
+def resolve_channel_limit_details(profile: SiteProfile, site_meta: dict,
+                                  site_path=None) -> dict[tuple[str, str], dict]:
+    """Per-channel limits, read ONLY from the regulatory catalogue (regulatory.limits).
+
+    Returns {(station_id, parameter): {min, max, min_inclusive, max_inclusive, source,
+    source_label, rule_code, version_no, verification_status, note, industry_code}}.
+    Channel min/max in site/device files are never used as limits.
     """
-    preview_items: list[dict] = []
-    selected = _conditions_for_preview(site_meta)
-
-    for ind_code in profile.industries:
-        for item in industry_parameter_preview(ind_code, selected):
-            if item["min"] is None and item["max"] is None:
-                continue
-            preview_items.append({
-                **item,
-                "industry_code": str(ind_code),
-                "source": LIMIT_SOURCE_INDUSTRY,
-            })
-
+    path = _site_path_for(profile, site_path)
+    limits = site_channel_limits(path, profile=profile) if path is not None else {}
+    industry = ", ".join(profile.industries)
     details: dict[tuple[str, str], dict] = {}
     for ch in profile.channels:
-        match = match_preview_item(
-            preview_items,
-            station_type=ch.station_type,
-            station=ch.station_id,
-            process=ch.process,
-            pollutant=ch.pollutant or ch.parameter,
-        )
-        key = (ch.station_id, ch.parameter)
-        if match is not None:
-            details[key] = {
-                "min": match["min"],
-                "max": match["max"],
-                "source": LIMIT_SOURCE_INDUSTRY,
-                "industry_code": match.get("industry_code", ""),
-                "source_label": _limit_source_label(
-                    LIMIT_SOURCE_INDUSTRY, match.get("industry_code", "")),
-            }
-        elif ch.min_val is not None or ch.max_val is not None:
-            details[key] = {
-                "min": ch.min_val,
-                "max": ch.max_val,
-                "source": LIMIT_SOURCE_CHANNEL,
-                "industry_code": "",
-                "source_label": _limit_source_label(LIMIT_SOURCE_CHANNEL),
-            }
-        else:
-            details[key] = {
-                "min": None,
-                "max": None,
-                "source": LIMIT_SOURCE_NONE,
-                "industry_code": "",
-                "source_label": _limit_source_label(LIMIT_SOURCE_NONE),
-            }
+        lim = limits.get((ch.station_id, ch.parameter)) or ChannelLimit()
+        d = lim.to_dict()
+        label = lim.source_label
+        if lim.note:
+            label = f"{label} - {lim.note}" if lim.source != LIMIT_SOURCE_NONE else f"No limit - {lim.note}"
+        d.update(source_label=label, industry_code=industry)
+        details[(ch.station_id, ch.parameter)] = d
     return details
 
 
-def resolve_channel_limits(profile: SiteProfile, site_meta: dict) -> dict[tuple[str, str], tuple[float | None, float | None]]:
-    """Return {(station_id, parameter): (limit_min, limit_max)} using industry compliance limits."""
-    details = resolve_channel_limit_details(profile, site_meta)
+def resolve_channel_limits(profile: SiteProfile, site_meta: dict,
+                           site_path=None) -> dict[tuple[str, str], tuple[float | None, float | None]]:
+    """Return {(station_id, parameter): (limit_min, limit_max)} from the regulatory catalogue."""
+    details = resolve_channel_limit_details(profile, site_meta, site_path)
     return {key: (d["min"], d["max"]) for key, d in details.items()}
 
 
-def classify_compliance(value, status_code: str, limit_min: float | None, limit_max: float | None) -> str:
+def classify_compliance(value, status_code: str, limit_min: float | None, limit_max: float | None,
+                        min_inclusive: bool = True, max_inclusive: bool = True) -> str:
     if status_code != "U" or value is None or pd.isna(value):
         return STATUS_TEXT.get(status_code, status_code)
-    val = float(value)
-    if limit_min is not None and val < limit_min:
+    side = is_exceedance(float(value), ChannelLimit(min=limit_min, max=limit_max, min_inclusive=min_inclusive,
+                                                    max_inclusive=max_inclusive))
+    if side == "below":
         return "EXCEEDANCE (Below Min)"
-    if limit_max is not None and val > limit_max:
+    if side == "above":
         return "EXCEEDANCE"
     return "OK"
 
@@ -255,9 +228,9 @@ def fetch_report_data(db_dsn: str, profile: SiteProfile, start_day: date, end_da
 
 
 def build_report_tables(readings_df: pd.DataFrame, profile: SiteProfile, site_meta: dict,
-                        station_labels: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
+                        station_labels: dict, site_path=None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Attach compliance limits, classify exceedances, and compute per-parameter summary."""
-    limit_details = resolve_channel_limit_details(profile, site_meta)
+    limit_details = resolve_channel_limit_details(profile, site_meta, site_path)
     proc_from_cfg = {ch.station_id: ch.process for ch in profile.channels if ch.process}
 
     if readings_df.empty:
@@ -274,7 +247,8 @@ def build_report_tables(readings_df: pd.DataFrame, profile: SiteProfile, site_me
         lo, hi = detail["min"], detail["max"]
         val = None if pd.isna(r["value"]) else float(r["value"])
         status = str(r["status_code"])
-        compliance = classify_compliance(val, status, lo, hi)
+        compliance = classify_compliance(val, status, lo, hi, detail.get("min_inclusive", True),
+                                         detail.get("max_inclusive", True))
         process = (station_labels.get(st_id, {}).get("process_name")
                    or proc_from_cfg.get(st_id, ""))
         rows.append({
@@ -287,6 +261,7 @@ def build_report_tables(readings_df: pd.DataFrame, profile: SiteProfile, site_me
             "Value": None if val is None else round(val, 3),
             "Limit Min": lo,
             "Limit Max": hi,
+            "Limit": detail.get("limit_text") or "-",
             "Limit Source": detail["source_label"],
             "Flag": status,
             "Compliance": compliance,
@@ -616,7 +591,8 @@ def page_reports() -> None:
         st.error(f"Could not read database: {exc}")
         return
 
-    summary_df, detail_df = build_report_tables(readings_df, profile, site_meta, station_labels)
+    summary_df, detail_df = build_report_tables(readings_df, profile, site_meta, station_labels,
+                                                resolve_site_path(choice))
 
     if detail_df.empty:
         st.info("No data recorded in PostgreSQL for this site and date range yet. "

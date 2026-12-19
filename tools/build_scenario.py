@@ -1,5 +1,5 @@
 """Builds the simulator config from a scenario. Baselines, plausible ranges and planned
-excursions are derived from the government limits in config/compliance/industries.yaml.
+excursions are derived from the limits in the regulatory catalogue (config/regulatory/rules).
 
     python -m tools.build_scenario scenarios/distillery.yaml [--port 5020]
 
@@ -8,7 +8,6 @@ Writes an isolated runtime bundle under .runtime/sim/scenario_<name>/:
   <site_id>_sim.yaml  Modbus map (published values)
   site.yaml           generated scenario site (never added to config/sites)
 """
-import re
 import sys
 from pathlib import Path
 
@@ -17,7 +16,6 @@ import yaml
 from common import register_map as rm
 from das_simulator import metadata_map as mm
 
-INDUSTRIES_FILE = Path("config/compliance/industries.yaml")
 STATUS_MAP = {0: "U", 1: "C", 2: "M", 3: "F", 4: "Z", 5: "D"}
 O2_CORRECTED = ("SO2", "NOx")
 DEFAULT_MIN_FRACTION = 0.4
@@ -26,58 +24,42 @@ DEFAULT_DRIFT_REL = 0.004
 RANGE_MARGIN = 0.2
 
 
-def _norm_key(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "_", str(text).strip().lower()).strip("_")
-
-
-def _extract_limits(raw_limits: dict, attr_keys: set[str], pol_id: str) -> tuple:
-    """Resolve (limit_min, limit_max) from a monitoring parameter's limits mapping."""
-    lo = next((raw_limits[k] for k in ("min", "min_exclusive", "limit_min") if raw_limits.get(k) is not None), None)
-    hi = next((raw_limits[k] for k in ("max", "max_exclusive", "limit_max") if raw_limits.get(k) is not None), None)
-    if hi is None:
-        for k, v in raw_limits.items():
-            if _norm_key(k) in attr_keys and v is not None:
-                hi = v
-                break
-    if lo is None and hi is None:
-        raise ValueError(f"{pol_id}: no matching limit in {list(raw_limits.keys())} for scenario attributes")
-    return (None if lo is None else float(lo), None if hi is None else float(hi))
-
-
 def load_limits(industry: str, attributes: dict) -> dict:
-    """pollutant code -> (limit_min, limit_max) for the industry and site attributes."""
-    data = yaml.safe_load(INDUSTRIES_FILE.read_text(encoding="utf-8")) or {}
-    industries = data.get("industries") or {}
-    if industry not in industries:
-        raise ValueError(f"industry {industry} is not in {INDUSTRIES_FILE}")
-    entry = industries[industry]
-    attrs = {str(k): str(v) for k, v in (attributes or {}).items()}
+    """pollutant code -> (limit_min, limit_max), read from the regulatory catalogue.
 
-    if "monitoring" in entry:
-        attr_keys = {_norm_key(v) for v in attrs.values() if v is not None}
-        out = {}
-        for section in (entry.get("monitoring") or {}).values():
-            if not isinstance(section, dict):
-                continue
-            for unit in section.get("units_of_operation") or []:
-                for station in unit.get("stations") or []:
-                    for p in station.get("parameters") or []:
-                        pol_id = str(p["id"])
-                        raw_limits = p.get("limits") or {}
-                        if raw_limits:
-                            out[pol_id] = _extract_limits(raw_limits, attr_keys, pol_id)
-        return out
+    The catalogue (config/regulatory/rules) is the only source of limits. When several
+    applicable rules give different limits for one parameter the scenario must say which
+    applies (add the deciding attribute); nothing is picked automatically.
+    """
+    from regulatory.catalogue import load_catalogue
+    from regulatory.limits import industry_parameter_limits
+    cat = load_catalogue()
+    if industry not in cat.industries:
+        raise ValueError(f"industry {industry} is not in the regulatory catalogue (config/regulatory)")
+    attrs = {}
+    for k, v in (attributes or {}).items():
+        attrs[str(k)] = v
+    out = {}
+    for param, found in industry_parameter_limits(industry, attrs, cat).items():
+        bounds = {(lim.min, lim.max) for lim in found}
+        if len(bounds) > 1:
+            raise ValueError(f"{industry}/{param}: several applicable limits "
+                             f"({', '.join(l.rule_code for l in found)}); add the deciding attribute "
+                             "to the scenario")
+        out[param] = bounds.pop()
+    return _ParamLookup(cat, out)
 
-    for v in entry.get("variants") or []:
-        when = v.get("when") or {}
-        if all(want == "any" or attrs.get(k) == str(want) for k, want in when.items()):
-            out = {}
-            for pol, r in (v.get("requirements") or {}).items():
-                lo = r.get("limit_min")
-                hi = r.get("limit_max")
-                out[pol] = (None if lo is None else float(lo), None if hi is None else float(hi))
-            return out
-    raise ValueError(f"no variant of {industry} matches attributes {attrs}")
+
+class _ParamLookup(dict):
+    """dict keyed by catalogue parameter code; .get also accepts aliases (oil_grease)."""
+
+    def __init__(self, cat, data):
+        super().__init__(data)
+        self._cat = cat
+
+    def get(self, key, default=None):
+        code = self._cat.resolve_parameter(key) or key
+        return super().get(code, default)
 
 
 def _factor(unit: dict, param: dict, o2_base: dict) -> float:
@@ -275,8 +257,8 @@ def build_device(plant_channels: list, port: int = 5020) -> tuple:
         "parameter": ch["name"],
         "pollutant": ch["pollutant"],
         "unit": ch["unit"],
-        "min": ch["pub_min"],
-        "max": ch["pub_max"],
+        "range_min": ch["pub_min"],   # simulator output range (plausibility), not a limit
+        "range_max": ch["pub_max"],
     } for ch in plant_channels]
     return device, channels
 

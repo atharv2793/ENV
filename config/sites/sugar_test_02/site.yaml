@@ -1,0 +1,418 @@
+site:
+  site_id: sugar_test_02
+  name: Shree_sugar
+  state: CPCB_MPCB
+  timezone: Asia/Kolkata
+  device: DAS
+  industries:
+  - SUGAR
+  industry_name: Sugar Industry
+  attributes: {}
+  address: Gat No 45, MIDC Road
+  city: Baramati
+  district: Pune
+  state_name: Maharashtra
+channels:
+- index: 0
+  station: stack
+  type: STACK
+  process: stack
+  parameter: PM
+  pollutant: PM
+  unit: mg/Nm3
+  limit_ref:
+  - stack|LEGACY-SUGAR-STACK_EMISSION_MONITORING-PM|v1|R1
+- index: 1
+  station: Effluent
+  type: EFFLUENT
+  process: ETP
+  parameter: pH
+  pollutant: pH
+  unit: pH
+  limit_ref:
+  - Effluent|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-PH|v1|R1
+- index: 2
+  station: Effluent
+  type: EFFLUENT
+  process: ETP
+  parameter: TSS
+  pollutant: TSS
+  unit: mg/L
+  limit_ref:
+  - Effluent|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-TSS-DISPOSAL_IN_SURFACE_WATER|v1|R1
+- index: 3
+  station: Effluent
+  type: EFFLUENT
+  process: ETP
+  parameter: BOD
+  pollutant: BOD
+  unit: mg/L
+  limit_ref:
+  - Effluent|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-BOD-DISPOSAL_IN_SURFACE_WATER|v1|R1
+- index: 4
+  station: Effluent
+  type: EFFLUENT
+  process: ETP
+  parameter: OIL_GREASE
+  pollutant: OIL_GREASE
+  unit: mg/L
+  limit_ref:
+  - Effluent|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-OIL_GREASE|v1|R1
+- index: 5
+  station: Effluent
+  type: EFFLUENT
+  process: ETP
+  parameter: TDS
+  pollutant: TDS
+  unit: mg/L
+  limit_ref:
+  - Effluent|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-TDS|v1|R1
+onboarding:
+  schema_version: 1
+  company:
+    company_id: shree_sugars
+    name: Shree Sugars Ltd
+    identifiers: {}
+  site:
+    geographic_state: Maharashtra
+    state_rules: CPCB_MPCB
+    authority: MPCB
+    identifiers: {}
+    consents: []
+  industry:
+    industry_code: SUGAR
+    plant_category: ''
+    production_capacity: null
+    production_capacity_unit: ''
+    commissioning_date: null
+    operating_notes: ''
+  site_attributes: {}
+  process_units:
+  - process_unit_id: Stack
+    name: stack
+    process_category: STACK
+    capacity: null
+    capacity_unit: ''
+    attributes: {}
+  - process_unit_id: ETP
+    name: ETP
+    process_category: ETP
+    capacity: null
+    capacity_unit: ''
+    attributes: {}
+  monitoring_points:
+  - monitoring_point_id: stack
+    name: abc
+    medium: AIR
+    point_type: stack
+    process_unit_id: Stack
+    location: ''
+    stack_height_m: null
+    stack_diameter_m: null
+    discharge_destination: ''
+    monitoring_method: ''
+    attributes: {}
+  - monitoring_point_id: Effluent
+    name: cvs
+    medium: EFFLUENT
+    point_type: outlet
+    process_unit_id: ETP
+    location: ''
+    stack_height_m: null
+    stack_diameter_m: null
+    discharge_destination: ''
+    monitoring_method: ''
+    attributes:
+      discharge_type: Disposal in Surface Water
+  devices:
+  - device_id: DAS
+    name: Factory DAS
+    model: ''
+    simulated: false
+    protocol: tcp
+    host: 127.0.0.1
+    port: 502
+    serial_port: COM1
+    baudrate: 9600
+    parity: N
+    stopbits: 1
+    unit_id: 1
+    timeout_s: 3.0
+    register: holding
+    address_base: 0
+    interval_s: 10.0
+    retries: 3
+    backoff_s: 1.0
+  channel_mappings:
+  - device_id: DAS
+    channel_id: STACK_PM
+    monitoring_point_id: stack
+    parameter: PM
+    unit: mg/Nm3
+  - device_id: DAS
+    channel_id: EFFLUENT_PH
+    monitoring_point_id: Effluent
+    parameter: pH
+    unit: pH
+  - device_id: DAS
+    channel_id: EFFLUENT_TSS
+    monitoring_point_id: Effluent
+    parameter: TSS
+    unit: mg/L
+  - device_id: DAS
+    channel_id: EFFLUENT_BOD
+    monitoring_point_id: Effluent
+    parameter: BOD
+    unit: mg/L
+  - device_id: DAS
+    channel_id: EFFLUENT_OIL_GREASE
+    monitoring_point_id: Effluent
+    parameter: OIL_GREASE
+    unit: mg/L
+  - device_id: DAS
+    channel_id: EFFLUENT_TDS
+    monitoring_point_id: Effluent
+    parameter: TDS
+    unit: mg/L
+  channels:
+  - device_id: DAS
+    channel_id: STACK_PM
+    address_source: vendor_document
+  - device_id: DAS
+    channel_id: EFFLUENT_PH
+    address_source: vendor_document
+  - device_id: DAS
+    channel_id: EFFLUENT_TSS
+    address_source: vendor_document
+  - device_id: DAS
+    channel_id: EFFLUENT_BOD
+    address_source: vendor_document
+  - device_id: DAS
+    channel_id: EFFLUENT_OIL_GREASE
+    address_source: vendor_document
+  - device_id: DAS
+    channel_id: EFFLUENT_TDS
+    address_source: vendor_document
+  compliance_assignments:
+  - assignment_id: stack|LEGACY-SUGAR-STACK_EMISSION_MONITORING-PM|v1|R1
+    monitoring_point_id: stack
+    parameter: PM
+    rule_code: LEGACY-SUGAR-STACK_EMISSION_MONITORING-PM
+    version_no: 1
+    verification_status: legacy_unverified
+    authority_level: central_statutory
+    requirement:
+      kind: limit
+      operator: LT
+      value: 150.0
+      min: null
+      max: null
+      min_inclusive: true
+      max_inclusive: true
+      unit: mg/Nm3
+      averaging_period: null
+      reference_conditions: {}
+      monitoring_method: null
+      limit_text: < 150 mg/Nm3
+      requirement_type: fixed limit
+    condition_text: always applies
+    source:
+      source_id: LEGACY_INDUSTRIES_YAML
+      title: In-house limit transcription (formerly config/compliance/industries.yaml)
+      reference_no: TO VERIFY
+      url: null
+    references:
+      clause_ref: null
+      table_ref: null
+      page_ref: null
+      publication_date: null
+      reviewed_by: null
+      reviewed_at: null
+    confirmed_by: onboarding user
+    confirmed_at: '2026-12-18T09:59:19+00:00'
+  - assignment_id: Effluent|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-PH|v1|R1
+    monitoring_point_id: Effluent
+    parameter: pH
+    rule_code: LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-PH
+    version_no: 1
+    verification_status: legacy_unverified
+    authority_level: central_statutory
+    requirement:
+      kind: range
+      operator: null
+      value: null
+      min: 5.5
+      max: 8.5
+      min_inclusive: true
+      max_inclusive: true
+      unit: pH
+      averaging_period: null
+      reference_conditions: {}
+      monitoring_method: null
+      limit_text: '[5.5 – 8.5] pH'
+      requirement_type: fixed range
+    condition_text: always applies
+    source:
+      source_id: LEGACY_INDUSTRIES_YAML
+      title: In-house limit transcription (formerly config/compliance/industries.yaml)
+      reference_no: TO VERIFY
+      url: null
+    references:
+      clause_ref: null
+      table_ref: null
+      page_ref: null
+      publication_date: null
+      reviewed_by: null
+      reviewed_at: null
+    confirmed_by: onboarding user
+    confirmed_at: '2026-12-18T09:59:57+00:00'
+  - assignment_id: Effluent|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-TSS-DISPOSAL_IN_SURFACE_WATER|v1|R1
+    monitoring_point_id: Effluent
+    parameter: TSS
+    rule_code: LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-TSS-DISPOSAL_IN_SURFACE_WATER
+    version_no: 1
+    verification_status: legacy_unverified
+    authority_level: central_statutory
+    requirement:
+      kind: limit
+      operator: LTE
+      value: 30.0
+      min: null
+      max: null
+      min_inclusive: true
+      max_inclusive: true
+      unit: mg/L
+      averaging_period: null
+      reference_conditions: {}
+      monitoring_method: null
+      limit_text: ≤ 30 mg/L
+      requirement_type: fixed limit
+    condition_text: discharge_type = Disposal in Surface Water
+    source:
+      source_id: LEGACY_INDUSTRIES_YAML
+      title: In-house limit transcription (formerly config/compliance/industries.yaml)
+      reference_no: TO VERIFY
+      url: null
+    references:
+      clause_ref: null
+      table_ref: null
+      page_ref: null
+      publication_date: null
+      reviewed_by: null
+      reviewed_at: null
+    confirmed_by: onboarding user
+    confirmed_at: '2026-12-18T10:00:15+00:00'
+  - assignment_id: Effluent|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-BOD-DISPOSAL_IN_SURFACE_WATER|v1|R1
+    monitoring_point_id: Effluent
+    parameter: BOD
+    rule_code: LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-BOD-DISPOSAL_IN_SURFACE_WATER
+    version_no: 1
+    verification_status: legacy_unverified
+    authority_level: central_statutory
+    requirement:
+      kind: limit
+      operator: LTE
+      value: 30.0
+      min: null
+      max: null
+      min_inclusive: true
+      max_inclusive: true
+      unit: mg/L
+      averaging_period: null
+      reference_conditions: {}
+      monitoring_method: null
+      limit_text: ≤ 30 mg/L
+      requirement_type: fixed limit
+    condition_text: discharge_type = Disposal in Surface Water
+    source:
+      source_id: LEGACY_INDUSTRIES_YAML
+      title: In-house limit transcription (formerly config/compliance/industries.yaml)
+      reference_no: TO VERIFY
+      url: null
+    references:
+      clause_ref: null
+      table_ref: null
+      page_ref: null
+      publication_date: null
+      reviewed_by: null
+      reviewed_at: null
+    confirmed_by: onboarding user
+    confirmed_at: '2026-12-18T10:00:24+00:00'
+  - assignment_id: Effluent|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-OIL_GREASE|v1|R1
+    monitoring_point_id: Effluent
+    parameter: OIL_GREASE
+    rule_code: LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-OIL_GREASE
+    version_no: 1
+    verification_status: legacy_unverified
+    authority_level: central_statutory
+    requirement:
+      kind: limit
+      operator: LTE
+      value: 10.0
+      min: null
+      max: null
+      min_inclusive: true
+      max_inclusive: true
+      unit: mg/L
+      averaging_period: null
+      reference_conditions: {}
+      monitoring_method: null
+      limit_text: ≤ 10 mg/L
+      requirement_type: fixed limit
+    condition_text: always applies
+    source:
+      source_id: LEGACY_INDUSTRIES_YAML
+      title: In-house limit transcription (formerly config/compliance/industries.yaml)
+      reference_no: TO VERIFY
+      url: null
+    references:
+      clause_ref: null
+      table_ref: null
+      page_ref: null
+      publication_date: null
+      reviewed_by: null
+      reviewed_at: null
+    confirmed_by: onboarding user
+    confirmed_at: '2026-12-18T10:00:35+00:00'
+  - assignment_id: Effluent|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-TDS|v1|R1
+    monitoring_point_id: Effluent
+    parameter: TDS
+    rule_code: LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-TDS
+    version_no: 1
+    verification_status: legacy_unverified
+    authority_level: central_statutory
+    requirement:
+      kind: limit
+      operator: LTE
+      value: 2100.0
+      min: null
+      max: null
+      min_inclusive: true
+      max_inclusive: true
+      unit: mg/L
+      averaging_period: null
+      reference_conditions: {}
+      monitoring_method: null
+      limit_text: ≤ 2100 mg/L
+      requirement_type: fixed limit
+    condition_text: always applies
+    source:
+      source_id: LEGACY_INDUSTRIES_YAML
+      title: In-house limit transcription (formerly config/compliance/industries.yaml)
+      reference_no: TO VERIFY
+      url: null
+    references:
+      clause_ref: null
+      table_ref: null
+      page_ref: null
+      publication_date: null
+      reviewed_by: null
+      reviewed_at: null
+    confirmed_by: onboarding user
+    confirmed_at: '2026-12-18T10:00:42+00:00'
+  review:
+    reviewer: dsjvns
+    role: ergr
+    approved: true
+    approved_at: null
+    notes: gverge

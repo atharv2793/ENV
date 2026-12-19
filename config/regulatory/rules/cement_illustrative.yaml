@@ -1,0 +1,158 @@
+# ILLUSTRATIVE cement rules used to validate the data model and the rule engine.
+# status: illustrative  ->  NOT verified law. Do not use for production compliance until
+# each row is checked against the official source text (rows, boundaries, averaging
+# period, reference conditions, effective dates) and re-published as status: verified.
+#
+# Separate table rows are separate rules: rows are never flattened when their
+# applicability differs.
+
+rules:
+  # ---------------------------------------------------------------- Example A: PM
+  - rule_code: CEM-KILN-PM-NEW
+    title: "Cement rotary kiln (without co-processing) — PM, plant commissioned on/after 25 Aug 2014, any location"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope:
+      industries: [CEMENT]
+      plant_categories: [WITHOUT_CO_PROCESSING]
+      process_categories: [ROTARY_KILN]
+      media: [AIR]
+    versions:
+      - version_no: 1
+        status: illustrative
+        source_id: CEMENT_STANDARDS_ILLUSTRATIVE
+        table_ref: "TO VERIFY"
+        effective_from: 2014-08-25
+        conditions:
+          all:
+            - {attribute: plant_commissioning_date, op: ON_OR_AFTER, value: 2014-08-25,
+               source_ref: "commissioning-date column (to verify)"}
+        requirements:
+          - parameter: PM
+            kind: limit
+            operator: LTE
+            value: 30
+            unit: mg/Nm3
+            monitoring_method: "PM CEMS (in-situ)"
+            averaging_period: null
+            notes: "Averaging period and reference conditions to be transcribed from the source."
+
+  - rule_code: CEM-KILN-PM-OLD-LISTED
+    title: "Cement rotary kiln (without co-processing) — PM, commissioned before 25 Aug 2014 in listed location categories"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope:
+      industries: [CEMENT]
+      plant_categories: [WITHOUT_CO_PROCESSING]
+      process_categories: [ROTARY_KILN]
+      media: [AIR]
+    versions:
+      - version_no: 1
+        status: illustrative
+        source_id: CEMENT_STANDARDS_ILLUSTRATIVE
+        table_ref: "TO VERIFY"
+        effective_from: 2014-08-25
+        conditions:
+          all:
+            - {attribute: plant_commissioning_date, op: BEFORE, value: 2014-08-25}
+            - {attribute: location_category, op: IN,
+               values: [critically_polluted_area, urban_population_over_1_lakh]}
+        requirements:
+          - parameter: PM
+            kind: limit
+            operator: LTE
+            value: 30
+            unit: mg/Nm3
+            monitoring_method: "PM CEMS (in-situ)"
+            notes: "The source row for other locations is intentionally NOT entered (not supplied)."
+
+  # ---------------------------------------------------------------- Example B: SO2
+  - rule_code: CEM-KILN-SO2-PYS-LOW
+    title: "Cement kiln — SO2, limestone pyritic sulphur below 0.25 %"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [CEMENT], process_categories: [ROTARY_KILN], media: [AIR]}
+    versions:
+      - version_no: 1
+        status: illustrative
+        source_id: CEMENT_STANDARDS_ILLUSTRATIVE
+        table_ref: "TO VERIFY"
+        effective_from: 2014-08-25
+        conditions:
+          all:
+            - {attribute: limestone_pyritic_sulphur_pct, op: LT, value: 0.25, unit: "%"}
+        requirements:
+          - {parameter: SO2, kind: limit, operator: LTE, value: 100, unit: mg/Nm3,
+             notes: "Boundary operator (< 0.25) to verify against the source text."}
+
+  - rule_code: CEM-KILN-SO2-PYS-MID
+    title: "Cement kiln — SO2, limestone pyritic sulphur 0.25 % to 0.5 %"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [CEMENT], process_categories: [ROTARY_KILN], media: [AIR]}
+    versions:
+      - version_no: 1
+        status: illustrative
+        source_id: CEMENT_STANDARDS_ILLUSTRATIVE
+        table_ref: "TO VERIFY"
+        effective_from: 2014-08-25
+        conditions:
+          all:
+            - {attribute: limestone_pyritic_sulphur_pct, op: BETWEEN, min: 0.25, max: 0.5,
+               min_inclusive: true, max_inclusive: true, unit: "%"}
+        requirements:
+          - {parameter: SO2, kind: limit, operator: LTE, value: 700, unit: mg/Nm3,
+             notes: "Both boundaries assumed inclusive; verify."}
+
+  - rule_code: CEM-KILN-SO2-PYS-HIGH
+    title: "Cement kiln — SO2, limestone pyritic sulphur above 0.5 %"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [CEMENT], process_categories: [ROTARY_KILN], media: [AIR]}
+    versions:
+      - version_no: 1
+        status: illustrative
+        source_id: CEMENT_STANDARDS_ILLUSTRATIVE
+        table_ref: "TO VERIFY"
+        effective_from: 2014-08-25
+        conditions:
+          all:
+            - {attribute: limestone_pyritic_sulphur_pct, op: GT, value: 0.5, unit: "%"}
+        requirements:
+          - {parameter: SO2, kind: limit, operator: LTE, value: 1000, unit: mg/Nm3}
+
+  # ---------------------------------------------------------------- Example C: stack height
+  - rule_code: CEM-STACK-HEIGHT
+    title: "Cement stacks — minimum stack height from SO2 emission rate (illustrative formula)"
+    rule_type: stack_height
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [CEMENT], media: [AIR]}
+    versions:
+      - version_no: 1
+        status: illustrative
+        source_id: CEMENT_STANDARDS_ILLUSTRATIVE
+        clause_ref: "TO VERIFY"
+        effective_from: 2014-08-25
+        conditions:
+          all:
+            - {attribute: point_type, op: EQ, value: stack}
+        requirements:
+          - parameter: STACK_HEIGHT
+            kind: calculated
+            operator: GTE          # actual stack height must be at least the calculated value
+            unit: m
+            calculation:
+              implementation: power_law_v1
+              inputs:
+                - {key: Q, attribute: so2_emission_rate_kg_hr, unit: kg/h}
+              constants: {coefficient: 14, exponent: 0.3, floor: 30}
+              output_unit: m
+              rounding: {mode: ceil, decimals: 1}
+              formula_text: "H = 14 × Q^0.3 (Q = SO2 emission in kg/h), not less than 30 m"
+            notes: "Scoped to cement only; not a universal stack-height rule."

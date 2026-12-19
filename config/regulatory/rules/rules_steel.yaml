@@ -1,0 +1,414 @@
+# Steel Industry (Integrated Steel Plant) limits, moved from config/compliance/industries.yaml (the old file is removed).
+# status: legacy_unverified -> transcribed in-house, NOT yet checked against the official
+# notification. Verify each row (source, clause/table, dates, averaging period) and publish a
+# new version with status: verified. This folder is the ONLY place limits are defined.
+
+rules:
+- rule_code: LEGACY-STEEL-COKE_OVEN_EFFLUENT_OUTLET-PH
+  title: Steel Industry (Integrated Steel Plant) — Coke Oven Effluent Outlet — pH
+  rule_type: discharge_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - STEEL
+    process_categories:
+    - COKE_OVEN
+    media:
+    - EFFLUENT
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    requirements:
+    - parameter: pH
+      kind: range
+      min: 6.0
+      max: 8.5
+      unit: pH
+- rule_code: LEGACY-STEEL-COKE_OVEN_EFFLUENT_OUTLET-TSS
+  title: Steel Industry (Integrated Steel Plant) — Coke Oven Effluent Outlet — Suspended Solids
+  rule_type: discharge_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - STEEL
+    process_categories:
+    - COKE_OVEN
+    media:
+    - EFFLUENT
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    requirements:
+    - parameter: TSS
+      kind: limit
+      operator: LTE
+      value: 100.0
+      unit: mg/L
+- rule_code: LEGACY-STEEL-COKE_OVEN_EFFLUENT_OUTLET-BOD
+  title: Steel Industry (Integrated Steel Plant) — Coke Oven Effluent Outlet — Biochemical Oxygen Demand
+  rule_type: discharge_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - STEEL
+    process_categories:
+    - COKE_OVEN
+    media:
+    - EFFLUENT
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    requirements:
+    - parameter: BOD
+      kind: limit
+      operator: LTE
+      value: 30.0
+      unit: mg/L
+- rule_code: LEGACY-STEEL-COKE_OVEN_EFFLUENT_OUTLET-COD
+  title: Steel Industry (Integrated Steel Plant) — Coke Oven Effluent Outlet — Chemical Oxygen Demand
+  rule_type: discharge_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - STEEL
+    process_categories:
+    - COKE_OVEN
+    media:
+    - EFFLUENT
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    requirements:
+    - parameter: COD
+      kind: limit
+      operator: LTE
+      value: 250.0
+      unit: mg/L
+- rule_code: LEGACY-STEEL-COKE_OVEN_EFFLUENT_OUTLET-OIL_GREASE
+  title: Steel Industry (Integrated Steel Plant) — Coke Oven Effluent Outlet — Oil and Grease
+  rule_type: discharge_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - STEEL
+    process_categories:
+    - COKE_OVEN
+    media:
+    - EFFLUENT
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    requirements:
+    - parameter: OIL_GREASE
+      kind: limit
+      operator: LTE
+      value: 10.0
+      unit: mg/L
+- rule_code: LEGACY-STEEL-SINTERING_PLANT_EFFLUENT_OUTLET-PH
+  title: Steel Industry (Integrated Steel Plant) — Sintering Plant Effluent Outlet — pH
+  rule_type: discharge_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - STEEL
+    process_categories:
+    - SINTERING_PLANT
+    media:
+    - EFFLUENT
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    requirements:
+    - parameter: pH
+      kind: range
+      min: 6.0
+      max: 8.5
+      unit: pH
+- rule_code: LEGACY-STEEL-SINTERING_PLANT_EFFLUENT_OUTLET-TSS
+  title: Steel Industry (Integrated Steel Plant) — Sintering Plant Effluent Outlet — Suspended Solids
+  rule_type: discharge_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - STEEL
+    process_categories:
+    - SINTERING_PLANT
+    media:
+    - EFFLUENT
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    requirements:
+    - parameter: TSS
+      kind: limit
+      operator: LTE
+      value: 100.0
+      unit: mg/L
+- rule_code: LEGACY-STEEL-SINTERING_PLANT_EFFLUENT_OUTLET-OIL_GREASE
+  title: Steel Industry (Integrated Steel Plant) — Sintering Plant Effluent Outlet — Oil and Grease
+  rule_type: discharge_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - STEEL
+    process_categories:
+    - SINTERING_PLANT
+    media:
+    - EFFLUENT
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    requirements:
+    - parameter: OIL_GREASE
+      kind: limit
+      operator: LTE
+      value: 10.0
+      unit: mg/L
+- rule_code: LEGACY-STEEL-BLAST_FURNACE_EFFLUENT_OUTLET-PH
+  title: Steel Industry (Integrated Steel Plant) — Blast Furnace Effluent Outlet — pH
+  rule_type: discharge_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - STEEL
+    process_categories:
+    - BLAST_FURNACE
+    media:
+    - EFFLUENT
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    requirements:
+    - parameter: pH
+      kind: range
+      min: 6.0
+      max: 8.5
+      unit: pH
+- rule_code: LEGACY-STEEL-BLAST_FURNACE_EFFLUENT_OUTLET-TSS
+  title: Steel Industry (Integrated Steel Plant) — Blast Furnace Effluent Outlet — Suspended Solids
+  rule_type: discharge_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - STEEL
+    process_categories:
+    - BLAST_FURNACE
+    media:
+    - EFFLUENT
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    requirements:
+    - parameter: TSS
+      kind: limit
+      operator: LTE
+      value: 50.0
+      unit: mg/L
+- rule_code: LEGACY-STEEL-BLAST_FURNACE_EFFLUENT_OUTLET-OIL_GREASE
+  title: Steel Industry (Integrated Steel Plant) — Blast Furnace Effluent Outlet — Oil and Grease
+  rule_type: discharge_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - STEEL
+    process_categories:
+    - BLAST_FURNACE
+    media:
+    - EFFLUENT
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    requirements:
+    - parameter: OIL_GREASE
+      kind: limit
+      operator: LTE
+      value: 10.0
+      unit: mg/L
+- rule_code: LEGACY-STEEL-STEEL_MAKING_SHOP_EFFLUENT_OUTLET-PH
+  title: Steel Industry (Integrated Steel Plant) — Steel Making Shop Effluent Outlet — pH
+  rule_type: discharge_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - STEEL
+    process_categories:
+    - STEEL_MAKING_SHOP_BASIC_OXYGEN_FURNACE
+    media:
+    - EFFLUENT
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    requirements:
+    - parameter: pH
+      kind: range
+      min: 6.0
+      max: 8.5
+      unit: pH
+- rule_code: LEGACY-STEEL-STEEL_MAKING_SHOP_EFFLUENT_OUTLET-TSS
+  title: Steel Industry (Integrated Steel Plant) — Steel Making Shop Effluent Outlet — Suspended Solids
+  rule_type: discharge_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - STEEL
+    process_categories:
+    - STEEL_MAKING_SHOP_BASIC_OXYGEN_FURNACE
+    media:
+    - EFFLUENT
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    requirements:
+    - parameter: TSS
+      kind: limit
+      operator: LTE
+      value: 100.0
+      unit: mg/L
+- rule_code: LEGACY-STEEL-STEEL_MAKING_SHOP_EFFLUENT_OUTLET-OIL_GREASE
+  title: Steel Industry (Integrated Steel Plant) — Steel Making Shop Effluent Outlet — Oil and Grease
+  rule_type: discharge_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - STEEL
+    process_categories:
+    - STEEL_MAKING_SHOP_BASIC_OXYGEN_FURNACE
+    media:
+    - EFFLUENT
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    requirements:
+    - parameter: OIL_GREASE
+      kind: limit
+      operator: LTE
+      value: 10.0
+      unit: mg/L
+- rule_code: LEGACY-STEEL-ROLLING_MILL_EFFLUENT_OUTLET-PH
+  title: Steel Industry (Integrated Steel Plant) — Rolling Mill Effluent Outlet — pH
+  rule_type: discharge_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - STEEL
+    process_categories:
+    - ROLLING_MILLS
+    media:
+    - EFFLUENT
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    requirements:
+    - parameter: pH
+      kind: range
+      min: 6.0
+      max: 9.0
+      unit: pH
+- rule_code: LEGACY-STEEL-ROLLING_MILL_EFFLUENT_OUTLET-TSS
+  title: Steel Industry (Integrated Steel Plant) — Rolling Mill Effluent Outlet — Suspended Solids
+  rule_type: discharge_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - STEEL
+    process_categories:
+    - ROLLING_MILLS
+    media:
+    - EFFLUENT
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    requirements:
+    - parameter: TSS
+      kind: limit
+      operator: LTE
+      value: 100.0
+      unit: mg/L
+- rule_code: LEGACY-STEEL-ROLLING_MILL_EFFLUENT_OUTLET-OIL_GREASE
+  title: Steel Industry (Integrated Steel Plant) — Rolling Mill Effluent Outlet — Oil and Grease
+  rule_type: discharge_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - STEEL
+    process_categories:
+    - ROLLING_MILLS
+    media:
+    - EFFLUENT
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    requirements:
+    - parameter: OIL_GREASE
+      kind: limit
+      operator: LTE
+      value: 10.0
+      unit: mg/L

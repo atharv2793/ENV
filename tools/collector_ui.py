@@ -82,24 +82,20 @@ def _general_simulator_card(site_paths: list[Path]) -> None:
     meta = stat.get("meta") or {}
     with st.container(border=True):
         st.markdown("#### General simulator")
-        st.caption("Parameter-driven simulation from an onboarded site (`config/compliance/parameters.yaml`).")
+        st.caption("Modbus-based DAS simulator.")
         if not site_paths:
             st.info("No onboarded site files found. Create one in Factory Onboarding first.")
             return
-        gen_site = st.selectbox("Onboarded site", site_paths, format_func=site_label,
-                                key="gen_sim_site")
+        # Use first onboarded site implicitly for simulator start/stop
+        gen_site = str(site_paths[0])
         try:
             gen_profile = load_site_profile(gen_site)
         except Exception as exc:
-            st.error(f"Could not load selected site: {exc}")
+            st.error(f"Could not load simulator configuration: {exc}")
             return
         running_site = meta.get("site_id")
         if stat["running"]:
             st.success(f"🟢 Running on port **{meta.get('port')}** (PID {stat['pid']})")
-            st.caption(f"Site: `{running_site}` | config: `{meta.get('sim_site_path', '-')}`")
-            if running_site and running_site != gen_profile.site_id:
-                st.warning(f"Currently running for `{running_site}`. Stop it before starting "
-                           f"`{gen_profile.site_id}`.")
             if st.button("Stop general simulator", key="gen_sim_stop", use_container_width=True):
                 stop_site_simulator()
                 st.rerun()
@@ -113,22 +109,6 @@ def _general_simulator_card(site_paths: list[Path]) -> None:
                     st.error(f"Could not start simulator: {exc}")
                 else:
                     st.rerun()
-
-        preview_rows = [{
-            "Station": ch.station_id,
-            "Type": ch.station_type,
-            "Process": ch.process or "-",
-            "Parameter": ch.parameter,
-            "Unit": ch.unit,
-            "Pollutant": ch.pollutant or ch.parameter,
-        } for ch in gen_profile.channels]
-        with st.expander(f"Parameters ({len(preview_rows)} channels)"):
-            st.dataframe(pd.DataFrame(preview_rows), width="stretch", hide_index=True)
-        gen_log = read_log_tail(stat.get("log_path"), lines=15)
-        if gen_log:
-            with st.expander("Log"):
-                st.code(gen_log, language="text")
-
 
 def page_collector_control() -> None:
     st.caption("Start or stop background collectors for onboarded sites without opening separate terminals.")
@@ -232,11 +212,11 @@ def page_collector_control() -> None:
     st.caption("Three simulators are available: Sugar, Distillery and the General (parameter-driven) simulator.")
     sim_c1, sim_c2, sim_c3 = st.columns(3)
     with sim_c1:
-        _scenario_simulator_card("sugar")
-    with sim_c2:
-        _scenario_simulator_card("distillery")
-    with sim_c3:
         _general_simulator_card(site_paths)
+    with sim_c2:
+        _scenario_simulator_card("sugar")
+    with sim_c3:
+        _scenario_simulator_card("distillery")
 
 
 def main() -> None:

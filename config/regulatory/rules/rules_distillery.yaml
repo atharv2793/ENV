@@ -1,0 +1,126 @@
+# Distillery Industry limits, moved from config/compliance/industries.yaml (the old file is removed).
+# status: legacy_unverified -> transcribed in-house, NOT yet checked against the official
+# notification. Verify each row (source, clause/table, dates, averaging period) and publish a
+# new version with status: verified. This folder is the ONLY place limits are defined.
+
+rules:
+- rule_code: LEGACY-DISTILLERY-BOILER_STACK-PM
+  title: Distillery Industry — Boiler Stack — Particulate Matter
+  rule_type: emission_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - DISTILLERY
+    process_categories:
+    - BOILER
+    media:
+    - AIR
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    requirements:
+    - parameter: PM
+      kind: limit
+      operator: LT
+      value: 150.0
+      unit: mg/Nm3
+- rule_code: LEGACY-DISTILLERY-ETP_OUTLET-PH
+  title: Distillery Industry — ETP Outlet — pH
+  rule_type: discharge_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - DISTILLERY
+    process_categories:
+    - ETP
+    media:
+    - EFFLUENT
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    requirements:
+    - parameter: pH
+      kind: range
+      min: 6.5
+      max: 8.5
+      unit: pH
+- rule_code: LEGACY-DISTILLERY-ETP_OUTLET-COD
+  title: Distillery Industry — ETP Outlet — Chemical Oxygen Demand
+  rule_type: discharge_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - DISTILLERY
+    process_categories:
+    - ETP
+    media:
+    - EFFLUENT
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    requirements:
+    - parameter: COD
+      kind: limit
+      operator: LTE
+      value: 250.0
+      unit: mg/L
+- rule_code: LEGACY-DISTILLERY-ETP_OUTLET-BOD
+  title: Distillery Industry — ETP Outlet — Biochemical Oxygen Demand
+  rule_type: discharge_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - DISTILLERY
+    process_categories:
+    - ETP
+    media:
+    - EFFLUENT
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    requirements:
+    - parameter: BOD
+      kind: limit
+      operator: LTE
+      value: 30.0
+      unit: mg/L
+- rule_code: LEGACY-DISTILLERY-ETP_OUTLET-TSS
+  title: Distillery Industry — ETP Outlet — Total Suspended Solids
+  rule_type: discharge_limit
+  authority_level: central_statutory
+  jurisdiction: IN
+  scope:
+    industries:
+    - DISTILLERY
+    process_categories:
+    - ETP
+    media:
+    - EFFLUENT
+  versions:
+  - version_no: 1
+    status: legacy_unverified
+    source_id: LEGACY_INDUSTRIES_YAML
+    effective_from: null
+    notes: In-house transcription (formerly config/compliance/industries.yaml); verify against the official source.
+    requirements:
+    - parameter: TSS
+      kind: limit
+      operator: LTE
+      value: 100.0
+      unit: mg/L

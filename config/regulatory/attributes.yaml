@@ -1,0 +1,108 @@
+# Factory attributes that rule conditions and calculations may reference.
+#
+# scope:      site | process_unit | monitoring_point  (where onboarding asks for it)
+# data_type:  number | date | category | multi_category | boolean | text
+# builtin:    true = value comes from onboarding steps 1-4 and is never asked again
+#
+# Onboarding (Step 5) asks only for non-builtin attributes referenced by candidate rules.
+
+attributes:
+  # ---- built-in (captured in steps 1-4) ----------------------------------------
+  industry:                 {label: "Industry", scope: site, data_type: category, builtin: true, captured_in: "Step 2"}
+  plant_category:           {label: "Plant category", scope: site, data_type: category, builtin: true, captured_in: "Step 2"}
+  plant_commissioning_date: {label: "Plant commissioning date", scope: site, data_type: date, builtin: true, captured_in: "Step 2"}
+  production_capacity:      {label: "Production capacity", scope: site, data_type: number, builtin: true, captured_in: "Step 2"}
+  geographic_state:         {label: "Geographic state", scope: site, data_type: category, builtin: true, captured_in: "Step 1"}
+  process_category:         {label: "Process category", scope: process_unit, data_type: category, builtin: true, captured_in: "Step 3"}
+  process_capacity:         {label: "Process unit capacity", scope: process_unit, data_type: number, builtin: true, captured_in: "Step 3"}
+  medium:                   {label: "Monitoring medium", scope: monitoring_point, data_type: category, builtin: true, captured_in: "Step 4",
+                             options: [AIR, EFFLUENT]}
+  point_type:               {label: "Monitoring point type", scope: monitoring_point, data_type: category, builtin: true, captured_in: "Step 4"}
+  stack_height_m:           {label: "Stack height", unit: m, scope: monitoring_point, data_type: number, builtin: true, captured_in: "Step 4"}
+  discharge_destination:    {label: "Discharge destination", scope: monitoring_point, data_type: category, builtin: true, captured_in: "Step 4"}
+
+  # ---- rule-specific (asked in Step 5 only when a candidate rule needs it) ------
+  location_category:
+    label: "Location category"
+    scope: site
+    data_type: category
+    options:
+      - {value: critically_polluted_area, label: "Critically polluted area"}
+      - {value: urban_population_over_1_lakh, label: "Urban area with population above 1 lakh"}
+      - {value: other_area, label: "Other area"}
+    help: "Classification of the plant location as used by the applicable standard."
+
+  limestone_pyritic_sulphur_pct:
+    label: "Pyritic sulphur in limestone"
+    unit: "%"
+    scope: site
+    data_type: number
+    min: 0
+    max: 100
+    help: "Pyritic sulphur content of the limestone used (percent by weight), from lab analysis."
+
+  so2_emission_rate_kg_hr:
+    label: "SO2 emission rate through this stack"
+    unit: "kg/h"
+    scope: monitoring_point
+    data_type: number
+    min: 0
+    help: "Emission rate used as input to the stack-height formula."
+
+  # ---- used by SUGAR / DISTILLERY / STEEL rules (moved from config/compliance/industries.yaml) ----
+  area_category:
+    label: Area Category
+    scope: monitoring_point
+    data_type: category
+    options:
+    - General Area
+    - Critically Polluted Area
+    - Severely Polluted Area
+  fuel_type:
+    label: Fuel Type
+    scope: monitoring_point
+    data_type: category
+    options:
+    - Coal
+    - Bagasse
+    - Biomass
+  boiler_type:
+    label: Boiler Type
+    scope: monitoring_point
+    data_type: category
+    options:
+    - AFBC
+    - CFBC
+    - Travelling Grate
+    - Other
+  discharge_type:
+    label: Discharge Type
+    scope: monitoring_point
+    data_type: category
+    options:
+    - Inland Surface Water
+    - Public Sewer
+    - Land for Irrigation
+    - Marine/Coastal Area
+    - Zero Liquid Discharge
+    - Disposal on Land
+    - Disposal in Surface Water
+  treatment_type:
+    label: Treatment Type
+    scope: monitoring_point
+    data_type: category
+    options:
+    - Primary Treatment
+    - Secondary Treatment
+    - Tertiary Treatment
+    - Zero Liquid Discharge
+  receiving_environment:
+    label: Receiving Environment
+    scope: monitoring_point
+    data_type: category
+    options:
+    - River
+    - Lake
+    - Land
+    - Sea
+    - Public Sewer

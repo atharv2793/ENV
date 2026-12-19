@@ -1,0 +1,30 @@
+# Regulatory sources. Every production (verified) rule version must reference one of these.
+#
+# document_type: gazette_notification | rule | cpcb_document | spcb_document |
+#                consent_order | internal | other
+
+sources:
+  CEMENT_STANDARDS_ILLUSTRATIVE:
+    title: "Cement plant emission standards (illustrative transcription for design validation)"
+    issuer: "To verify (central notification on cement plant standards)"
+    document_type: gazette_notification
+    reference_no: "TO VERIFY"
+    publication_date: null
+    url: null
+    document_path: null
+    notes: >
+      Values were supplied as discussion examples to validate the rule model
+      (PM 30 mg/Nm3 rows, SO2 by limestone pyritic sulphur, stack height formula).
+      They are NOT verified law. Transcribe the exact table rows, boundaries,
+      averaging periods and reference conditions from the official Gazette text
+      before creating verified versions.
+
+  LEGACY_INDUSTRIES_YAML:
+    title: "In-house limit transcription (formerly config/compliance/industries.yaml)"
+    issuer: internal transcription
+    document_type: internal
+    reference_no: "TO VERIFY"
+    publication_date: null
+    url: null
+    document_path: null
+    notes: "SUGAR / DISTILLERY / STEEL limits typed in-house. Unverified until each row is checked against the official notification."

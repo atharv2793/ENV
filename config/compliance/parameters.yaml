@@ -3,7 +3,7 @@
 # Used by tools/build_site_sim.py to generate a simulator plant/das profile from an
 # onboarded site file. The simulator is parameter-driven, NOT industry-driven: each
 # channel's simulation profile comes from the entry below (reference values are seeded
-# from the existing DISTILLERY / SUGAR definitions in industries.yaml).
+# from the DISTILLERY / SUGAR reference data).
 #
 # Simulation modes:
 #   upper  : one-sided upper reference limit (limit_ref) scaled by operating/max/min fractions
@@ -14,8 +14,8 @@
 #            published range extends by margin_fraction * (max_ref - min_ref) on both sides
 #   free   : explicit baseline / min / max (for O2, FLOW, temperature, etc.)
 #
-# Compliance limits used in reports still come from config/compliance/industries.yaml.
-# Only simulation reference values live here.
+# These are NOT compliance limits. Limits live only in the regulatory catalogue
+# (config/regulatory/rules); when a channel has one, the simulator centres on it.
 
 defaults:
   noise_fraction: 0.01

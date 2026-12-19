@@ -1,0 +1,17 @@
+# Reviewed precedence policies for overlapping requirements (same monitoring point and
+# parameter covered by more than one applicable rule).
+#
+# Empty by default: the engine reports every overlap as a conflict that needs a domain
+# expert. It never chooses the stricter or less stringent limit on its own.
+#
+# Example (do not enable without legal review):
+#   - policy_id: APPLY_ALL_CENTRAL_AND_STATE
+#     description: "Central and state limits are both enforced and reported separately"
+#     authority_levels: [central_statutory, state_specific]
+#     resolution: apply_all          # apply_all | prefer_authority
+#     prefer_authority: null
+#     status: verified               # only verified policies are applied
+#     reviewed_by: "<name>"
+#     source_ref: "<legal basis>"
+
+policies: []

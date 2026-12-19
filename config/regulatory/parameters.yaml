@@ -1,0 +1,12 @@
+# Additional parameters / requirement codes. Measured pollutants (PM, SO2, NOx, pH, ...)
+# are read from config/compliance/parameters.yaml; entries here extend that catalogue.
+#
+# kind: measured | physical (a requirement on equipment, not a CEMS/OCEMS channel)
+
+parameters:
+  STACK_HEIGHT:
+    name: STACK_HEIGHT
+    label: "Stack height"
+    unit: m
+    kind: physical
+    aliases: [stack_height, stack height, chimney height]

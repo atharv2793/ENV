@@ -1,6 +1,6 @@
 # Scenario: distillery, one boiler stack (air) and one effluent outlet (water).
 # Boiler stack follows CPCB CEMS Guidelines 2017, p. 66: PM is the only regulated parameter.
-# FLOW is kept as the supporting measurement. Limits come from config/compliance/industries.yaml.
+# FLOW is kept as the supporting measurement. Limits come from the regulatory catalogue (config/regulatory/rules).
 scenario:
   name: distillery_demo
   site_id: distillery_demo
