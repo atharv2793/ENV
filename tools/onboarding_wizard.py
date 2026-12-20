@@ -729,31 +729,74 @@ def step8_activate(draft: dict, cat, report, assignments, issues_no_review) -> N
 
     st.markdown("**3. Activate**")
     target_path = ROOT / site_rel
-    overwrite_ok = True
-    if target_path.exists():
-        overwrite_ok = st.checkbox(f"{site_rel} already exists — overwrite it", key=_k("overwrite"))
-    c1, c2, c3 = st.columns(3)
-    if c1.button("Save draft", key="onb_save_bottom"):
-        st.success(f"Saved {save_draft(draft).relative_to(ROOT)}")
-    can_activate = validated and not final_errors and overwrite_ok
-    if not validated:
-        st.caption("Run offline validation first.")
-    for i in final_errors:
-        if i.step == 8:
-            st.caption(f":red[{i.message}]")
-    activate = c2.button("Activate onboarding", type="primary", disabled=not can_activate)
-    start_sim = c3.checkbox("Start General simulator after activation", value=bool(device.get("simulated")),
-                            key=_k("start_sim"), disabled=not device.get("simulated"))
-    if activate:
-        _activate(draft, cat, report, assignments, site_text, device_text, device_name, folder, file_name,
-                  final, start_sim and bool(device.get("simulated")), _write_onboarded_site)
+    exists = target_path.exists()
+    points = {a["monitoring_point_id"] for a in assignments}
+    params = {(a["monitoring_point_id"], a["parameter"]) for a in assignments}
+    simulated = bool(device.get("simulated"))
+    if exists:
+        st.caption(f"This site already exists. Activating replaces its current settings ({site_rel}).")
+    else:
+        st.caption(f"Saves {len(params)} parameter(s) on {len(points)} monitoring point(s) to {site_rel}")
+
+    confirm_key = _k("confirm_update")
+    c1, c2 = st.columns([1.2, 2])
+    # Only a simulated device can get a simulator; it is made for THIS site only.
+    start_sim = c2.checkbox("Start simulator after activation", value=True, key=_k("start_sim")) \
+        if simulated else False
+    if final_errors:
+        c1.button("Update existing site" if exists else "Activate", type="primary", disabled=True,
+                  key=_k("activate_off"))
+        st.caption(":red[Fix the errors listed above first.]")
+    elif exists and not st.session_state.get(confirm_key):
+        if c1.button("Update existing site", type="primary", key=_k("update")):
+            st.session_state[confirm_key] = True
+            st.rerun()
+    else:
+        go = False
+        if exists:
+            st.warning(f"Are you sure? This replaces {site_rel}.")
+            y, n, _ = st.columns([1, 1, 3])
+            go = y.button("Yes, update", type="primary", key=_k("yes_update"))
+            if n.button("Cancel", key=_k("cancel_update")):
+                st.session_state.pop(confirm_key, None)
+                st.rerun()
+        else:
+            go = c1.button("Activate", type="primary", key=_k("activate"))
+        if go:
+            st.session_state.pop(confirm_key, None)
+            _, check_errors = validate_texts(site_text, device_text, site["state_rules"], "")
+            if check_errors:
+                st.error("The collector files did not pass the check, nothing was saved:")
+                for e in check_errors:
+                    st.caption(f":red[{e}]")
+            else:
+                st.session_state[_k("act_result")] = _activate(
+                    draft, cat, report, assignments, site_text, device_text, device_name, folder,
+                    file_name, final, start_sim, _write_onboarded_site)
+                st.rerun()
+
+    result = st.session_state.get(_k("act_result"))
+    if result:
+        lines = [f"Activated: {result['site']} — {result['params']} parameter(s) on "
+                 f"{result['points']} monitoring point(s).",
+                 "Next: start the collector from page 3. Collector & Simulator."]
+        if result.get("sim_port"):
+            lines.insert(1, f"Simulator started on port {result['sim_port']}.")
+        st.success("  \n".join(lines))
+        if result.get("sim_error"):
+            st.warning(f"Simulator not started: {result['sim_error']}")
     if draft.get("status") == "activated" and draft.get("db_pending"):
-        if st.button("Retry database persistence"):
-            _persist(draft, cat, assignments, final, report)
+        st.warning(f"Files saved, but the database was not updated ({draft.get('db_error') or 'not reachable'}).")
+        if st.button("Retry database", key=_k("retry_db")):
+            if _persist(draft, cat, assignments, final, report) is None:
+                st.success("Database updated.")
+            else:
+                st.rerun()
 
 
 def _activate(draft, cat, report, assignments, site_text, device_text, device_name, folder, file_name,
-              issues, start_sim, write_fn) -> None:
+              issues, start_sim, write_fn) -> dict:
+    """Write the files, persist to the database, save the draft. Returns a short result for the page."""
     saved = write_fn(folder, file_name, device_name, site_text, device_text)
     now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     draft["assignments"] = assignments
@@ -765,21 +808,29 @@ def _activate(draft, cat, report, assignments, site_text, device_text, device_na
     draft.setdefault("history", []).append({"at": now, "event": "activated",
                                             "note": f"by {draft['review'].get('reviewer')}; "
                                                     f"{len(assignments)} requirement assignment(s)"})
-    st.success(f"Wrote {draft['activated_files']['site']} and the device file. "
-               "Start its collector from '3. Collector & Simulator'.")
+    result = {"site": draft["site"].get("site_id") or file_name,
+              "params": len({(a["monitoring_point_id"], a["parameter"]) for a in assignments}),
+              "points": len({a["monitoring_point_id"] for a in assignments}),
+              "file": draft["activated_files"]["site"]}
     _persist(draft, cat, assignments, issues, report)
-    st.caption(f"Draft saved: {save_draft(draft).relative_to(ROOT)}")
+    save_draft(draft)
     if start_sim:
         try:
             from tools.process_control import start_site_simulator
-            profile = load_site_profile(saved)
-            entry = start_site_simulator(profile.site_id, str(saved))
-            st.success(f"General simulator started on port {entry.get('port')} (PID {entry.get('pid')}).")
+            entry = start_site_simulator(load_site_profile(saved).site_id, str(saved))
+            result["sim_port"] = entry.get("port")
         except Exception as exc:
-            st.error(f"Could not start the General simulator: {exc}")
+            msg = str(exc)
+            if "already running for site" in msg:
+                running = msg.split("'")[1] if "'" in msg else "another site"
+                msg = (f"it is already running for {running}. "
+                       "Stop it on page 3, then start it again.")
+            result["sim_error"] = msg
+    return result
 
 
-def _persist(draft, cat, assignments, issues, report) -> None:
+def _persist(draft, cat, assignments, issues, report) -> str | None:
+    """Store the activation in PostgreSQL. Returns None, or the error text (files stay saved)."""
     try:
         import psycopg
 
@@ -796,12 +847,16 @@ def _persist(draft, cat, assignments, issues, report) -> None:
                                         profile=profile, config_snapshot=snapshot,
                                         issues=[i.to_dict() for i in issues])
         draft["db_pending"] = False
-        st.success(f"Database: configuration version {result['config_version']['version_no']} active, "
-                   f"{result['assignments']} assignment(s), {result['regulatory']['rules']} catalogue rules seeded.")
+        draft.pop("db_error", None)
+        draft.setdefault("history", []).append({
+            "at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(), "event": "database",
+            "note": f"configuration version {result['config_version']['version_no']}, "
+                    f"{result['assignments']} assignment(s)"})
+        return None
     except Exception as exc:
         draft["db_pending"] = True
-        st.warning(f"Files are saved, but the database was not updated: {exc}. Apply migrations "
-                   "(`python -m tools.migrate_db`) and use 'Retry database persistence'.")
+        draft["db_error"] = str(exc).strip().splitlines()[0][:200] if str(exc).strip() else type(exc).__name__
+        return draft["db_error"]
 
 
 # ---- page --------------------------------------------------------------------------------------------

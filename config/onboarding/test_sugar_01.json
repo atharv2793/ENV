@@ -233,17 +233,6 @@
           "source_ref": "rule scope: media"
         }
       ],
-      "source": {
-        "source_id": "LEGACY_INDUSTRIES_YAML",
-        "title": "Legacy industry limits file (config/compliance/industries.yaml)",
-        "issuer": "internal transcription",
-        "document_type": "internal",
-        "reference_no": "config/compliance/industries.yaml",
-        "publication_date": null,
-        "url": null,
-        "document_path": "config/compliance/industries.yaml",
-        "notes": "Imported automatically. Limits are unverified until checked against the official source."
-      },
       "references": {
         "clause_ref": null,
         "table_ref": null,
@@ -259,7 +248,7 @@
       "acknowledged_unverified": true,
       "note": "",
       "candidate_fingerprint": "a85c243e7c90ffad",
-      "catalogue_fingerprint": "a2a4077f7285dd40ffc721f306406d59e84969f510e17df4e9cf309f3d7eae0e",
+      "catalogue_fingerprint": "5bfe9dc837d9198b5f7c1e725ba11d924618120be269a700dd23df6c9acf5f82",
       "evaluated_as_of": "2026-12-18"
     },
     {
@@ -328,17 +317,6 @@
           "source_ref": "rule scope: media"
         }
       ],
-      "source": {
-        "source_id": "LEGACY_INDUSTRIES_YAML",
-        "title": "Legacy industry limits file (config/compliance/industries.yaml)",
-        "issuer": "internal transcription",
-        "document_type": "internal",
-        "reference_no": "config/compliance/industries.yaml",
-        "publication_date": null,
-        "url": null,
-        "document_path": "config/compliance/industries.yaml",
-        "notes": "Imported automatically. Limits are unverified until checked against the official source."
-      },
       "references": {
         "clause_ref": null,
         "table_ref": null,
@@ -354,7 +332,7 @@
       "acknowledged_unverified": true,
       "note": "",
       "candidate_fingerprint": "07e0f2845486592a",
-      "catalogue_fingerprint": "a2a4077f7285dd40ffc721f306406d59e84969f510e17df4e9cf309f3d7eae0e",
+      "catalogue_fingerprint": "5bfe9dc837d9198b5f7c1e725ba11d924618120be269a700dd23df6c9acf5f82",
       "evaluated_as_of": "2026-12-18"
     },
     {
@@ -432,17 +410,6 @@
           "source_ref": ""
         }
       ],
-      "source": {
-        "source_id": "LEGACY_INDUSTRIES_YAML",
-        "title": "Legacy industry limits file (config/compliance/industries.yaml)",
-        "issuer": "internal transcription",
-        "document_type": "internal",
-        "reference_no": "config/compliance/industries.yaml",
-        "publication_date": null,
-        "url": null,
-        "document_path": "config/compliance/industries.yaml",
-        "notes": "Imported automatically. Limits are unverified until checked against the official source."
-      },
       "references": {
         "clause_ref": null,
         "table_ref": null,
@@ -458,7 +425,7 @@
       "acknowledged_unverified": true,
       "note": "",
       "candidate_fingerprint": "72cf74501515a8c1",
-      "catalogue_fingerprint": "a2a4077f7285dd40ffc721f306406d59e84969f510e17df4e9cf309f3d7eae0e",
+      "catalogue_fingerprint": "5bfe9dc837d9198b5f7c1e725ba11d924618120be269a700dd23df6c9acf5f82",
       "evaluated_as_of": "2026-12-18"
     },
     {
@@ -536,17 +503,6 @@
           "source_ref": ""
         }
       ],
-      "source": {
-        "source_id": "LEGACY_INDUSTRIES_YAML",
-        "title": "Legacy industry limits file (config/compliance/industries.yaml)",
-        "issuer": "internal transcription",
-        "document_type": "internal",
-        "reference_no": "config/compliance/industries.yaml",
-        "publication_date": null,
-        "url": null,
-        "document_path": "config/compliance/industries.yaml",
-        "notes": "Imported automatically. Limits are unverified until checked against the official source."
-      },
       "references": {
         "clause_ref": null,
         "table_ref": null,
@@ -562,7 +518,7 @@
       "acknowledged_unverified": true,
       "note": "",
       "candidate_fingerprint": "8ea4f8696546b4bd",
-      "catalogue_fingerprint": "a2a4077f7285dd40ffc721f306406d59e84969f510e17df4e9cf309f3d7eae0e",
+      "catalogue_fingerprint": "5bfe9dc837d9198b5f7c1e725ba11d924618120be269a700dd23df6c9acf5f82",
       "evaluated_as_of": "2026-12-18"
     },
     {
@@ -631,17 +587,6 @@
           "source_ref": "rule scope: media"
         }
       ],
-      "source": {
-        "source_id": "LEGACY_INDUSTRIES_YAML",
-        "title": "Legacy industry limits file (config/compliance/industries.yaml)",
-        "issuer": "internal transcription",
-        "document_type": "internal",
-        "reference_no": "config/compliance/industries.yaml",
-        "publication_date": null,
-        "url": null,
-        "document_path": "config/compliance/industries.yaml",
-        "notes": "Imported automatically. Limits are unverified until checked against the official source."
-      },
       "references": {
         "clause_ref": null,
         "table_ref": null,
@@ -657,7 +602,7 @@
       "acknowledged_unverified": true,
       "note": "",
       "candidate_fingerprint": "ee0914f986b68b10",
-      "catalogue_fingerprint": "a2a4077f7285dd40ffc721f306406d59e84969f510e17df4e9cf309f3d7eae0e",
+      "catalogue_fingerprint": "5bfe9dc837d9198b5f7c1e725ba11d924618120be269a700dd23df6c9acf5f82",
       "evaluated_as_of": "2026-12-18"
     },
     {
@@ -726,17 +671,6 @@
           "source_ref": "rule scope: media"
         }
       ],
-      "source": {
-        "source_id": "LEGACY_INDUSTRIES_YAML",
-        "title": "Legacy industry limits file (config/compliance/industries.yaml)",
-        "issuer": "internal transcription",
-        "document_type": "internal",
-        "reference_no": "config/compliance/industries.yaml",
-        "publication_date": null,
-        "url": null,
-        "document_path": "config/compliance/industries.yaml",
-        "notes": "Imported automatically. Limits are unverified until checked against the official source."
-      },
       "references": {
         "clause_ref": null,
         "table_ref": null,
@@ -752,7 +686,7 @@
       "acknowledged_unverified": true,
       "note": "",
       "candidate_fingerprint": "eec65417b7758de6",
-      "catalogue_fingerprint": "a2a4077f7285dd40ffc721f306406d59e84969f510e17df4e9cf309f3d7eae0e",
+      "catalogue_fingerprint": "5bfe9dc837d9198b5f7c1e725ba11d924618120be269a700dd23df6c9acf5f82",
       "evaluated_as_of": "2026-12-18"
     }
   ],
@@ -924,7 +858,7 @@
     "reviewer": "abc",
     "role": "",
     "approved": true,
-    "approved_at": "2026-12-18T08:52:13+00:00",
+    "approved_at": "2026-12-20T11:35:03+00:00",
     "notes": ""
   },
   "history": [
@@ -937,11 +871,32 @@
       "at": "2026-12-18T08:52:13+00:00",
       "event": "activated",
       "note": "by abc; 6 requirement assignment(s)"
+    },
+    {
+      "at": "2026-12-20T11:34:46+00:00",
+      "event": "activated",
+      "note": "by abc; 6 requirement assignment(s)"
+    },
+    {
+      "at": "2026-12-20T11:35:03+00:00",
+      "event": "activated",
+      "note": "by abc; 6 requirement assignment(s)"
     }
   ],
   "activated_files": {
     "site": "config\\sites\\test_sugar_01\\site.yaml"
   },
-  "db_pending": true,
-  "saved_at": "2026-12-18T08:52:13+00:00"
+  "db_pending": false,
+  "saved_at": "2026-12-20T11:35:54+00:00",
+  "not_monitored": {},
+  "limit_choice": {},
+  "confirmed_limits": {
+    "STACK_EMISSION_MONITORING|PM": "< 150 mg/Nm3",
+    "FINAL_TREATED_EFFLUENT_OUTLET|BOD": "≤ 100 mg/L",
+    "FINAL_TREATED_EFFLUENT_OUTLET|OIL_GREASE": "≤ 10 mg/L",
+    "FINAL_TREATED_EFFLUENT_OUTLET|TDS": "≤ 2100 mg/L",
+    "FINAL_TREATED_EFFLUENT_OUTLET|TSS": "≤ 100 mg/L",
+    "FINAL_TREATED_EFFLUENT_OUTLET|pH": "[5.5 – 8.5] pH"
+  },
+  "limit_changes": {}
 }

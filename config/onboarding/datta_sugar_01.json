@@ -1,0 +1,882 @@
+{
+  "schema_version": 1,
+  "status": "activated",
+  "company": {
+    "company_id": "datta_sakhar",
+    "name": "Shree Datta Sahakari Sakhar Karkhana Ltd",
+    "identifiers": {}
+  },
+  "site": {
+    "site_id": "datta_sugar_01",
+    "name": "Shree Datta Sugar Mill – Shirol",
+    "address": "Gat No. 45, Datta Nagar, Shirol",
+    "city": "Shirol",
+    "district": "Kolhapur",
+    "geographic_state": "Maharashtra",
+    "state_rules": "CPCB_MPCB",
+    "authority": "Maharashtra Pollution Control Board",
+    "timezone": "Asia/Kolkata",
+    "identifiers": {},
+    "consents": [],
+    "file_name": "datta_sugar_01",
+    "factory_folder": true
+  },
+  "industry": {
+    "industry_code": "SUGAR",
+    "plant_category": "",
+    "production_capacity": null,
+    "production_capacity_unit": "",
+    "commissioning_date": null,
+    "operating_notes": ""
+  },
+  "site_attributes": {},
+  "process_units": [
+    {
+      "process_unit_id": "STACK",
+      "name": "Stack",
+      "process_category": "STACK",
+      "attributes": {},
+      "capacity": null,
+      "capacity_unit": ""
+    },
+    {
+      "process_unit_id": "EFFLUENT_TREATMENT_PLANT",
+      "name": "Effluent Treatment Plant",
+      "process_category": "ETP",
+      "attributes": {},
+      "capacity": null,
+      "capacity_unit": ""
+    }
+  ],
+  "monitoring_points": [
+    {
+      "monitoring_point_id": "STACK_EMISSION_MONITORING",
+      "name": "Stack Emission Monitoring",
+      "medium": "AIR",
+      "point_type": "stack",
+      "process_unit_id": "STACK",
+      "location": "j",
+      "monitoring_method": "CEMS",
+      "attributes": {},
+      "discharge_destination": ""
+    },
+    {
+      "monitoring_point_id": "FINAL_TREATED_EFFLUENT_OUTLET",
+      "name": "Final Treated Effluent Outlet",
+      "medium": "EFFLUENT",
+      "point_type": "outlet",
+      "process_unit_id": "EFFLUENT_TREATMENT_PLANT",
+      "location": "",
+      "monitoring_method": "OCEMS",
+      "attributes": {
+        "discharge_type": "Disposal in Surface Water"
+      },
+      "discharge_destination": ""
+    }
+  ],
+  "evaluation": {
+    "as_of": "2026-12-20",
+    "include_statuses": null
+  },
+  "decisions": {
+    "STACK_EMISSION_MONITORING|LEGACY-SUGAR-STACK_EMISSION_MONITORING-PM|v1": {
+      "decision": "confirmed",
+      "fingerprint": "a85c243e7c90ffad",
+      "by": "onboarding user",
+      "at": "2026-12-20T12:20:12+00:00",
+      "note": "",
+      "acknowledged_unverified": false,
+      "rule_code": "LEGACY-SUGAR-STACK_EMISSION_MONITORING-PM",
+      "version_no": 1,
+      "monitoring_point_id": "STACK_EMISSION_MONITORING"
+    },
+    "FINAL_TREATED_EFFLUENT_OUTLET|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-OIL_GREASE|v1": {
+      "decision": "confirmed",
+      "fingerprint": "ee0914f986b68b10",
+      "by": "onboarding user",
+      "at": "2026-12-20T12:20:12+00:00",
+      "note": "",
+      "acknowledged_unverified": false,
+      "rule_code": "LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-OIL_GREASE",
+      "version_no": 1,
+      "monitoring_point_id": "FINAL_TREATED_EFFLUENT_OUTLET"
+    },
+    "FINAL_TREATED_EFFLUENT_OUTLET|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-TDS|v1": {
+      "decision": "confirmed",
+      "fingerprint": "eec65417b7758de6",
+      "by": "onboarding user",
+      "at": "2026-12-20T12:20:12+00:00",
+      "note": "",
+      "acknowledged_unverified": false,
+      "rule_code": "LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-TDS",
+      "version_no": 1,
+      "monitoring_point_id": "FINAL_TREATED_EFFLUENT_OUTLET"
+    },
+    "FINAL_TREATED_EFFLUENT_OUTLET|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-PH|v1": {
+      "decision": "confirmed",
+      "fingerprint": "07e0f2845486592a",
+      "by": "onboarding user",
+      "at": "2026-12-20T12:20:12+00:00",
+      "note": "",
+      "acknowledged_unverified": false,
+      "rule_code": "LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-PH",
+      "version_no": 1,
+      "monitoring_point_id": "FINAL_TREATED_EFFLUENT_OUTLET"
+    },
+    "FINAL_TREATED_EFFLUENT_OUTLET|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-BOD-DISPOSAL_IN_SURFACE_WATER|v1": {
+      "decision": "confirmed",
+      "fingerprint": "1d411730f903462a",
+      "by": "onboarding user",
+      "at": "2026-12-20T12:20:30+00:00",
+      "note": "",
+      "acknowledged_unverified": false,
+      "rule_code": "LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-BOD-DISPOSAL_IN_SURFACE_WATER",
+      "version_no": 1,
+      "monitoring_point_id": "FINAL_TREATED_EFFLUENT_OUTLET"
+    },
+    "FINAL_TREATED_EFFLUENT_OUTLET|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-TSS-DISPOSAL_IN_SURFACE_WATER|v1": {
+      "decision": "confirmed",
+      "fingerprint": "10f68287960d9e2e",
+      "by": "onboarding user",
+      "at": "2026-12-20T12:20:30+00:00",
+      "note": "",
+      "acknowledged_unverified": false,
+      "rule_code": "LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-TSS-DISPOSAL_IN_SURFACE_WATER",
+      "version_no": 1,
+      "monitoring_point_id": "FINAL_TREATED_EFFLUENT_OUTLET"
+    }
+  },
+  "not_monitored": {},
+  "limit_choice": {},
+  "confirmed_limits": {
+    "STACK_EMISSION_MONITORING|PM": "< 150 mg/Nm3",
+    "FINAL_TREATED_EFFLUENT_OUTLET|OIL_GREASE": "≤ 10 mg/L",
+    "FINAL_TREATED_EFFLUENT_OUTLET|TDS": "≤ 2100 mg/L",
+    "FINAL_TREATED_EFFLUENT_OUTLET|pH": "[5.5 – 8.5] pH",
+    "FINAL_TREATED_EFFLUENT_OUTLET|BOD": "≤ 30 mg/L",
+    "FINAL_TREATED_EFFLUENT_OUTLET|TSS": "≤ 30 mg/L"
+  },
+  "limit_changes": {},
+  "assignments": [
+    {
+      "assignment_id": "STACK_EMISSION_MONITORING|LEGACY-SUGAR-STACK_EMISSION_MONITORING-PM|v1|R1",
+      "site_id": "datta_sugar_01",
+      "monitoring_point_id": "STACK_EMISSION_MONITORING",
+      "process_unit_id": "STACK",
+      "parameter": "PM",
+      "rule_code": "LEGACY-SUGAR-STACK_EMISSION_MONITORING-PM",
+      "rule_title": "Sugar Industry — Stack Emission Monitoring — Particulate Matter",
+      "version_no": 1,
+      "verification_status": "legacy_unverified",
+      "authority_level": "central_statutory",
+      "jurisdiction": "IN",
+      "requirement": {
+        "requirement_id": "R1",
+        "parameter": "PM",
+        "kind": "limit",
+        "operator": "LT",
+        "value": 150.0,
+        "min": null,
+        "max": null,
+        "min_inclusive": true,
+        "max_inclusive": true,
+        "unit": "mg/Nm3",
+        "averaging_period": null,
+        "reference_conditions": {},
+        "monitoring_method": null,
+        "calculation": null,
+        "notes": "",
+        "parameter_name": "Particulate Matter",
+        "parameter_kind": "measured",
+        "calculation_result": null,
+        "resolved": true,
+        "missing_inputs": [],
+        "requirement_type": "fixed limit",
+        "limit_text": "< 150 mg/Nm3"
+      },
+      "condition_text": "always applies",
+      "matched_conditions": [
+        {
+          "attribute": "industry",
+          "op": "IN",
+          "expected": "[SUGAR]",
+          "actual": "SUGAR",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: industries"
+        },
+        {
+          "attribute": "process_category",
+          "op": "IN",
+          "expected": "[STACK]",
+          "actual": "STACK",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: process_categories"
+        },
+        {
+          "attribute": "medium",
+          "op": "IN",
+          "expected": "[AIR]",
+          "actual": "AIR",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: media"
+        }
+      ],
+      "references": {
+        "clause_ref": null,
+        "table_ref": null,
+        "page_ref": null,
+        "publication_date": null,
+        "reviewed_by": null,
+        "reviewed_at": null
+      },
+      "effective_from": null,
+      "effective_to": null,
+      "confirmed_by": "onboarding user",
+      "confirmed_at": "2026-12-20T12:20:12+00:00",
+      "acknowledged_unverified": false,
+      "note": "",
+      "candidate_fingerprint": "a85c243e7c90ffad",
+      "catalogue_fingerprint": "5bfe9dc837d9198b5f7c1e725ba11d924618120be269a700dd23df6c9acf5f82",
+      "evaluated_as_of": "2026-12-20"
+    },
+    {
+      "assignment_id": "FINAL_TREATED_EFFLUENT_OUTLET|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-PH|v1|R1",
+      "site_id": "datta_sugar_01",
+      "monitoring_point_id": "FINAL_TREATED_EFFLUENT_OUTLET",
+      "process_unit_id": "EFFLUENT_TREATMENT_PLANT",
+      "parameter": "pH",
+      "rule_code": "LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-PH",
+      "rule_title": "Sugar Industry — Final Treated Effluent Outlet — pH",
+      "version_no": 1,
+      "verification_status": "legacy_unverified",
+      "authority_level": "central_statutory",
+      "jurisdiction": "IN",
+      "requirement": {
+        "requirement_id": "R1",
+        "parameter": "pH",
+        "kind": "range",
+        "operator": null,
+        "value": null,
+        "min": 5.5,
+        "max": 8.5,
+        "min_inclusive": true,
+        "max_inclusive": true,
+        "unit": "pH",
+        "averaging_period": null,
+        "reference_conditions": {},
+        "monitoring_method": null,
+        "calculation": null,
+        "notes": "",
+        "parameter_name": "pH",
+        "parameter_kind": "measured",
+        "calculation_result": null,
+        "resolved": true,
+        "missing_inputs": [],
+        "requirement_type": "fixed range",
+        "limit_text": "[5.5 – 8.5] pH"
+      },
+      "condition_text": "always applies",
+      "matched_conditions": [
+        {
+          "attribute": "industry",
+          "op": "IN",
+          "expected": "[SUGAR]",
+          "actual": "SUGAR",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: industries"
+        },
+        {
+          "attribute": "process_category",
+          "op": "IN",
+          "expected": "[ETP]",
+          "actual": "ETP",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: process_categories"
+        },
+        {
+          "attribute": "medium",
+          "op": "IN",
+          "expected": "[EFFLUENT]",
+          "actual": "EFFLUENT",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: media"
+        }
+      ],
+      "references": {
+        "clause_ref": null,
+        "table_ref": null,
+        "page_ref": null,
+        "publication_date": null,
+        "reviewed_by": null,
+        "reviewed_at": null
+      },
+      "effective_from": null,
+      "effective_to": null,
+      "confirmed_by": "onboarding user",
+      "confirmed_at": "2026-12-20T12:20:12+00:00",
+      "acknowledged_unverified": false,
+      "note": "",
+      "candidate_fingerprint": "07e0f2845486592a",
+      "catalogue_fingerprint": "5bfe9dc837d9198b5f7c1e725ba11d924618120be269a700dd23df6c9acf5f82",
+      "evaluated_as_of": "2026-12-20"
+    },
+    {
+      "assignment_id": "FINAL_TREATED_EFFLUENT_OUTLET|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-TSS-DISPOSAL_IN_SURFACE_WATER|v1|R1",
+      "site_id": "datta_sugar_01",
+      "monitoring_point_id": "FINAL_TREATED_EFFLUENT_OUTLET",
+      "process_unit_id": "EFFLUENT_TREATMENT_PLANT",
+      "parameter": "TSS",
+      "rule_code": "LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-TSS-DISPOSAL_IN_SURFACE_WATER",
+      "rule_title": "Sugar Industry — Final Treated Effluent Outlet — Total Suspended Solids (Disposal in Surface Water)",
+      "version_no": 1,
+      "verification_status": "legacy_unverified",
+      "authority_level": "central_statutory",
+      "jurisdiction": "IN",
+      "requirement": {
+        "requirement_id": "R1",
+        "parameter": "TSS",
+        "kind": "limit",
+        "operator": "LTE",
+        "value": 30.0,
+        "min": null,
+        "max": null,
+        "min_inclusive": true,
+        "max_inclusive": true,
+        "unit": "mg/L",
+        "averaging_period": null,
+        "reference_conditions": {},
+        "monitoring_method": null,
+        "calculation": null,
+        "notes": "",
+        "parameter_name": "Total Suspended Solids",
+        "parameter_kind": "measured",
+        "calculation_result": null,
+        "resolved": true,
+        "missing_inputs": [],
+        "requirement_type": "fixed limit",
+        "limit_text": "≤ 30 mg/L"
+      },
+      "condition_text": "discharge_type = Disposal in Surface Water",
+      "matched_conditions": [
+        {
+          "attribute": "industry",
+          "op": "IN",
+          "expected": "[SUGAR]",
+          "actual": "SUGAR",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: industries"
+        },
+        {
+          "attribute": "process_category",
+          "op": "IN",
+          "expected": "[ETP]",
+          "actual": "ETP",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: process_categories"
+        },
+        {
+          "attribute": "medium",
+          "op": "IN",
+          "expected": "[EFFLUENT]",
+          "actual": "EFFLUENT",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: media"
+        },
+        {
+          "attribute": "discharge_type",
+          "op": "EQ",
+          "expected": "Disposal in Surface Water",
+          "actual": "Disposal in Surface Water",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": ""
+        }
+      ],
+      "references": {
+        "clause_ref": null,
+        "table_ref": null,
+        "page_ref": null,
+        "publication_date": null,
+        "reviewed_by": null,
+        "reviewed_at": null
+      },
+      "effective_from": null,
+      "effective_to": null,
+      "confirmed_by": "onboarding user",
+      "confirmed_at": "2026-12-20T12:20:30+00:00",
+      "acknowledged_unverified": false,
+      "note": "",
+      "candidate_fingerprint": "10f68287960d9e2e",
+      "catalogue_fingerprint": "5bfe9dc837d9198b5f7c1e725ba11d924618120be269a700dd23df6c9acf5f82",
+      "evaluated_as_of": "2026-12-20"
+    },
+    {
+      "assignment_id": "FINAL_TREATED_EFFLUENT_OUTLET|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-BOD-DISPOSAL_IN_SURFACE_WATER|v1|R1",
+      "site_id": "datta_sugar_01",
+      "monitoring_point_id": "FINAL_TREATED_EFFLUENT_OUTLET",
+      "process_unit_id": "EFFLUENT_TREATMENT_PLANT",
+      "parameter": "BOD",
+      "rule_code": "LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-BOD-DISPOSAL_IN_SURFACE_WATER",
+      "rule_title": "Sugar Industry — Final Treated Effluent Outlet — Biochemical Oxygen Demand (Disposal in Surface Water)",
+      "version_no": 1,
+      "verification_status": "legacy_unverified",
+      "authority_level": "central_statutory",
+      "jurisdiction": "IN",
+      "requirement": {
+        "requirement_id": "R1",
+        "parameter": "BOD",
+        "kind": "limit",
+        "operator": "LTE",
+        "value": 30.0,
+        "min": null,
+        "max": null,
+        "min_inclusive": true,
+        "max_inclusive": true,
+        "unit": "mg/L",
+        "averaging_period": null,
+        "reference_conditions": {},
+        "monitoring_method": null,
+        "calculation": null,
+        "notes": "",
+        "parameter_name": "Biochemical Oxygen Demand",
+        "parameter_kind": "measured",
+        "calculation_result": null,
+        "resolved": true,
+        "missing_inputs": [],
+        "requirement_type": "fixed limit",
+        "limit_text": "≤ 30 mg/L"
+      },
+      "condition_text": "discharge_type = Disposal in Surface Water",
+      "matched_conditions": [
+        {
+          "attribute": "industry",
+          "op": "IN",
+          "expected": "[SUGAR]",
+          "actual": "SUGAR",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: industries"
+        },
+        {
+          "attribute": "process_category",
+          "op": "IN",
+          "expected": "[ETP]",
+          "actual": "ETP",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: process_categories"
+        },
+        {
+          "attribute": "medium",
+          "op": "IN",
+          "expected": "[EFFLUENT]",
+          "actual": "EFFLUENT",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: media"
+        },
+        {
+          "attribute": "discharge_type",
+          "op": "EQ",
+          "expected": "Disposal in Surface Water",
+          "actual": "Disposal in Surface Water",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": ""
+        }
+      ],
+      "references": {
+        "clause_ref": null,
+        "table_ref": null,
+        "page_ref": null,
+        "publication_date": null,
+        "reviewed_by": null,
+        "reviewed_at": null
+      },
+      "effective_from": null,
+      "effective_to": null,
+      "confirmed_by": "onboarding user",
+      "confirmed_at": "2026-12-20T12:20:30+00:00",
+      "acknowledged_unverified": false,
+      "note": "",
+      "candidate_fingerprint": "1d411730f903462a",
+      "catalogue_fingerprint": "5bfe9dc837d9198b5f7c1e725ba11d924618120be269a700dd23df6c9acf5f82",
+      "evaluated_as_of": "2026-12-20"
+    },
+    {
+      "assignment_id": "FINAL_TREATED_EFFLUENT_OUTLET|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-OIL_GREASE|v1|R1",
+      "site_id": "datta_sugar_01",
+      "monitoring_point_id": "FINAL_TREATED_EFFLUENT_OUTLET",
+      "process_unit_id": "EFFLUENT_TREATMENT_PLANT",
+      "parameter": "OIL_GREASE",
+      "rule_code": "LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-OIL_GREASE",
+      "rule_title": "Sugar Industry — Final Treated Effluent Outlet — Oil and Grease",
+      "version_no": 1,
+      "verification_status": "legacy_unverified",
+      "authority_level": "central_statutory",
+      "jurisdiction": "IN",
+      "requirement": {
+        "requirement_id": "R1",
+        "parameter": "OIL_GREASE",
+        "kind": "limit",
+        "operator": "LTE",
+        "value": 10.0,
+        "min": null,
+        "max": null,
+        "min_inclusive": true,
+        "max_inclusive": true,
+        "unit": "mg/L",
+        "averaging_period": null,
+        "reference_conditions": {},
+        "monitoring_method": null,
+        "calculation": null,
+        "notes": "",
+        "parameter_name": "Oil and Grease",
+        "parameter_kind": "measured",
+        "calculation_result": null,
+        "resolved": true,
+        "missing_inputs": [],
+        "requirement_type": "fixed limit",
+        "limit_text": "≤ 10 mg/L"
+      },
+      "condition_text": "always applies",
+      "matched_conditions": [
+        {
+          "attribute": "industry",
+          "op": "IN",
+          "expected": "[SUGAR]",
+          "actual": "SUGAR",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: industries"
+        },
+        {
+          "attribute": "process_category",
+          "op": "IN",
+          "expected": "[ETP]",
+          "actual": "ETP",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: process_categories"
+        },
+        {
+          "attribute": "medium",
+          "op": "IN",
+          "expected": "[EFFLUENT]",
+          "actual": "EFFLUENT",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: media"
+        }
+      ],
+      "references": {
+        "clause_ref": null,
+        "table_ref": null,
+        "page_ref": null,
+        "publication_date": null,
+        "reviewed_by": null,
+        "reviewed_at": null
+      },
+      "effective_from": null,
+      "effective_to": null,
+      "confirmed_by": "onboarding user",
+      "confirmed_at": "2026-12-20T12:20:12+00:00",
+      "acknowledged_unverified": false,
+      "note": "",
+      "candidate_fingerprint": "ee0914f986b68b10",
+      "catalogue_fingerprint": "5bfe9dc837d9198b5f7c1e725ba11d924618120be269a700dd23df6c9acf5f82",
+      "evaluated_as_of": "2026-12-20"
+    },
+    {
+      "assignment_id": "FINAL_TREATED_EFFLUENT_OUTLET|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-TDS|v1|R1",
+      "site_id": "datta_sugar_01",
+      "monitoring_point_id": "FINAL_TREATED_EFFLUENT_OUTLET",
+      "process_unit_id": "EFFLUENT_TREATMENT_PLANT",
+      "parameter": "TDS",
+      "rule_code": "LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-TDS",
+      "rule_title": "Sugar Industry — Final Treated Effluent Outlet — Total Dissolved Solids",
+      "version_no": 1,
+      "verification_status": "legacy_unverified",
+      "authority_level": "central_statutory",
+      "jurisdiction": "IN",
+      "requirement": {
+        "requirement_id": "R1",
+        "parameter": "TDS",
+        "kind": "limit",
+        "operator": "LTE",
+        "value": 2100.0,
+        "min": null,
+        "max": null,
+        "min_inclusive": true,
+        "max_inclusive": true,
+        "unit": "mg/L",
+        "averaging_period": null,
+        "reference_conditions": {},
+        "monitoring_method": null,
+        "calculation": null,
+        "notes": "",
+        "parameter_name": "Total Dissolved Solids",
+        "parameter_kind": "measured",
+        "calculation_result": null,
+        "resolved": true,
+        "missing_inputs": [],
+        "requirement_type": "fixed limit",
+        "limit_text": "≤ 2100 mg/L"
+      },
+      "condition_text": "always applies",
+      "matched_conditions": [
+        {
+          "attribute": "industry",
+          "op": "IN",
+          "expected": "[SUGAR]",
+          "actual": "SUGAR",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: industries"
+        },
+        {
+          "attribute": "process_category",
+          "op": "IN",
+          "expected": "[ETP]",
+          "actual": "ETP",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: process_categories"
+        },
+        {
+          "attribute": "medium",
+          "op": "IN",
+          "expected": "[EFFLUENT]",
+          "actual": "EFFLUENT",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: media"
+        }
+      ],
+      "references": {
+        "clause_ref": null,
+        "table_ref": null,
+        "page_ref": null,
+        "publication_date": null,
+        "reviewed_by": null,
+        "reviewed_at": null
+      },
+      "effective_from": null,
+      "effective_to": null,
+      "confirmed_by": "onboarding user",
+      "confirmed_at": "2026-12-20T12:20:12+00:00",
+      "acknowledged_unverified": false,
+      "note": "",
+      "candidate_fingerprint": "eec65417b7758de6",
+      "catalogue_fingerprint": "5bfe9dc837d9198b5f7c1e725ba11d924618120be269a700dd23df6c9acf5f82",
+      "evaluated_as_of": "2026-12-20"
+    }
+  ],
+  "devices": [
+    {
+      "device_id": "DAS",
+      "name": "Factory DAS",
+      "model": "",
+      "simulated": true,
+      "protocol": "tcp",
+      "host": "127.0.0.1",
+      "port": 5020,
+      "serial_port": "COM1",
+      "baudrate": 9600,
+      "parity": "N",
+      "stopbits": 1,
+      "unit_id": 1,
+      "timeout_s": 3.0,
+      "register": "holding",
+      "address_base": 0,
+      "interval_s": 10.0,
+      "retries": 3,
+      "backoff_s": 1.0
+    }
+  ],
+  "channels": [
+    {
+      "device_id": "DAS",
+      "channel_id": "STACK_EMISSION_MONITORING_PM",
+      "minute_addr": 0,
+      "minute_status_addr": 2,
+      "minute_ts_addr": 3,
+      "block_addr": 5,
+      "block_status_addr": 7,
+      "block_ts_addr": 8,
+      "datatype": "float32",
+      "word_order": "ABCD",
+      "status_map": "0:U,1:C,2:M,3:F,4:Z,5:D",
+      "scale": 1.0,
+      "offset": 0.0,
+      "address_source": "vendor_document"
+    },
+    {
+      "device_id": "DAS",
+      "channel_id": "FINAL_TREATED_EFFLUENT_OUTLET_PH",
+      "minute_addr": 10,
+      "minute_status_addr": 12,
+      "minute_ts_addr": 13,
+      "block_addr": 15,
+      "block_status_addr": 17,
+      "block_ts_addr": 18,
+      "datatype": "float32",
+      "word_order": "ABCD",
+      "status_map": "0:U,1:C,2:M,3:F,4:Z,5:D",
+      "scale": 1.0,
+      "offset": 0.0,
+      "address_source": "vendor_document"
+    },
+    {
+      "device_id": "DAS",
+      "channel_id": "FINAL_TREATED_EFFLUENT_OUTLET_TSS",
+      "minute_addr": 20,
+      "minute_status_addr": 22,
+      "minute_ts_addr": 23,
+      "block_addr": 26,
+      "block_status_addr": 27,
+      "block_ts_addr": 28,
+      "datatype": "float32",
+      "word_order": "ABCD",
+      "status_map": "0:U,1:C,2:M,3:F,4:Z,5:D",
+      "scale": 1.0,
+      "offset": 0.0,
+      "address_source": "vendor_document"
+    },
+    {
+      "device_id": "DAS",
+      "channel_id": "FINAL_TREATED_EFFLUENT_OUTLET_BOD",
+      "minute_addr": 30,
+      "minute_status_addr": 32,
+      "minute_ts_addr": 33,
+      "block_addr": 35,
+      "block_status_addr": 37,
+      "block_ts_addr": 38,
+      "datatype": "float32",
+      "word_order": "ABCD",
+      "status_map": "0:U,1:C,2:M,3:F,4:Z,5:D",
+      "scale": 1.0,
+      "offset": 0.0,
+      "address_source": "vendor_document"
+    },
+    {
+      "device_id": "DAS",
+      "channel_id": "FINAL_TREATED_EFFLUENT_OUTLET_OIL_GREASE",
+      "minute_addr": 40,
+      "minute_status_addr": 42,
+      "minute_ts_addr": 43,
+      "block_addr": 45,
+      "block_status_addr": 47,
+      "block_ts_addr": 48,
+      "datatype": "float32",
+      "word_order": "ABCD",
+      "status_map": "0:U,1:C,2:M,3:F,4:Z,5:D",
+      "scale": 1.0,
+      "offset": 0.0,
+      "address_source": "vendor_document"
+    },
+    {
+      "device_id": "DAS",
+      "channel_id": "FINAL_TREATED_EFFLUENT_OUTLET_TDS",
+      "minute_addr": 50,
+      "minute_status_addr": 52,
+      "minute_ts_addr": 53,
+      "block_addr": 55,
+      "block_status_addr": 57,
+      "block_ts_addr": 58,
+      "datatype": "float32",
+      "word_order": "ABCD",
+      "status_map": "0:U,1:C,2:M,3:F,4:Z,5:D",
+      "scale": 1.0,
+      "offset": 0.0,
+      "address_source": "vendor_document"
+    }
+  ],
+  "mappings": [
+    {
+      "device_id": "DAS",
+      "channel_id": "STACK_EMISSION_MONITORING_PM",
+      "monitoring_point_id": "STACK_EMISSION_MONITORING",
+      "parameter": "PM",
+      "unit": "mg/Nm3"
+    },
+    {
+      "device_id": "DAS",
+      "channel_id": "FINAL_TREATED_EFFLUENT_OUTLET_PH",
+      "monitoring_point_id": "FINAL_TREATED_EFFLUENT_OUTLET",
+      "parameter": "pH",
+      "unit": "pH"
+    },
+    {
+      "device_id": "DAS",
+      "channel_id": "FINAL_TREATED_EFFLUENT_OUTLET_TSS",
+      "monitoring_point_id": "FINAL_TREATED_EFFLUENT_OUTLET",
+      "parameter": "TSS",
+      "unit": "mg/L"
+    },
+    {
+      "device_id": "DAS",
+      "channel_id": "FINAL_TREATED_EFFLUENT_OUTLET_BOD",
+      "monitoring_point_id": "FINAL_TREATED_EFFLUENT_OUTLET",
+      "parameter": "BOD",
+      "unit": "mg/L"
+    },
+    {
+      "device_id": "DAS",
+      "channel_id": "FINAL_TREATED_EFFLUENT_OUTLET_OIL_GREASE",
+      "monitoring_point_id": "FINAL_TREATED_EFFLUENT_OUTLET",
+      "parameter": "OIL_GREASE",
+      "unit": "mg/L"
+    },
+    {
+      "device_id": "DAS",
+      "channel_id": "FINAL_TREATED_EFFLUENT_OUTLET_TDS",
+      "monitoring_point_id": "FINAL_TREATED_EFFLUENT_OUTLET",
+      "parameter": "TDS",
+      "unit": "mg/L"
+    }
+  ],
+  "review": {
+    "reviewer": "onboarding user",
+    "role": "",
+    "approved": true,
+    "approved_at": "2026-12-20T12:32:14+00:00",
+    "notes": ""
+  },
+  "history": [
+    {
+      "at": "2026-12-20T12:24:15+00:00",
+      "event": "activated",
+      "note": "by onboarding user; 6 requirement assignment(s)"
+    },
+    {
+      "at": "2026-12-20T12:24:16+00:00",
+      "event": "database",
+      "note": "configuration version 1, 6 assignment(s)"
+    },
+    {
+      "at": "2026-12-20T12:32:14+00:00",
+      "event": "activated",
+      "note": "by onboarding user; 6 requirement assignment(s)"
+    },
+    {
+      "at": "2026-12-20T12:32:14+00:00",
+      "event": "database",
+      "note": "configuration version 2, 6 assignment(s)"
+    }
+  ],
+  "activated_files": {
+    "site": "config\\sites\\datta_sugar_01\\site.yaml"
+  },
+  "db_pending": false,
+  "saved_at": "2026-12-20T12:32:14+00:00"
+}
