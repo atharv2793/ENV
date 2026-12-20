@@ -43,38 +43,31 @@ def _fetch_health_map(db_dsn: str) -> tuple[dict, str | None]:
         return {}, str(exc)
 
 
+LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
+
+
+def _is_local_das(profile) -> bool:
+    """Only a site whose DAS is on this computer can be simulated (never a real network DAS)."""
+    conn = profile.connection
+    return conn.type == "tcp" and str(conn.host or "").strip().lower() in LOCAL_HOSTS
+
+
 def _general_simulator_card(site_paths: list[Path]) -> None:
     stat = general_simulator_status()
     meta = stat.get("meta") or {}
     with st.container(border=True):
         st.markdown("#### General simulator")
-        st.caption("Modbus-based DAS simulator.")
-        if not site_paths:
-            st.info("No onboarded site files found. Create one in Factory Onboarding first.")
-            return
-        # Use first onboarded site implicitly for simulator start/stop
-        gen_site = str(site_paths[0])
-        try:
-            gen_profile = load_site_profile(gen_site)
-        except Exception as exc:
-            st.error(f"Could not load simulator configuration: {exc}")
-            return
-        running_site = meta.get("site_id")
+        st.caption("Modbus-based DAS simulator. One site at a time: start it with "
+                   "**Start simulator** on that site's card above.")
         if stat["running"]:
-            st.success(f"🟢 Running on port **{meta.get('port')}** (PID {stat['pid']})")
+            st.success(f"🟢 Running for **{meta.get('site_id') or '?'}** on port **{meta.get('port')}** "
+                       f"(PID {stat['pid']})")
             if st.button("Stop general simulator", key="gen_sim_stop", use_container_width=True):
                 stop_site_simulator()
                 st.rerun()
         else:
             st.caption("⚪ Stopped")
-            if st.button("Start general simulator", key="gen_sim_start", type="primary",
-                         use_container_width=True):
-                try:
-                    start_site_simulator(gen_profile.site_id, str(gen_site))
-                except Exception as exc:
-                    st.error(f"Could not start simulator: {exc}")
-                else:
-                    st.rerun()
+
 
 def page_collector_control() -> None:
     st.caption("Start or stop background collectors for onboarded sites without opening separate terminals.")
@@ -113,8 +106,13 @@ def page_collector_control() -> None:
             endpoint = f"{conn.host}:{conn.port}" if conn.type == "tcp" else str(conn.serial_port)
             running = status["running"]
 
+            gen = general_simulator_status()
+            gen_meta = gen.get("meta") or {}
+            other_sim = gen["running"] and gen_meta.get("site_id") != profile.site_id
+            local = _is_local_das(profile)
+
             with st.container(border=True):
-                c1, c2, c3, c4 = st.columns([2.5, 2, 2.5, 1.3])
+                c1, c2, c3, c5, c4 = st.columns([2.4, 1.9, 2.3, 1.5, 1.2])
                 with c1:
                     badge = "🟢 Running" if running else "⚪ Stopped"
                     st.markdown(f"**{profile.name}** (`{profile.site_id}`)")
@@ -143,6 +141,24 @@ def page_collector_control() -> None:
                     else:
                         st.write("**Last DB OK:** -")
                         st.caption("No collector_health row yet")
+                with c5:
+                    if sim_running:
+                        if st.button("Stop simulator", key=f"sim_stop_{profile.site_id}",
+                                     use_container_width=True):
+                            stop_site_simulator(profile.site_id)
+                            st.rerun()
+                    elif local:
+                        if st.button("Start simulator", key=f"sim_start_{profile.site_id}",
+                                     disabled=other_sim, use_container_width=True,
+                                     help=(f"Stop the simulator for {gen_meta.get('site_id')} first"
+                                           if other_sim else "Simulated DAS for this site only")):
+                            try:
+                                start_site_simulator(profile.site_id, str(path))
+                            except Exception as exc:
+                                st.session_state[f"sim_err_{profile.site_id}"] = str(exc)
+                            else:
+                                st.session_state.pop(f"sim_err_{profile.site_id}", None)
+                            st.rerun()
                 with c4:
                     if running:
                         if st.button("Stop", key=f"stop_{profile.site_id}", use_container_width=True):
@@ -157,12 +173,28 @@ def page_collector_control() -> None:
 
                 if sim_running:
                     st.caption(
-                        f"General simulator: 🟢 Running on port **{sim_port}** (PID {sim_status['pid']}) — "
-                        f"collector reads generated config `{sim_site_path}`"
+                        f"General simulator: 🟢 Running for this site on port **{sim_port}** "
+                        f"(PID {sim_status['pid']}) — collector reads generated config `{sim_site_path}`"
                     )
-                else:
-                    st.caption("General simulator: ⚪ Not running for this site "
-                               "(start it from the Simulators section below).")
+                    collector_path = (status.get("meta") or {}).get("site_path")
+                    if running and sim_site_path and collector_path and \
+                            Path(collector_path).resolve() != Path(sim_site_path).resolve():
+                        st.warning("The collector was started before this simulator, so it is not reading it. "
+                                   "Stop the collector and start it again.")
+                elif local:
+                    if other_sim:
+                        st.caption(f"General simulator: running for **{gen_meta.get('site_id')}**, not this "
+                                   "site. Stop it in the General simulator card below to simulate this site.")
+                    else:
+                        st.caption("General simulator: ⚪ Not running for this site "
+                                   "(press **Start simulator**, then **Start**).")
+                    if other_sim and conn.type == "tcp" and str(conn.port) == str(gen_meta.get("port")):
+                        st.warning(f"This site's DAS address ({endpoint}) is the port of the simulator for "
+                                   f"{gen_meta.get('site_id')}: a collector started now would read "
+                                   f"{gen_meta.get('site_id')}'s data, not this site's.")
+                sim_err = st.session_state.get(f"sim_err_{profile.site_id}")
+                if sim_err:
+                    st.error(f"Could not start the simulator: {sim_err}")
 
                 log_tail = read_log_tail(status.get("log_path"), lines=25)
                 if log_tail:

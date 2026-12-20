@@ -1,6 +1,8 @@
-"""Environmental dashboard: period report and year-on-year comparison (on screen only).
+"""Period report and year-on-year comparison (on screen only).
 
-    streamlit run app.py   ->  "6. Environmental Dashboard"
+    streamlit run app.py   ->  "5. Compliance Report", tabs "Period report" and "Year-on-year"
+    (render_period / render_yoy are called from tools/reports.py; page_dashboard is the
+    stand-alone page: streamlit run tools/dashboard.py)
 
 Air (stack) and water (effluent / ETP) are shown separately: a site with both gets an
 Air | Water switch. Air mass is in tonnes; effluent load in kg plus volume discharged (m3).

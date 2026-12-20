@@ -302,38 +302,51 @@ def _format_conditions(site_meta: dict) -> str:
 
 
 def page_reports() -> None:
-    st.caption("Generate emission & effluent compliance reports from PostgreSQL + live industry limits.")
+    """Compliance Report: readings, period report and year-on-year for one site (one page)."""
+    from tools.dashboard import MEDIUM_LABEL, render_period, render_yoy
+    from tools.dashboard_data import dashboard_channels, media, of_medium
+
+    st.caption("Readings, period report and year-on-year comparison for one site, from PostgreSQL. "
+               "Limits come from the regulatory catalogue. Air (stack) and water (effluent) are "
+               "reported separately.")
 
     site_paths = list_site_paths()
     if not site_paths:
         st.info("No site files found in config/sites.")
         return
 
-    c1, c2, c3, c4 = st.columns([1.4, 1, 1, 1.3])
-    with c1:
-        choice = st.selectbox("Site", site_paths, format_func=site_label, key="rep_site")
-    profile = load_site_profile(choice)
-    site_meta = _site_yaml_meta(resolve_site_path(choice))
-    tz = ZoneInfo(profile.timezone)
-    today = datetime.now(tz).date()
+    choice = st.selectbox("Site", site_paths, format_func=site_label, key="rep_site")
+    path = resolve_site_path(choice)
+    profile = load_site_profile(path)
+    site_meta = _site_yaml_meta(path)
+    _factory_card(profile, site_meta)
 
-    with c2:
-        start_day = st.date_input("From date", value=today, key="rep_start")
-    with c3:
-        end_day = st.date_input("To date", value=today, key="rep_end")
-    with c4:
-        granularity = st.selectbox(
-            "Granularity",
-            ["15-minute (DAS blocks)", "1-minute values"],
-            key="rep_granularity",
-        )
+    channels = dashboard_channels(profile, site_channel_limits(path, profile=profile))
+    present = media(channels)
+    medium = None
+    if len(present) > 1:
+        medium = st.radio("Show", present, format_func=MEDIUM_LABEL.get, horizontal=True, key="rep_medium")
+    elif present:
+        medium = present[0]
+        st.caption(f"This site monitors {MEDIUM_LABEL[medium].lower()} only.")
+    with st.expander("Database"):
+        db_dsn = st.text_input("PostgreSQL DSN", value=Settings().db_dsn, key="rep_dsn")
 
-    db_dsn = st.text_input("PostgreSQL DSN", value=Settings().db_dsn, key="rep_dsn")
-
-    if start_day > end_day:
-        st.error("'From date' cannot be after 'To date'.")
+    tab_r, tab_p, tab_y = st.tabs(["Readings", "Period report", "Year-on-year"])
+    with tab_r:
+        _render_readings(profile, site_meta, path, db_dsn, medium)
+    if medium is None:
+        for tab in (tab_p, tab_y):
+            tab.info("This site has no channels.")
         return
+    medium_channels = of_medium(channels, medium)
+    with tab_p:
+        render_period(profile, medium_channels, db_dsn, medium)
+    with tab_y:
+        render_yoy(profile, medium_channels, db_dsn, medium)
 
+
+def _factory_card(profile: SiteProfile, site_meta: dict) -> None:
     factory = factory_information(profile, site_meta)
     stations = station_summary_rows(profile)
     # Factory intro is shown even when the database has no readings yet.
@@ -355,15 +368,40 @@ def page_reports() -> None:
         st.dataframe(pd.DataFrame(stations, columns=["Station", "Type", "Process", "Parameters"]),
                      width="stretch", hide_index=True)
 
+
+def _render_readings(profile: SiteProfile, site_meta: dict, site_path: Path, db_dsn: str,
+                     medium: str | None) -> None:
+    """The 'Readings' tab: every 15-minute / 1-minute value with its compliance."""
+    from tools.dashboard_data import medium_of
+
+    tz = ZoneInfo(profile.timezone)
+    today = datetime.now(tz).date()
+    c1, c2, c3 = st.columns([1, 1, 1.3])
+    with c1:
+        start_day = st.date_input("From date", value=today, key="rep_start")
+    with c2:
+        end_day = st.date_input("To date", value=today, key="rep_end")
+    with c3:
+        granularity = st.selectbox(
+            "Granularity",
+            ["15-minute (DAS blocks)", "1-minute values"],
+            key="rep_granularity",
+        )
+
+    if start_day > end_day:
+        st.error("'From date' cannot be after 'To date'.")
+        return
+
     try:
         readings_df, station_labels = fetch_report_data(
             db_dsn, profile, start_day, end_day, granularity)
     except Exception as exc:
         st.error(f"Could not read database: {exc}")
         return
+    if medium and not readings_df.empty:
+        readings_df = readings_df[readings_df["station_type"].map(medium_of) == medium].reset_index(drop=True)
 
-    summary_df, detail_df = build_report_tables(readings_df, profile, site_meta, station_labels,
-                                                resolve_site_path(choice))
+    summary_df, detail_df = build_report_tables(readings_df, profile, site_meta, station_labels, site_path)
 
     if detail_df.empty:
         try:
@@ -406,7 +444,7 @@ def page_reports() -> None:
 
 def main() -> None:
     st.set_page_config(page_title="OCEMS Reports", layout="wide")
-    st.title("OCEMS Compliance Reports")
+    st.title("OCEMS Compliance Report")
     page_reports()
 
 

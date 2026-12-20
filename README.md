@@ -65,8 +65,8 @@ No Python changes are needed for a standard DAS or state.
         ├── new_site.py              quick read-only live check
         ├── onboarding_ui.py         factory wizard + register scanner
         ├── receiver_ui.py           read-only console (DAS + database)
-        ├── reports.py               compliance report (on screen)
-        ├── dashboard.py             environmental dashboard: air + water, period + year-on-year
+        ├── reports.py               Compliance Report page: site, factory card, Readings tab
+        ├── dashboard.py             Period report + Year-on-year tabs (air + water) of the Compliance Report
         ├── dashboard_data.py        dashboard calculations (daily averages, capture, mass, volume)
         ├── seed_demo_history.py     TEST DATA ONLY: simulated history for the dashboard
         └── verify_queries.sql       PGAdmin checks
@@ -198,15 +198,24 @@ Exit code 0 means the DAS is readable and usable values match the site file. Vis
 `station_metadata` for the labels (always from the labels typed in the site file during
 onboarding; they are never read from DAS registers).
 
-## Environmental dashboard (env-16)
+## Compliance Report: readings, period report, year-on-year
 
-`streamlit run app.py` -> **6. Environmental Dashboard**. Built only from the DAS 15-minute
-values (`das_block_values`); limits only from the regulatory catalogue.
+`streamlit run app.py` -> **5. Compliance Report** (the former page 6, Environmental Dashboard,
+is merged into it). One site selector and one factory card for three tabs:
+
+| Tab | Shows |
+|---|---|
+| Readings | every 15-minute or 1-minute value in a date range with its limit and compliance, counts, parameter summary, station filter |
+| Period report | headline cards, summary by parameter, year-wise / month-wise comparison, charts per parameter, where the high values are, data capture, mass emissions / effluent discharged and pollution load |
+| Year-on-year | the selected Indian financial year (April-March) next to the previous one |
+
+The Period report and Year-on-year tabs are built only from the DAS 15-minute values
+(`das_block_values`); limits only from the regulatory catalogue.
 
 **Air and water are reported separately.** Each channel's station type decides its medium:
 `STACK` = air, `EFFLUENT` = water (ETP outlet). A site with both (e.g. a sugar mill: boiler
-stack + ETP) gets an **Air (Stack) | Water (Effluent / ETP)** switch; a site with one medium
-shows it directly. Results of the two media never share a card, table or chart.
+stack + ETP) gets an **Air (Stack) | Water (Effluent / ETP)** switch, which applies to all three
+tabs; a site with one medium shows it directly. Results of the two media never share a card, table or chart.
 
 | | Air (Stack) | Water (Effluent / ETP) |
 |---|---|---|

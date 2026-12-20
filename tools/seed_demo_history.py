@@ -1,5 +1,5 @@
 """TEST DATA ONLY: write simulated history of DAS 15-minute values for one site, so the
-Environmental Dashboard (period report / year-on-year) can be tried before months of real data exist.
+Compliance Report's Period report / Year-on-year tabs can be tried before months of real data exist.
 
     python -m tools.seed_demo_history --site config/sites/acme_kiln/site.yaml --days 400
     python -m tools.seed_demo_history --site config/sites/acme_kiln/site.yaml --clear
