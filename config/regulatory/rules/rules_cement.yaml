@@ -17,9 +17,10 @@
 #
 # Date boundaries are written exactly as the table says:
 #   PM  "On or after 25.08.2014" / "Before 25.08.2014"  -> ON_OR_AFTER / BEFORE 2014-08-25
-#   NOx "After 25.08.2014"       / "Before 25.08.2014"  -> AFTER / BEFORE 2014-08-25
-# A plant commissioned ON 25.08.2014 falls in no NOx row by the literal text, so no NOx rule
-# applies to it: confirm the reading with the authority before changing a boundary.
+#   NOx "After 25.08.2014"       / "Before 25.08.2014"  -> ON_OR_AFTER / BEFORE 2014-08-25
+# The NOx text leaves 25.08.2014 itself in neither row. Platform decision (not the table's
+# wording): that day counts as a NEW plant (600), matching the PM row's "on or after" for the
+# same notification date. Revisit if the MoEFCC notification of 25.08.2014 says otherwise.
 #
 # SO2 pyritic sulphur bands: "Less than 0.25%" (LT), "0.25% to 0.5%" (both ends inclusive),
 # "More than 0.5%" (GT).
@@ -175,7 +176,7 @@ rules:
 
   # ---------------------------------------------------------------- NOx
   - rule_code: CEM-KILN-NOX-NEW
-    title: "Cement rotary kiln (without co-processing) - NOx, commissioned after 25 Aug 2014, anywhere in the country"
+    title: "Cement rotary kiln (without co-processing) - NOx, commissioned on or after 25 Aug 2014, anywhere in the country"
     rule_type: emission_limit
     authority_level: central_statutory
     jurisdiction: IN
@@ -188,8 +189,8 @@ rules:
         effective_from: 2014-08-25
         conditions:
           all:
-            - {attribute: plant_commissioning_date, op: AFTER, value: 2014-08-25,
-               source_ref: "Date of commissioning: after 25.08.2014"}
+            - {attribute: plant_commissioning_date, op: ON_OR_AFTER, value: 2014-08-25,
+               source_ref: "Date of commissioning: after 25.08.2014 (25.08.2014 itself treated as new: platform decision, matches the PM row)"}
         requirements:
           - {parameter: NOx, kind: limit, operator: LTE, value: 600, unit: mg/Nm3,
              notes: "Concentration not to exceed 600 mg/Nm3."}

@@ -300,8 +300,8 @@ The site file references channels by `index`:
       state: CPCB_MPCB
       timezone: Asia/Kolkata
       device: vendor_das
-      industries: [DISTILLERY]
-      industry_name: "Distillery"
+      industries: [SUGAR]
+      industry_name: "Sugar Industry"
       attributes: {commissioned: after_2014_08_25}
     channels:
       - {index: 0, station: STACK_BOILER_01, type: STACK, process: Boiler,

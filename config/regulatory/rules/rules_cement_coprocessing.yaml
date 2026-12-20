@@ -1,0 +1,241 @@
+# Cement plant WITH co-processing of wastes - emission standards.
+# Unit of operation: rotary kiln with co-processing of wastes.
+# Source: CPCB "Guidelines for Continuous Emission Monitoring Systems", S.No. 2, pages 63-66
+#   (columns: parameter, date of commissioning, location, concentration not to exceed;
+#   the last column, options available for CEMS, is not encoded).
+#
+# status: draft -> transcribed from the guideline table; the team checks each row against the
+# source (status is a label only; draft rules apply).
+#
+# Kept separate from rules_cement.yaml (without co-processing) because it is a separate table
+# of the source: one rule per row, even where the values are the same, scoped to plant category
+# WITH_CO_PROCESSING so a plant only ever matches the table of its own category.
+#
+# Deciding factors (asked in onboarding, shared with the without-co-processing rules):
+#   plant_commissioning_date       (Step 2)  -> PM and NOx groups
+#   location_category              (site)    -> PM, plants commissioned before 25.08.2014
+#   limestone_pyritic_sulphur_pct  (site)    -> SO2 band, irrespective of commissioning date
+#   kiln_technology                (kiln)    -> NOx, plants commissioned before 25.08.2014
+#
+# Date boundaries are written exactly as the table says:
+#   PM  "On or after 25.08.2014" / "Before 25.08.2014"  -> ON_OR_AFTER / BEFORE 2014-08-25
+#   NOx "After 25.08.2014"       / "Before 25.08.2014"  -> ON_OR_AFTER / BEFORE 2014-08-25
+# The NOx text leaves 25.08.2014 itself in neither row. Platform decision (not the table's
+# wording): that day counts as a NEW plant (600), matching the PM row's "on or after" for the
+# same notification date. Revisit if the MoEFCC notification of 25.08.2014 says otherwise.
+#
+# SO2 pyritic sulphur bands: "Less than 0.25%" (LT), "0.25% to 0.5%" (both ends inclusive),
+# "More than 0.5%" (GT).
+#
+# Only the rows supplied are encoded (PM, SO2, NOx). Not given in this table (not encoded):
+# averaging period, reference O2 / moisture basis, and any further parameters the
+# co-processing pages may list.
+
+rules:
+  # ---------------------------------------------------------------- PM
+  - rule_code: CEM-COP-KILN-PM-NEW
+    title: "Cement rotary kiln (with co-processing of wastes) - PM, commissioned on or after 25 Aug 2014, anywhere in the country"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope:
+      industries: [CEMENT]
+      plant_categories: [WITH_CO_PROCESSING]
+      process_categories: [ROTARY_KILN]
+      media: [AIR]
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "CPCB CEMS Guidelines, S.No. 2, with co-processing of wastes (pp. 63-66): PM, on or after 25.08.2014, anywhere in the country"
+        effective_from: 2014-08-25
+        conditions:
+          all:
+            - {attribute: plant_commissioning_date, op: ON_OR_AFTER, value: 2014-08-25,
+               source_ref: "Date of commissioning: on or after 25.08.2014"}
+        requirements:
+          - parameter: PM
+            kind: limit
+            operator: LTE
+            value: 30
+            unit: mg/Nm3
+            monitoring_method: "PM CEMS (in-situ)"
+            averaging_period: null
+            notes: "Concentration not to exceed 30 mg/Nm3."
+
+  - rule_code: CEM-COP-KILN-PM-OLD-LISTED
+    title: "Cement rotary kiln (with co-processing of wastes) - PM, commissioned before 25 Aug 2014, critically polluted area or urban centre above 1 lakh (or within 5 km)"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope:
+      industries: [CEMENT]
+      plant_categories: [WITH_CO_PROCESSING]
+      process_categories: [ROTARY_KILN]
+      media: [AIR]
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "CPCB CEMS Guidelines, S.No. 2, with co-processing of wastes (pp. 63-66): PM, before 25.08.2014, critically polluted area or urban centres with population above 1.0 lakh or within its periphery of 5.0 km radius"
+        effective_from: 2014-08-25
+        conditions:
+          all:
+            - {attribute: plant_commissioning_date, op: BEFORE, value: 2014-08-25}
+            - {attribute: location_category, op: IN,
+               values: [critically_polluted_area, urban_population_over_1_lakh]}
+        requirements:
+          - parameter: PM
+            kind: limit
+            operator: LTE
+            value: 30
+            unit: mg/Nm3
+            monitoring_method: "PM CEMS (in-situ)"
+            notes: "Concentration not to exceed 30 mg/Nm3."
+
+  - rule_code: CEM-COP-KILN-PM-OLD-OTHER
+    title: "Cement rotary kiln (with co-processing of wastes) - PM, commissioned before 25 Aug 2014, other than critically polluted area or urban centres"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope:
+      industries: [CEMENT]
+      plant_categories: [WITH_CO_PROCESSING]
+      process_categories: [ROTARY_KILN]
+      media: [AIR]
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "CPCB CEMS Guidelines, S.No. 2, with co-processing of wastes (pp. 63-66): PM, before 25.08.2014, other than critically polluted area or urban centres"
+        effective_from: 2014-08-25
+        conditions:
+          all:
+            - {attribute: plant_commissioning_date, op: BEFORE, value: 2014-08-25}
+            - {attribute: location_category, op: EQ, value: other_area}
+        requirements:
+          - parameter: PM
+            kind: limit
+            operator: LTE
+            value: 30
+            unit: mg/Nm3
+            monitoring_method: "PM CEMS (in-situ)"
+            notes: "Concentration not to exceed 30 mg/Nm3."
+
+  # ---------------------------------------------------------------- SO2 (irrespective of date)
+  - rule_code: CEM-COP-KILN-SO2-PYS-LOW
+    title: "Cement rotary kiln (with co-processing of wastes) - SO2, pyritic sulphur in limestone less than 0.25 %"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [CEMENT], plant_categories: [WITH_CO_PROCESSING],
+            process_categories: [ROTARY_KILN], media: [AIR]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "CPCB CEMS Guidelines, S.No. 2, with co-processing of wastes (pp. 63-66): SO2, irrespective of date of commissioning, anywhere in the country; pyritic sulphur less than 0.25 %"
+        effective_from: 2014-08-25
+        conditions:
+          all:
+            - {attribute: limestone_pyritic_sulphur_pct, op: LT, value: 0.25, unit: "%"}
+        requirements:
+          - {parameter: SO2, kind: limit, operator: LTE, value: 100, unit: mg/Nm3,
+             notes: "Pyritic sulphur in limestone less than 0.25 %."}
+
+  - rule_code: CEM-COP-KILN-SO2-PYS-MID
+    title: "Cement rotary kiln (with co-processing of wastes) - SO2, pyritic sulphur in limestone 0.25 % to 0.5 %"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [CEMENT], plant_categories: [WITH_CO_PROCESSING],
+            process_categories: [ROTARY_KILN], media: [AIR]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "CPCB CEMS Guidelines, S.No. 2, with co-processing of wastes (pp. 63-66): SO2, irrespective of date of commissioning, anywhere in the country; pyritic sulphur 0.25 % to 0.5 %"
+        effective_from: 2014-08-25
+        conditions:
+          all:
+            - {attribute: limestone_pyritic_sulphur_pct, op: BETWEEN, min: 0.25, max: 0.5,
+               min_inclusive: true, max_inclusive: true, unit: "%"}
+        requirements:
+          - {parameter: SO2, kind: limit, operator: LTE, value: 700, unit: mg/Nm3,
+             notes: "Pyritic sulphur in limestone 0.25 % to 0.5 % (both ends included)."}
+
+  - rule_code: CEM-COP-KILN-SO2-PYS-HIGH
+    title: "Cement rotary kiln (with co-processing of wastes) - SO2, pyritic sulphur in limestone more than 0.5 %"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [CEMENT], plant_categories: [WITH_CO_PROCESSING],
+            process_categories: [ROTARY_KILN], media: [AIR]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "CPCB CEMS Guidelines, S.No. 2, with co-processing of wastes (pp. 63-66): SO2, irrespective of date of commissioning, anywhere in the country; pyritic sulphur more than 0.5 %"
+        effective_from: 2014-08-25
+        conditions:
+          all:
+            - {attribute: limestone_pyritic_sulphur_pct, op: GT, value: 0.5, unit: "%"}
+        requirements:
+          - {parameter: SO2, kind: limit, operator: LTE, value: 1000, unit: mg/Nm3,
+             notes: "Pyritic sulphur in limestone more than 0.5 %."}
+
+  # ---------------------------------------------------------------- NOx
+  - rule_code: CEM-COP-KILN-NOX-NEW
+    title: "Cement rotary kiln (with co-processing of wastes) - NOx, commissioned on or after 25 Aug 2014, anywhere in the country"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [CEMENT], plant_categories: [WITH_CO_PROCESSING],
+            process_categories: [ROTARY_KILN], media: [AIR]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "CPCB CEMS Guidelines, S.No. 2, with co-processing of wastes (pp. 63-66): NOx, after 25.08.2014, anywhere in the country"
+        effective_from: 2014-08-25
+        conditions:
+          all:
+            - {attribute: plant_commissioning_date, op: ON_OR_AFTER, value: 2014-08-25,
+               source_ref: "Date of commissioning: after 25.08.2014 (25.08.2014 itself treated as new: platform decision, matches the PM row)"}
+        requirements:
+          - {parameter: NOx, kind: limit, operator: LTE, value: 600, unit: mg/Nm3,
+             notes: "Concentration not to exceed 600 mg/Nm3."}
+
+  - rule_code: CEM-COP-KILN-NOX-OLD-ILC
+    title: "Cement rotary kiln (with co-processing of wastes) - NOx, commissioned before 25 Aug 2014, ILC technology"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [CEMENT], plant_categories: [WITH_CO_PROCESSING],
+            process_categories: [ROTARY_KILN], media: [AIR]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "CPCB CEMS Guidelines, S.No. 2, with co-processing of wastes (pp. 63-66): NOx, before 25.08.2014, anywhere in the country, rotary kiln with In Line Calciner (ILC) technology"
+        effective_from: 2014-08-25
+        conditions:
+          all:
+            - {attribute: plant_commissioning_date, op: BEFORE, value: 2014-08-25}
+            - {attribute: kiln_technology, op: EQ, value: ilc}
+        requirements:
+          - {parameter: NOx, kind: limit, operator: LTE, value: 800, unit: mg/Nm3,
+             notes: "Rotary kiln with In Line Calciner (ILC) technology."}
+
+  - rule_code: CEM-COP-KILN-NOX-OLD-OTHER
+    title: "Cement rotary kiln (with co-processing of wastes) - NOx, commissioned before 25 Aug 2014, mixed ILC/SLC with suspension pre-heater, SLC alone or without calciner"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [CEMENT], plant_categories: [WITH_CO_PROCESSING],
+            process_categories: [ROTARY_KILN], media: [AIR]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "CPCB CEMS Guidelines, S.No. 2, with co-processing of wastes (pp. 63-66): NOx, before 25.08.2014, anywhere in the country, rotary kiln using mixed stream of ILC, SLC and suspension pre-heater technology, SLC technology alone or without calciner"
+        effective_from: 2014-08-25
+        conditions:
+          all:
+            - {attribute: plant_commissioning_date, op: BEFORE, value: 2014-08-25}
+            - {attribute: kiln_technology, op: IN,
+               values: [mixed_ilc_slc_sph, slc, without_calciner]}
+        requirements:
+          - {parameter: NOx, kind: limit, operator: LTE, value: 1000, unit: mg/Nm3,
+             notes: "Rotary kiln using mixed stream of ILC, SLC and suspension pre-heater technology, SLC technology alone or without calciner."}

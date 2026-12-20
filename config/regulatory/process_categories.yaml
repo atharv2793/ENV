@@ -10,15 +10,13 @@ process_categories:
   RAW_MILL:         {name: "Raw mill", media: [AIR], point_types: [stack]}
   BOILER:           {name: "Boiler", media: [AIR], point_types: [stack]}
   DG_SET:           {name: "DG set", media: [AIR], point_types: [stack]}
-  BLAST_FURNACE:    {name: "Blast furnace", media: [AIR, EFFLUENT], point_types: [stack, outlet]}
   REHEATING_FURNACE: {name: "Reheating furnace", media: [AIR], point_types: [stack]}
-  SINTER_PLANT:     {name: "Sinter plant", media: [AIR, EFFLUENT], point_types: [stack, outlet]}
   PAINT_SHOP:       {name: "Paint shop", media: [AIR, EFFLUENT], point_types: [stack, outlet]}
   ETP:              {name: "Effluent treatment plant (ETP)", media: [EFFLUENT], point_types: [outlet, inlet]}
   STP:              {name: "Sewage treatment plant (STP)", media: [EFFLUENT], point_types: [outlet, inlet]}
   OTHER:            {name: "Other process (describe in name)", media: [AIR, EFFLUENT], point_types: [stack, vent, outlet, inlet]}
   STONE_CRUSHER: {name: "Stone crusher (crushing / screening)", media: [AIR], point_types: [vent], industries: [STONE_CRUSHING]} 
-  # ---- used by SUGAR / DISTILLERY / STEEL rules (moved from config/compliance/industries.yaml) ----
+  # ---- used by SUGAR rules (moved from config/compliance/industries.yaml) ----
   STACK:
     name: Stack
     media:
@@ -27,38 +25,6 @@ process_categories:
     - stack
     industries:
     - SUGAR
-  COKE_OVEN:
-    name: Coke Oven
-    media:
-    - EFFLUENT
-    point_types:
-    - outlet
-    industries:
-    - STEEL
-  SINTERING_PLANT:
-    name: Sintering Plant
-    media:
-    - EFFLUENT
-    point_types:
-    - outlet
-    industries:
-    - STEEL
-  STEEL_MAKING_SHOP_BASIC_OXYGEN_FURNACE:
-    name: Steel Making Shop - Basic Oxygen Furnace
-    media:
-    - EFFLUENT
-    point_types:
-    - outlet
-    industries:
-    - STEEL
-  ROLLING_MILLS:
-    name: Rolling Mills
-    media:
-    - EFFLUENT
-    point_types:
-    - outlet
-    industries:
-    - STEEL
   # ---- Thermal power (coal / lignite) ----
   TPP_UNIT:
     name: "Coal / lignite generating unit (boiler)"

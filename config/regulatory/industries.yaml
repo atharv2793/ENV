@@ -24,32 +24,6 @@ industries:
       - {process_category: TPP_UNIT, name: "Unit 1",
          points: [{name: "Unit 1 stack / flue", medium: AIR, point_type: stack}]}
 
-  GENERIC:
-    name: "Other / not yet catalogued industry"
-    plant_categories: []
-    process_categories: [BOILER, DG_SET, ETP, STP, OTHER]
-    templates: []
-
-  # ---- moved from config/compliance/industries.yaml (in-house transcription) ----
-  DISTILLERY:
-    name: Distillery Industry
-    plant_categories: []
-    process_categories:
-    - BOILER
-    - ETP
-    templates:
-    - process_category: BOILER
-      name: Boiler
-      points:
-      - name: Boiler Stack
-        medium: AIR
-        point_type: stack
-    - process_category: ETP
-      name: Effluent Treatment Plant
-      points:
-      - name: ETP Outlet
-        medium: EFFLUENT
-        point_type: outlet
   SUGAR:
     name: Sugar Industry
     plant_categories: []
@@ -67,46 +41,6 @@ industries:
       name: Effluent Treatment Plant
       points:
       - name: Final Treated Effluent Outlet
-        medium: EFFLUENT
-        point_type: outlet
-  STEEL:
-    name: Steel Industry (Integrated Steel Plant)
-    plant_categories: []
-    process_categories:
-    - COKE_OVEN
-    - SINTERING_PLANT
-    - BLAST_FURNACE
-    - STEEL_MAKING_SHOP_BASIC_OXYGEN_FURNACE
-    - ROLLING_MILLS
-    templates:
-    - process_category: COKE_OVEN
-      name: Coke Oven
-      points:
-      - name: Coke Oven Effluent Outlet
-        medium: EFFLUENT
-        point_type: outlet
-    - process_category: SINTERING_PLANT
-      name: Sintering Plant
-      points:
-      - name: Sintering Plant Effluent Outlet
-        medium: EFFLUENT
-        point_type: outlet
-    - process_category: BLAST_FURNACE
-      name: Blast Furnace
-      points:
-      - name: Blast Furnace Effluent Outlet
-        medium: EFFLUENT
-        point_type: outlet
-    - process_category: STEEL_MAKING_SHOP_BASIC_OXYGEN_FURNACE
-      name: Steel Making Shop - Basic Oxygen Furnace
-      points:
-      - name: Steel Making Shop Effluent Outlet
-        medium: EFFLUENT
-        point_type: outlet
-    - process_category: ROLLING_MILLS
-      name: Rolling Mills
-      points:
-      - name: Rolling Mill Effluent Outlet
         medium: EFFLUENT
         point_type: outlet
   STONE_CRUSHING:

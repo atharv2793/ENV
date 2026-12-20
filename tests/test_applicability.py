@@ -25,13 +25,13 @@ CAT = load_catalogue()
 AS_OF = date(2026, 1, 1)
 
 
-def cement_draft(commissioned="2016-05-01", location=None, pys=None):
+def cement_draft(commissioned="2016-05-01", location=None, pys=None, category="WITHOUT_CO_PROCESSING"):
     d = new_draft()
     d["company"].update(company_id="acme", name="Acme Cement Ltd")
     d["site"].update(site_id="acme_kiln", name="Acme Cement Works", state_rules="CPCB_MPCB",
                      geographic_state="Maharashtra", timezone="Asia/Kolkata", address="x", city="y",
                      district="z", authority="MPCB")
-    d["industry"].update(industry_code="CEMENT", plant_category="WITHOUT_CO_PROCESSING",
+    d["industry"].update(industry_code="CEMENT", plant_category=category,
                          commissioning_date=commissioned)
     pus, mps = suggest_from_industry(d, CAT)
     d["process_units"], d["monitoring_points"] = pus, mps
@@ -62,13 +62,6 @@ class CatalogueTests(unittest.TestCase):
         self.assertEqual(land["versions"][0]["requirements"][0]["value"], 100)
         self.assertEqual(water["versions"][0]["requirements"][0]["value"], 30)
         self.assertEqual(land["versions"][0]["status"], "legacy_unverified")
-
-    def test_legacy_steel_outlets_keep_distinct_limits(self):
-        bf = CAT.rules["LEGACY-STEEL-BLAST_FURNACE_EFFLUENT_OUTLET-TSS"]["versions"][0]["requirements"][0]
-        co = CAT.rules["LEGACY-STEEL-COKE_OVEN_EFFLUENT_OUTLET-TSS"]["versions"][0]["requirements"][0]
-        self.assertEqual((bf["value"], co["value"]), (50, 100))
-        rm = CAT.rules["LEGACY-STEEL-ROLLING_MILL_EFFLUENT_OUTLET-PH"]["versions"][0]["requirements"][0]
-        self.assertEqual((rm["kind"], rm["min"], rm["max"]), ("range", 6.0, 9.0))
 
     def test_no_status_warnings(self):
         self.assertEqual([i.text() for i in validate_catalogue(CAT)], [])   # no verification nagging
@@ -121,6 +114,15 @@ class CementExampleTests(unittest.TestCase):
             applicable = {k: c.requirements[0]["value"] for k, c in nox.items() if c.applicability == APPLICABLE}
             self.assertEqual(applicable, {code: value}, tech)
 
+    def test_nox_commissioned_on_the_notification_date_counts_as_new(self):
+        # Platform decision: 25.08.2014 itself is a new plant (600), like the PM row's "on or after".
+        _, nox = self._nox("2014-08-25", "ilc")
+        applicable = {k: c.requirements[0]["value"] for k, c in nox.items() if c.applicability == APPLICABLE}
+        self.assertEqual(applicable, {"CEM-KILN-NOX-NEW": 600})
+        _, nox = self._nox("2014-08-24", "ilc")
+        applicable = {k: c.requirements[0]["value"] for k, c in nox.items() if c.applicability == APPLICABLE}
+        self.assertEqual(applicable, {"CEM-KILN-NOX-OLD-ILC": 800})
+
     def test_nox_old_plant_asks_kiln_technology(self):
         d, nox = self._nox("2010-01-01")
         self.assertEqual(nox["CEM-KILN-NOX-OLD-ILC"].applicability, UNRESOLVED)
@@ -128,11 +130,6 @@ class CementExampleTests(unittest.TestCase):
         self.assertIn("kiln_technology", asked)
         q = next(q for q in required_attributes(CAT, d, AS_OF) if q["attribute"] == "kiln_technology")
         self.assertEqual(q["scope"], "process_unit")
-
-    def test_nox_commissioned_on_the_boundary_day_matches_no_row(self):
-        # The table says "After 25.08.2014" / "Before 25.08.2014": the day itself is in neither row.
-        _, nox = self._nox("2014-08-25", "ilc")
-        self.assertFalse([k for k, c in nox.items() if c.applicability == APPLICABLE])
 
     def test_example_b_so2_boundaries(self):
         expected = {0.1: "LOW", 0.25: "MID", 0.5: "MID", 0.51: "HIGH"}
@@ -192,6 +189,43 @@ class CementExampleTests(unittest.TestCase):
         conflict = [c for c in r.conflicts if c["parameter"] == "PM" and c["monitoring_point_id"] == kiln]
         self.assertEqual(len(conflict), 1)
         self.assertIsNone(conflict[0]["policy"])
+
+
+class CementCoProcessingTests(unittest.TestCase):
+    """CPCB CEMS Guidelines S.No. 2, with co-processing of wastes (pp. 63-66)."""
+
+    @staticmethod
+    def applicable(d, kiln):
+        r = evaluate_applicability(CAT, d, AS_OF)
+        return {c.rule_code: c.requirements[0]["value"] for c in r.by_point(kiln) if c.applicability == APPLICABLE}
+
+    def test_new_plant_gets_only_the_co_processing_rows(self):
+        d, kiln = cement_draft(pys=0.3, category="WITH_CO_PROCESSING")
+        self.assertEqual(self.applicable(d, kiln), {"CEM-COP-KILN-PM-NEW": 30, "CEM-COP-KILN-SO2-PYS-MID": 700,
+                                                     "CEM-COP-KILN-NOX-NEW": 600})
+
+    def test_without_co_processing_plant_never_gets_co_processing_rows(self):
+        d, kiln = cement_draft(pys=0.3)
+        self.assertFalse([k for k in self.applicable(d, kiln) if k.startswith("CEM-COP-")])
+        self.assertEqual(set(self.applicable(d, kiln)), {"CEM-KILN-PM-NEW", "CEM-KILN-SO2-PYS-MID", "CEM-KILN-NOX-NEW"})
+
+    def test_commissioned_on_the_notification_date_counts_as_new(self):
+        d, kiln = cement_draft(commissioned="2014-08-25", pys=0.3, category="WITH_CO_PROCESSING")
+        self.assertEqual(self.applicable(d, kiln), {"CEM-COP-KILN-PM-NEW": 30, "CEM-COP-KILN-SO2-PYS-MID": 700,
+                                                     "CEM-COP-KILN-NOX-NEW": 600})
+
+    def test_old_plant_rows(self):
+        cases = [("other_area", "ilc", 0.1, {"CEM-COP-KILN-PM-OLD-OTHER": 30, "CEM-COP-KILN-NOX-OLD-ILC": 800,
+                                              "CEM-COP-KILN-SO2-PYS-LOW": 100}),
+                 ("critically_polluted_area", "slc", 0.6, {"CEM-COP-KILN-PM-OLD-LISTED": 30,
+                                                           "CEM-COP-KILN-NOX-OLD-OTHER": 1000,
+                                                           "CEM-COP-KILN-SO2-PYS-HIGH": 1000})]
+        for location, tech, pys, expected in cases:
+            d, kiln = cement_draft(commissioned="2010-01-01", location=location, pys=pys,
+                                   category="WITH_CO_PROCESSING")
+            unit = next(u for u in d["process_units"] if u["process_category"] == "ROTARY_KILN")
+            unit.setdefault("attributes", {})["kiln_technology"] = tech
+            self.assertEqual(self.applicable(d, kiln), expected, location)
 
 
 class ReviewAndExportTests(unittest.TestCase):

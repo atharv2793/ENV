@@ -51,32 +51,7 @@ attributes:
       - {value: without_calciner, label: "Without calciner"}
     help: "Calciner / pre-heater technology of this rotary kiln. Selects the NOx limit for plants commissioned before 25.08.2014 (CPCB CEMS Guidelines, S.No. 2)."
 
-  # ---- used by SUGAR / DISTILLERY / STEEL rules (moved from config/compliance/industries.yaml) ----
-  area_category:
-    label: Area Category
-    scope: monitoring_point
-    data_type: category
-    options:
-    - General Area
-    - Critically Polluted Area
-    - Severely Polluted Area
-  fuel_type:
-    label: Fuel Type
-    scope: monitoring_point
-    data_type: category
-    options:
-    - Coal
-    - Bagasse
-    - Biomass
-  boiler_type:
-    label: Boiler Type
-    scope: monitoring_point
-    data_type: category
-    options:
-    - AFBC
-    - CFBC
-    - Travelling Grate
-    - Other
+  # ---- used by SUGAR rules (moved from config/compliance/industries.yaml) ----
   discharge_type:
     label: Discharge Type
     scope: monitoring_point

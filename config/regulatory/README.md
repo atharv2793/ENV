@@ -19,12 +19,14 @@ reports keep the old value) and run `python -m regulatory.rule_validator`.
 | `precedence.yaml` | Reviewed precedence policies for overlapping requirements (empty by default) |
 | `rules/*.yaml` | Compliance rules with versions, conditions, limits and calculations |
 
-SUGAR / DISTILLERY / STEEL limits are in `rules/rules_sugar.yaml`, `rules_distillery.yaml`
-and `rules_steel.yaml` (moved from the removed `config/compliance/industries.yaml`, rule
-codes unchanged) with status `legacy_unverified`. CEMENT limits
+SUGAR limits are in `rules/rules_sugar.yaml` (moved from the removed
+`config/compliance/industries.yaml`, rule codes unchanged) with status `legacy_unverified`.
+The old DISTILLERY, STEEL and GENERIC entries were removed, to be re-added from official tables. CEMENT limits
 (rotary kiln without co-processing: PM by commissioning date and location, SO2 by limestone
 pyritic sulphur, NOx by commissioning date and kiln technology; CPCB CEMS Guidelines S.No. 2)
-are in `rules/rules_cement.yaml` with status `draft`.
+are in `rules/rules_cement.yaml` with status `draft`. Plants **with co-processing of wastes**
+(plant category `WITH_CO_PROCESSING`; same PM / SO2 / NOx rows, CPCB CEMS Guidelines S.No. 2,
+pp. 63-66) have their own rules in `rules/rules_cement_coprocessing.yaml` (codes `CEM-COP-KILN-*`).
 
 Coal / lignite THERMAL_POWER limits (EP Rules Sch. I S.No. 25: PM, SO2, NOx, Hg by unit
 installation date and MW, SO2 applicability by location category A/B/C, retirement
