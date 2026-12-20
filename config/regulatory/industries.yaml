@@ -6,17 +6,23 @@ industries:
   CEMENT:
     name: "Cement"
     plant_categories:
-      - {code: WITHOUT_CO_PROCESSING, name: "Cement plant without co-processing"}
+      - {code: WITHOUT_CO_PROCESSING, name: "Cement plant (without co-processing), standalone clinker grinding plant or blending plant"}
       - {code: WITH_CO_PROCESSING, name: "Cement plant with co-processing of wastes"}
     capacity_unit_hint: "t/day"
-    process_categories: [ROTARY_KILN, CLINKER_COOLER, COAL_MILL, RAW_MILL, CEMENT_MILL, BOILER, DG_SET, ETP, STP]
+    process_categories: [ROTARY_KILN, RAW_MILL, CEMENT_MILL, BOILER, DG_SET, ETP, STP]
     templates:
       - {process_category: ROTARY_KILN, name: "Rotary kiln",
          points: [{name: "Kiln main stack", medium: AIR, point_type: stack}]}
-      - {process_category: CLINKER_COOLER, name: "Clinker cooler",
-         points: [{name: "Cooler stack", medium: AIR, point_type: stack}]}
-      - {process_category: COAL_MILL, name: "Coal mill",
-         points: [{name: "Coal mill stack", medium: AIR, point_type: stack}]}
+
+  THERMAL_POWER:
+    name: "Thermal Power Plant (coal / lignite)"
+    plant_categories:
+      - {code: COAL_LIGNITE, name: "Coal / lignite based thermal power plant"}
+    capacity_unit_hint: "MW"
+    process_categories: [TPP_UNIT, ETP, STP, DG_SET]
+    templates:
+      - {process_category: TPP_UNIT, name: "Unit 1",
+         points: [{name: "Unit 1 stack / flue", medium: AIR, point_type: stack}]}
 
   GENERIC:
     name: "Other / not yet catalogued industry"

@@ -23,7 +23,7 @@ CAT = load_catalogue()
 AS_OF = date(2026, 1, 1)
 
 
-def cement_draft(commissioned="2016-05-01", location=None, pys=None, so2_rate=None, height=None):
+def cement_draft(commissioned="2016-05-01", location=None, pys=None):
     d = new_draft()
     d["company"].update(company_id="acme", name="Acme Cement Ltd")
     d["site"].update(site_id="acme_kiln", name="Acme Cement Works", state_rules="CPCB_MPCB",
@@ -38,9 +38,6 @@ def cement_draft(commissioned="2016-05-01", location=None, pys=None, so2_rate=No
     if pys is not None:
         d["site_attributes"]["limestone_pyritic_sulphur_pct"] = pys
     kiln = next(m for m in mps if m["process_unit_id"] == "ROTARY_KILN")
-    if so2_rate is not None:
-        kiln["attributes"]["so2_emission_rate_kg_hr"] = so2_rate
-    kiln["stack_height_m"] = height
     return d, kiln["monitoring_point_id"]
 
 
@@ -93,11 +90,47 @@ class CementExampleTests(unittest.TestCase):
         asked = {q["attribute"] for q in required_attributes(CAT, d, AS_OF)}
         self.assertIn("location_category", asked)
 
-    def test_example_a_old_plant_other_location_is_a_gap_not_invented(self):
+    def test_example_a_old_plant_other_location(self):
         d, kiln = cement_draft(commissioned="2010-01-01", location="other_area")
         r = evaluate_applicability(CAT, d, AS_OF)
         self.assertEqual(by_rule(r, kiln, "CEM-KILN-PM-OLD-LISTED").applicability, NOT_APPLICABLE)
-        self.assertTrue(any(g["parameter"] == "PM" and g["monitoring_point_id"] == kiln for g in r.gaps))
+        other = by_rule(r, kiln, "CEM-KILN-PM-OLD-OTHER")
+        self.assertEqual((other.applicability, other.requirements[0]["value"]), (APPLICABLE, 30))
+        self.assertFalse(any(g["parameter"] == "PM" and g["monitoring_point_id"] == kiln for g in r.gaps))
+
+    def _nox(self, commissioned, technology=None):
+        d, kiln = cement_draft(commissioned=commissioned)
+        if technology:
+            unit = next(u for u in d["process_units"] if u["process_category"] == "ROTARY_KILN")
+            unit.setdefault("attributes", {})["kiln_technology"] = technology
+        r = evaluate_applicability(CAT, d, AS_OF)
+        nox = [c for c in r.by_point(kiln) if "NOx" in c.parameters]
+        return d, {c.rule_code: c for c in nox}
+
+    def test_nox_by_date_and_kiln_technology(self):
+        _, nox = self._nox("2016-05-01")
+        applicable = {k: c.requirements[0]["value"] for k, c in nox.items() if c.applicability == APPLICABLE}
+        self.assertEqual(applicable, {"CEM-KILN-NOX-NEW": 600})
+        for tech, code, value in [("ilc", "CEM-KILN-NOX-OLD-ILC", 800),
+                                  ("mixed_ilc_slc_sph", "CEM-KILN-NOX-OLD-OTHER", 1000),
+                                  ("slc", "CEM-KILN-NOX-OLD-OTHER", 1000),
+                                  ("without_calciner", "CEM-KILN-NOX-OLD-OTHER", 1000)]:
+            _, nox = self._nox("2010-01-01", tech)
+            applicable = {k: c.requirements[0]["value"] for k, c in nox.items() if c.applicability == APPLICABLE}
+            self.assertEqual(applicable, {code: value}, tech)
+
+    def test_nox_old_plant_asks_kiln_technology(self):
+        d, nox = self._nox("2010-01-01")
+        self.assertEqual(nox["CEM-KILN-NOX-OLD-ILC"].applicability, UNRESOLVED)
+        asked = {q["attribute"] for q in required_attributes(CAT, d, AS_OF)}
+        self.assertIn("kiln_technology", asked)
+        q = next(q for q in required_attributes(CAT, d, AS_OF) if q["attribute"] == "kiln_technology")
+        self.assertEqual(q["scope"], "process_unit")
+
+    def test_nox_commissioned_on_the_boundary_day_matches_no_row(self):
+        # The table says "After 25.08.2014" / "Before 25.08.2014": the day itself is in neither row.
+        _, nox = self._nox("2014-08-25", "ilc")
+        self.assertFalse([k for k, c in nox.items() if c.applicability == APPLICABLE])
 
     def test_example_b_so2_boundaries(self):
         expected = {0.1: "LOW", 0.25: "MID", 0.5: "MID", 0.51: "HIGH"}
@@ -114,18 +147,16 @@ class CementExampleTests(unittest.TestCase):
         so2 = [c for c in r.by_point(kiln) if "SO2" in c.parameters]
         self.assertTrue(all(c.applicability == UNRESOLVED for c in so2))
 
-    def test_example_c_stack_height(self):
-        d, kiln = cement_draft(so2_rate=100, height=50)
-        r = evaluate_applicability(CAT, d, AS_OF)
-        c = by_rule(r, kiln, "CEM-STACK-HEIGHT")
-        self.assertEqual(c.applicability, APPLICABLE)
-        req = c.requirements[0]
-        self.assertAlmostEqual(req["value"], 55.8, places=1)
-        self.assertIn("DOES NOT MEET", req["design_check"]["result"])
-        d2, kiln2 = cement_draft()
-        c2 = by_rule(evaluate_applicability(CAT, d2, AS_OF), kiln2, "CEM-STACK-HEIGHT")
-        self.assertEqual(c2.applicability, UNRESOLVED)
-        self.assertIn("so2_emission_rate_kg_hr", c2.missing_attributes)
+    def test_stack_height_is_not_part_of_the_platform(self):
+        # Only measured emission values are checked; the chimney's height is never asked or assessed.
+        self.assertNotIn("STACK_HEIGHT", CAT.parameters)
+        self.assertNotIn("stack_height_m", CAT.attributes)
+        params = {r["parameter"] for rule in CAT.rules.values() for v in rule["versions"]
+                  for r in v["requirements"]}
+        self.assertNotIn("STACK_HEIGHT", params)
+        d, kiln = cement_draft()
+        asked = {q["attribute"] for q in required_attributes(CAT, d, AS_OF)}
+        self.assertNotIn("so2_emission_rate_kg_hr", asked)
 
     def test_irrelevant_questions_are_not_asked(self):
         d, _ = cement_draft()
@@ -163,7 +194,7 @@ class CementExampleTests(unittest.TestCase):
 
 class ReviewAndExportTests(unittest.TestCase):
     def setUp(self):
-        self.d, self.kiln = cement_draft(pys=0.3, so2_rate=100, height=60)
+        self.d, self.kiln = cement_draft(pys=0.3)
         self.report = evaluate_applicability(CAT, self.d, AS_OF)
 
     def test_confirm_without_ack_and_unresolved_cannot_be_confirmed(self):
@@ -337,7 +368,7 @@ class IndustryFieldsTests(unittest.TestCase):
     def test_fields_follow_the_rules(self):
         from regulatory.fields import industry_fields
         self.assertEqual(industry_fields(CAT, "CEMENT"),
-                         {"plant_category", "plant_commissioning_date", "stack_height_m"})
+                         {"plant_category", "plant_commissioning_date"})
         self.assertEqual(industry_fields(CAT, "SUGAR"), set())
         self.assertEqual(industry_fields(CAT, None), set())
 
@@ -346,16 +377,15 @@ class IndustryFieldsTests(unittest.TestCase):
         from regulatory.fields import industry_fields
         cat = copy.deepcopy(CAT)
         cat.industries["SUGAR"]["onboarding_fields"] = {"show": ["production_capacity"], "hide": []}
-        cat.industries["CEMENT"]["onboarding_fields"] = {"show": [], "hide": ["stack_height_m"]}
+        cat.industries["CEMENT"]["onboarding_fields"] = {"show": [], "hide": ["plant_commissioning_date"]}
         self.assertEqual(industry_fields(cat, "SUGAR"), {"production_capacity"})
-        self.assertNotIn("stack_height_m", industry_fields(cat, "CEMENT"))
+        self.assertNotIn("plant_commissioning_date", industry_fields(cat, "CEMENT"))
 
     def test_hidden_fields_are_not_validated(self):
         from onboarding.validation import validate_step2, validate_step4
         d = new_draft()
         d["industry"].update(industry_code="SUGAR", production_capacity=-5, commissioning_date="not a date")
         d["process_units"], d["monitoring_points"] = suggest_from_industry(d, CAT)
-        d["monitoring_points"][0]["stack_height_m"] = -1
         self.assertEqual([i.message for i in validate_step2(d, CAT) if i.severity == "error"], [])
         self.assertEqual([i.message for i in validate_step4(d, CAT)], [])
         d["industry"]["industry_code"] = "CEMENT"

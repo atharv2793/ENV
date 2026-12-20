@@ -92,6 +92,20 @@ parameters:
       load_follow: true
       o2_correct: true
 
+  Hg:
+    name: Hg
+    label: Mercury
+    unit: mg/Nm3
+    aliases: [hg, mercury]
+    simulation:
+      mode: upper
+      limit_ref: 0.03
+      operating_fraction: 0.5
+      max_fraction: 1.4
+      min_fraction: 0.3
+      load_follow: true
+      o2_correct: false
+
   CO:
     name: CO
     label: Carbon Monoxide

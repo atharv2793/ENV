@@ -1,0 +1,581 @@
+# Coal / lignite based Thermal Power Plants - emission standards.
+# Source: Environment (Protection) Rules 1986, Schedule I, S.No. 25, as substituted by
+#   S.O. 3305(E) 7 Dec 2015, corrected by S.O. 682(E) 7 Mar 2016 (1 Jan 2003 -> 1 Jan 2004),
+#   amended by G.S.R. 593(E) 28 Jun 2018 (6% O2 dry note), G.S.R. 662(E) 19 Oct 2020
+#   (NOx 300 -> 450 for 2004-2016 units), G.S.R. 243(E) 31 Mar 2021 (categories A/B/C,
+#   retirement exemption) and G.S.R. 465(E) 11 Jul 2025 (SO2 applicability by category).
+#
+# status: draft -> transcribed from the gazette PDF; the team checks each row against the
+# source and then changes status to verified (status is a label only; draft rules apply).
+#
+# One rule per row of the gazette table; each unit is a process unit (TPP_UNIT) with its own
+# installation date and MW. Versions keep the history (effective_to is exclusive).
+#
+# Group boundaries are written exactly as the gazette text says:
+#   Group 1 "installed before 31st December, 2003"            -> BEFORE 2003-12-31
+#   Group 2 "installed after 1st January, 2004, upto 31st December, 2016"
+#                                                              -> AFTER 2004-01-01 and BEFORE 2017-01-01
+#   Group 3 "to be installed from 1st January, 2017"          -> ON_OR_AFTER 2017-01-01
+# A unit installed ON 31 Dec 2003 or ON 1 Jan 2004 falls in no group by the literal text, so
+# no rule applies to it: confirm the reading with the authority before changing a boundary.
+#
+# Not encoded here: compliance timelines per category (2022/2023/2024, SO2 2027/2028),
+# Category C stack-height criteria (G.S.R. 742(E) 1990) and environmental compensation.
+
+rules:
+  - rule_code: TPP-PM-G1
+    title: "Coal/lignite TPP unit - Particulate matter (PM), installed before 31 Dec 2003"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [THERMAL_POWER], plant_categories: [COAL_LIGNITE],
+            process_categories: [TPP_UNIT], media: [AIR]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016)"
+        effective_from: 2015-12-07
+        effective_to: 2021-03-31
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: BEFORE, value: 2003-12-31}
+        requirements:
+          - {parameter: PM, kind: limit, operator: LTE, value: 100, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018)"}
+      - version_no: 2
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016); exemption: G.S.R. 243(E) 31 Mar 2021, G.S.R. 465(E) 11 Jul 2025"
+        effective_from: 2021-03-31
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: BEFORE, value: 2003-12-31}
+            - {attribute: tpp_retirement_exemption, op: IS_FALSE}
+        requirements:
+          - {parameter: PM, kind: limit, operator: LTE, value: 100, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018); not applicable to units exempted on ground of retirement"}
+
+  - rule_code: TPP-PM-G2
+    title: "Coal/lignite TPP unit - Particulate matter (PM), installed after 1 Jan 2004 up to 31 Dec 2016"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [THERMAL_POWER], plant_categories: [COAL_LIGNITE],
+            process_categories: [TPP_UNIT], media: [AIR]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016)"
+        effective_from: 2015-12-07
+        effective_to: 2021-03-31
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: AFTER, value: 2004-01-01}
+            - {attribute: unit_installation_date, op: BEFORE, value: 2017-01-01}
+        requirements:
+          - {parameter: PM, kind: limit, operator: LTE, value: 50, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018)"}
+      - version_no: 2
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016); exemption: G.S.R. 243(E) 31 Mar 2021, G.S.R. 465(E) 11 Jul 2025"
+        effective_from: 2021-03-31
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: AFTER, value: 2004-01-01}
+            - {attribute: unit_installation_date, op: BEFORE, value: 2017-01-01}
+            - {attribute: tpp_retirement_exemption, op: IS_FALSE}
+        requirements:
+          - {parameter: PM, kind: limit, operator: LTE, value: 50, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018); not applicable to units exempted on ground of retirement"}
+
+  - rule_code: TPP-PM-G3
+    title: "Coal/lignite TPP unit - Particulate matter (PM), installed from 1 Jan 2017"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [THERMAL_POWER], plant_categories: [COAL_LIGNITE],
+            process_categories: [TPP_UNIT], media: [AIR]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016)"
+        effective_from: 2015-12-07
+        effective_to: 2021-03-31
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: ON_OR_AFTER, value: 2017-01-01}
+        requirements:
+          - {parameter: PM, kind: limit, operator: LTE, value: 30, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018)"}
+      - version_no: 2
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016); exemption: G.S.R. 243(E) 31 Mar 2021, G.S.R. 465(E) 11 Jul 2025"
+        effective_from: 2021-03-31
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: ON_OR_AFTER, value: 2017-01-01}
+            - {attribute: tpp_retirement_exemption, op: IS_FALSE}
+        requirements:
+          - {parameter: PM, kind: limit, operator: LTE, value: 30, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018); not applicable to units exempted on ground of retirement"}
+
+  - rule_code: TPP-NOX-G1
+    title: "Coal/lignite TPP unit - Oxides of nitrogen (NOx), installed before 31 Dec 2003"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [THERMAL_POWER], plant_categories: [COAL_LIGNITE],
+            process_categories: [TPP_UNIT], media: [AIR]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016)"
+        effective_from: 2015-12-07
+        effective_to: 2021-03-31
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: BEFORE, value: 2003-12-31}
+        requirements:
+          - {parameter: NOx, kind: limit, operator: LTE, value: 600, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018)"}
+      - version_no: 2
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016); exemption: G.S.R. 243(E) 31 Mar 2021, G.S.R. 465(E) 11 Jul 2025"
+        effective_from: 2021-03-31
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: BEFORE, value: 2003-12-31}
+            - {attribute: tpp_retirement_exemption, op: IS_FALSE}
+        requirements:
+          - {parameter: NOx, kind: limit, operator: LTE, value: 600, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018); not applicable to units exempted on ground of retirement"}
+
+  - rule_code: TPP-NOX-G3
+    title: "Coal/lignite TPP unit - Oxides of nitrogen (NOx), installed from 1 Jan 2017"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [THERMAL_POWER], plant_categories: [COAL_LIGNITE],
+            process_categories: [TPP_UNIT], media: [AIR]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016)"
+        effective_from: 2015-12-07
+        effective_to: 2021-03-31
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: ON_OR_AFTER, value: 2017-01-01}
+        requirements:
+          - {parameter: NOx, kind: limit, operator: LTE, value: 100, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018)"}
+      - version_no: 2
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016); exemption: G.S.R. 243(E) 31 Mar 2021, G.S.R. 465(E) 11 Jul 2025"
+        effective_from: 2021-03-31
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: ON_OR_AFTER, value: 2017-01-01}
+            - {attribute: tpp_retirement_exemption, op: IS_FALSE}
+        requirements:
+          - {parameter: NOx, kind: limit, operator: LTE, value: 100, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018); not applicable to units exempted on ground of retirement"}
+
+  - rule_code: TPP-HG-G1
+    title: "Coal/lignite TPP unit - Mercury (Hg), installed before 31 Dec 2003, units of 500 MW and above"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [THERMAL_POWER], plant_categories: [COAL_LIGNITE],
+            process_categories: [TPP_UNIT], media: [AIR]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016)"
+        effective_from: 2015-12-07
+        effective_to: 2021-03-31
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: BEFORE, value: 2003-12-31}
+            - {attribute: unit_capacity_mw, op: GTE, value: 500, unit: MW}
+        requirements:
+          - {parameter: Hg, kind: limit, operator: LTE, value: 0.03, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018)"}
+      - version_no: 2
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016); exemption: G.S.R. 243(E) 31 Mar 2021, G.S.R. 465(E) 11 Jul 2025"
+        effective_from: 2021-03-31
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: BEFORE, value: 2003-12-31}
+            - {attribute: unit_capacity_mw, op: GTE, value: 500, unit: MW}
+            - {attribute: tpp_retirement_exemption, op: IS_FALSE}
+        requirements:
+          - {parameter: Hg, kind: limit, operator: LTE, value: 0.03, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018); not applicable to units exempted on ground of retirement"}
+
+  - rule_code: TPP-HG-G2
+    title: "Coal/lignite TPP unit - Mercury (Hg), installed after 1 Jan 2004 up to 31 Dec 2016"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [THERMAL_POWER], plant_categories: [COAL_LIGNITE],
+            process_categories: [TPP_UNIT], media: [AIR]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016)"
+        effective_from: 2015-12-07
+        effective_to: 2021-03-31
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: AFTER, value: 2004-01-01}
+            - {attribute: unit_installation_date, op: BEFORE, value: 2017-01-01}
+        requirements:
+          - {parameter: Hg, kind: limit, operator: LTE, value: 0.03, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018)"}
+      - version_no: 2
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016); exemption: G.S.R. 243(E) 31 Mar 2021, G.S.R. 465(E) 11 Jul 2025"
+        effective_from: 2021-03-31
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: AFTER, value: 2004-01-01}
+            - {attribute: unit_installation_date, op: BEFORE, value: 2017-01-01}
+            - {attribute: tpp_retirement_exemption, op: IS_FALSE}
+        requirements:
+          - {parameter: Hg, kind: limit, operator: LTE, value: 0.03, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018); not applicable to units exempted on ground of retirement"}
+
+  - rule_code: TPP-HG-G3
+    title: "Coal/lignite TPP unit - Mercury (Hg), installed from 1 Jan 2017"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [THERMAL_POWER], plant_categories: [COAL_LIGNITE],
+            process_categories: [TPP_UNIT], media: [AIR]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016)"
+        effective_from: 2015-12-07
+        effective_to: 2021-03-31
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: ON_OR_AFTER, value: 2017-01-01}
+        requirements:
+          - {parameter: Hg, kind: limit, operator: LTE, value: 0.03, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018)"}
+      - version_no: 2
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016); exemption: G.S.R. 243(E) 31 Mar 2021, G.S.R. 465(E) 11 Jul 2025"
+        effective_from: 2021-03-31
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: ON_OR_AFTER, value: 2017-01-01}
+            - {attribute: tpp_retirement_exemption, op: IS_FALSE}
+        requirements:
+          - {parameter: Hg, kind: limit, operator: LTE, value: 0.03, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018); not applicable to units exempted on ground of retirement"}
+
+  - rule_code: TPP-NOX-G2
+    title: "Coal/lignite TPP unit - Oxides of nitrogen (NOx), installed after 1 Jan 2004 up to 31 Dec 2016"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [THERMAL_POWER], plant_categories: [COAL_LIGNITE],
+            process_categories: [TPP_UNIT], media: [AIR]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016)"
+        effective_from: 2015-12-07
+        effective_to: 2020-10-19
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: AFTER, value: 2004-01-01}
+            - {attribute: unit_installation_date, op: BEFORE, value: 2017-01-01}
+        requirements:
+          - {parameter: NOx, kind: limit, operator: LTE, value: 300, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018)"}
+      - version_no: 2
+        status: draft
+        table_ref: "G.S.R. 662(E) 19 Oct 2020 (300 replaced by 450)"
+        effective_from: 2020-10-19
+        effective_to: 2021-03-31
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: AFTER, value: 2004-01-01}
+            - {attribute: unit_installation_date, op: BEFORE, value: 2017-01-01}
+        requirements:
+          - {parameter: NOx, kind: limit, operator: LTE, value: 450, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018)"}
+      - version_no: 3
+        status: draft
+        table_ref: "G.S.R. 662(E) 19 Oct 2020; exemption: G.S.R. 243(E) 31 Mar 2021, G.S.R. 465(E) 11 Jul 2025"
+        effective_from: 2021-03-31
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: AFTER, value: 2004-01-01}
+            - {attribute: unit_installation_date, op: BEFORE, value: 2017-01-01}
+            - {attribute: tpp_retirement_exemption, op: IS_FALSE}
+        requirements:
+          - {parameter: NOx, kind: limit, operator: LTE, value: 450, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018); not applicable to units exempted on ground of retirement"}
+
+  - rule_code: TPP-SO2-G1-LT500
+    title: "Coal/lignite TPP unit - Sulphur dioxide (SO2), installed before 31 Dec 2003, units below 500 MW"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [THERMAL_POWER], plant_categories: [COAL_LIGNITE],
+            process_categories: [TPP_UNIT], media: [AIR]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016)"
+        effective_from: 2015-12-07
+        effective_to: 2021-03-31
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: BEFORE, value: 2003-12-31}
+            - {attribute: unit_capacity_mw, op: LT, value: 500, unit: MW}
+        requirements:
+          - {parameter: SO2, kind: limit, operator: LTE, value: 600, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018)"}
+      - version_no: 2
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016); exemption: G.S.R. 243(E) 31 Mar 2021"
+        effective_from: 2021-03-31
+        effective_to: 2025-07-11
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: BEFORE, value: 2003-12-31}
+            - {attribute: unit_capacity_mw, op: LT, value: 500, unit: MW}
+            - {attribute: tpp_retirement_exemption, op: IS_FALSE}
+        requirements:
+          - {parameter: SO2, kind: limit, operator: LTE, value: 600, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018); not applicable to units exempted on ground of retirement"}
+      - version_no: 3
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016); applicability: G.S.R. 465(E) 11 Jul 2025"
+        effective_from: 2025-07-11
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: BEFORE, value: 2003-12-31}
+            - {attribute: unit_capacity_mw, op: LT, value: 500, unit: MW}
+            - {attribute: tpp_so2_retirement_exemption, op: IS_FALSE}
+            - any:
+                - {attribute: tpp_location_category, op: EQ, value: A}
+                - all:
+                    - {attribute: tpp_location_category, op: EQ, value: B}
+                    - {attribute: tpp_so2_applicable_category_b, op: IS_TRUE}
+        requirements:
+          - {parameter: SO2, kind: limit, operator: LTE, value: 600, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018); Category A: comply by 31 Dec 2027; Category B: when made applicable, from 31 Dec 2028; Category C: not applicable (stack-height criteria instead)"}
+
+  - rule_code: TPP-SO2-G1-GE500
+    title: "Coal/lignite TPP unit - Sulphur dioxide (SO2), installed before 31 Dec 2003, units of 500 MW and above"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [THERMAL_POWER], plant_categories: [COAL_LIGNITE],
+            process_categories: [TPP_UNIT], media: [AIR]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016)"
+        effective_from: 2015-12-07
+        effective_to: 2021-03-31
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: BEFORE, value: 2003-12-31}
+            - {attribute: unit_capacity_mw, op: GTE, value: 500, unit: MW}
+        requirements:
+          - {parameter: SO2, kind: limit, operator: LTE, value: 200, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018)"}
+      - version_no: 2
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016); exemption: G.S.R. 243(E) 31 Mar 2021"
+        effective_from: 2021-03-31
+        effective_to: 2025-07-11
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: BEFORE, value: 2003-12-31}
+            - {attribute: unit_capacity_mw, op: GTE, value: 500, unit: MW}
+            - {attribute: tpp_retirement_exemption, op: IS_FALSE}
+        requirements:
+          - {parameter: SO2, kind: limit, operator: LTE, value: 200, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018); not applicable to units exempted on ground of retirement"}
+      - version_no: 3
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016); applicability: G.S.R. 465(E) 11 Jul 2025"
+        effective_from: 2025-07-11
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: BEFORE, value: 2003-12-31}
+            - {attribute: unit_capacity_mw, op: GTE, value: 500, unit: MW}
+            - {attribute: tpp_so2_retirement_exemption, op: IS_FALSE}
+            - any:
+                - {attribute: tpp_location_category, op: EQ, value: A}
+                - all:
+                    - {attribute: tpp_location_category, op: EQ, value: B}
+                    - {attribute: tpp_so2_applicable_category_b, op: IS_TRUE}
+        requirements:
+          - {parameter: SO2, kind: limit, operator: LTE, value: 200, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018); Category A: comply by 31 Dec 2027; Category B: when made applicable, from 31 Dec 2028; Category C: not applicable (stack-height criteria instead)"}
+
+  - rule_code: TPP-SO2-G2-LT500
+    title: "Coal/lignite TPP unit - Sulphur dioxide (SO2), installed after 1 Jan 2004 up to 31 Dec 2016, units below 500 MW"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [THERMAL_POWER], plant_categories: [COAL_LIGNITE],
+            process_categories: [TPP_UNIT], media: [AIR]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016)"
+        effective_from: 2015-12-07
+        effective_to: 2021-03-31
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: AFTER, value: 2004-01-01}
+            - {attribute: unit_installation_date, op: BEFORE, value: 2017-01-01}
+            - {attribute: unit_capacity_mw, op: LT, value: 500, unit: MW}
+        requirements:
+          - {parameter: SO2, kind: limit, operator: LTE, value: 600, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018)"}
+      - version_no: 2
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016); exemption: G.S.R. 243(E) 31 Mar 2021"
+        effective_from: 2021-03-31
+        effective_to: 2025-07-11
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: AFTER, value: 2004-01-01}
+            - {attribute: unit_installation_date, op: BEFORE, value: 2017-01-01}
+            - {attribute: unit_capacity_mw, op: LT, value: 500, unit: MW}
+            - {attribute: tpp_retirement_exemption, op: IS_FALSE}
+        requirements:
+          - {parameter: SO2, kind: limit, operator: LTE, value: 600, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018); not applicable to units exempted on ground of retirement"}
+      - version_no: 3
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016); applicability: G.S.R. 465(E) 11 Jul 2025"
+        effective_from: 2025-07-11
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: AFTER, value: 2004-01-01}
+            - {attribute: unit_installation_date, op: BEFORE, value: 2017-01-01}
+            - {attribute: unit_capacity_mw, op: LT, value: 500, unit: MW}
+            - {attribute: tpp_so2_retirement_exemption, op: IS_FALSE}
+            - any:
+                - {attribute: tpp_location_category, op: EQ, value: A}
+                - all:
+                    - {attribute: tpp_location_category, op: EQ, value: B}
+                    - {attribute: tpp_so2_applicable_category_b, op: IS_TRUE}
+        requirements:
+          - {parameter: SO2, kind: limit, operator: LTE, value: 600, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018); Category A: comply by 31 Dec 2027; Category B: when made applicable, from 31 Dec 2028; Category C: not applicable (stack-height criteria instead)"}
+
+  - rule_code: TPP-SO2-G2-GE500
+    title: "Coal/lignite TPP unit - Sulphur dioxide (SO2), installed after 1 Jan 2004 up to 31 Dec 2016, units of 500 MW and above"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [THERMAL_POWER], plant_categories: [COAL_LIGNITE],
+            process_categories: [TPP_UNIT], media: [AIR]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016)"
+        effective_from: 2015-12-07
+        effective_to: 2021-03-31
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: AFTER, value: 2004-01-01}
+            - {attribute: unit_installation_date, op: BEFORE, value: 2017-01-01}
+            - {attribute: unit_capacity_mw, op: GTE, value: 500, unit: MW}
+        requirements:
+          - {parameter: SO2, kind: limit, operator: LTE, value: 200, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018)"}
+      - version_no: 2
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016); exemption: G.S.R. 243(E) 31 Mar 2021"
+        effective_from: 2021-03-31
+        effective_to: 2025-07-11
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: AFTER, value: 2004-01-01}
+            - {attribute: unit_installation_date, op: BEFORE, value: 2017-01-01}
+            - {attribute: unit_capacity_mw, op: GTE, value: 500, unit: MW}
+            - {attribute: tpp_retirement_exemption, op: IS_FALSE}
+        requirements:
+          - {parameter: SO2, kind: limit, operator: LTE, value: 200, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018); not applicable to units exempted on ground of retirement"}
+      - version_no: 3
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016); applicability: G.S.R. 465(E) 11 Jul 2025"
+        effective_from: 2025-07-11
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: AFTER, value: 2004-01-01}
+            - {attribute: unit_installation_date, op: BEFORE, value: 2017-01-01}
+            - {attribute: unit_capacity_mw, op: GTE, value: 500, unit: MW}
+            - {attribute: tpp_so2_retirement_exemption, op: IS_FALSE}
+            - any:
+                - {attribute: tpp_location_category, op: EQ, value: A}
+                - all:
+                    - {attribute: tpp_location_category, op: EQ, value: B}
+                    - {attribute: tpp_so2_applicable_category_b, op: IS_TRUE}
+        requirements:
+          - {parameter: SO2, kind: limit, operator: LTE, value: 200, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018); Category A: comply by 31 Dec 2027; Category B: when made applicable, from 31 Dec 2028; Category C: not applicable (stack-height criteria instead)"}
+
+  - rule_code: TPP-SO2-G3
+    title: "Coal/lignite TPP unit - Sulphur dioxide (SO2), installed from 1 Jan 2017"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [THERMAL_POWER], plant_categories: [COAL_LIGNITE],
+            process_categories: [TPP_UNIT], media: [AIR]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016)"
+        effective_from: 2015-12-07
+        effective_to: 2021-03-31
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: ON_OR_AFTER, value: 2017-01-01}
+        requirements:
+          - {parameter: SO2, kind: limit, operator: LTE, value: 100, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018)"}
+      - version_no: 2
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016); exemption: G.S.R. 243(E) 31 Mar 2021"
+        effective_from: 2021-03-31
+        effective_to: 2025-07-11
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: ON_OR_AFTER, value: 2017-01-01}
+            - {attribute: tpp_retirement_exemption, op: IS_FALSE}
+        requirements:
+          - {parameter: SO2, kind: limit, operator: LTE, value: 100, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018); not applicable to units exempted on ground of retirement"}
+      - version_no: 3
+        status: draft
+        table_ref: "S.O. 3305(E) 7 Dec 2015, Sch. I S.No. 25 (corrigendum S.O. 682(E) 7 Mar 2016); applicability: G.S.R. 465(E) 11 Jul 2025"
+        effective_from: 2025-07-11
+        conditions:
+          all:
+            - {attribute: unit_installation_date, op: ON_OR_AFTER, value: 2017-01-01}
+            - {attribute: tpp_so2_retirement_exemption, op: IS_FALSE}
+            - any:
+                - {attribute: tpp_location_category, op: EQ, value: A}
+                - all:
+                    - {attribute: tpp_location_category, op: EQ, value: B}
+                    - {attribute: tpp_so2_applicable_category_b, op: IS_TRUE}
+        requirements:
+          - {parameter: SO2, kind: limit, operator: LTE, value: 100, unit: mg/Nm3,
+             notes: "Corrected to 6% O2, dry basis (note to S.No. 25, G.S.R. 593(E) 28 Jun 2018); Category A: comply by 31 Dec 2027; Category B: when made applicable, from 31 Dec 2028; Category C: not applicable (stack-height criteria instead)"}

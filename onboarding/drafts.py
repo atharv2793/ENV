@@ -120,7 +120,6 @@ def draft_from_site(site_path, catalogue) -> dict:
                 mps.append({"monitoring_point_id": ch.station_id, "name": ch.process or ch.station_id,
                             "medium": medium, "point_type": "stack" if medium == "AIR" else "outlet",
                             "process_unit_id": pu_by_name[pname], "location": "",
-                            "stack_height_m": None, "stack_diameter_m": None,
                             "discharge_destination": "",
                             "monitoring_method": "CEMS" if medium == "AIR" else "OCEMS",
                             "attributes": {}})

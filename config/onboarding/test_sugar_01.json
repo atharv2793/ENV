@@ -76,8 +76,6 @@
       "point_type": "stack",
       "process_unit_id": "STACK_2",
       "location": "",
-      "stack_height_m": null,
-      "stack_diameter_m": null,
       "discharge_destination": "",
       "monitoring_method": "CEMS",
       "attributes": {}
@@ -89,8 +87,6 @@
       "point_type": "outlet",
       "process_unit_id": "EFFLUENT_TREATMENT_PLANT",
       "location": "",
-      "stack_height_m": null,
-      "stack_diameter_m": null,
       "discharge_destination": "",
       "monitoring_method": "OCEMS",
       "attributes": {

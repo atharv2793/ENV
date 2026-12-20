@@ -60,18 +60,6 @@ onboarding:
     capacity: null
     capacity_unit: ''
     attributes: {}
-  - process_unit_id: CLINKER_COOLER
-    process_category: CLINKER_COOLER
-    name: Clinker cooler
-    capacity: null
-    capacity_unit: ''
-    attributes: {}
-  - process_unit_id: COAL_MILL
-    process_category: COAL_MILL
-    name: Coal mill
-    capacity: null
-    capacity_unit: ''
-    attributes: {}
   monitoring_points:
   - monitoring_point_id: KILN_MAIN_STACK
     name: Kiln main stack
@@ -79,36 +67,9 @@ onboarding:
     point_type: stack
     process_unit_id: ROTARY_KILN
     location: ''
-    stack_height_m: 60
-    stack_diameter_m: null
     discharge_destination: ''
     monitoring_method: CEMS
-    attributes:
-      so2_emission_rate_kg_hr: 50
-  - monitoring_point_id: COOLER_STACK
-    name: Cooler stack
-    medium: AIR
-    point_type: stack
-    process_unit_id: CLINKER_COOLER
-    location: ''
-    stack_height_m: 35
-    stack_diameter_m: null
-    discharge_destination: ''
-    monitoring_method: CEMS
-    attributes:
-      so2_emission_rate_kg_hr: 5
-  - monitoring_point_id: COAL_MILL_STACK
-    name: Coal mill stack
-    medium: AIR
-    point_type: stack
-    process_unit_id: COAL_MILL
-    location: ''
-    stack_height_m: 35
-    stack_diameter_m: null
-    discharge_destination: ''
-    monitoring_method: CEMS
-    attributes:
-      so2_emission_rate_kg_hr: 5
+    attributes: {}
   devices:
   - device_id: DAS
     name: Factory DAS
@@ -215,117 +176,6 @@ onboarding:
     references:
       clause_ref: null
       table_ref: TO VERIFY
-      page_ref: null
-      publication_date: null
-      reviewed_by: null
-      reviewed_at: null
-    confirmed_by: R
-    confirmed_at: '2026-12-18T09:37:04+00:00'
-  - assignment_id: KILN_MAIN_STACK|CEM-STACK-HEIGHT|v1|R1
-    monitoring_point_id: KILN_MAIN_STACK
-    parameter: STACK_HEIGHT
-    rule_code: CEM-STACK-HEIGHT
-    version_no: 1
-    verification_status: illustrative
-    authority_level: central_statutory
-    requirement:
-      kind: calculated
-      operator: GTE
-      value: 45.3
-      min: null
-      max: null
-      min_inclusive: true
-      max_inclusive: true
-      unit: m
-      averaging_period: null
-      reference_conditions: &id001 {}
-      monitoring_method: null
-      limit_text: ≥ 45.3 m
-      requirement_type: calculated requirement
-    condition_text: point_type = stack
-    source:
-      source_id: CEMENT_STANDARDS_ILLUSTRATIVE
-      title: Cement plant emission standards (illustrative transcription for design
-        validation)
-      reference_no: TO VERIFY
-      url: null
-    references:
-      clause_ref: TO VERIFY
-      table_ref: null
-      page_ref: null
-      publication_date: null
-      reviewed_by: null
-      reviewed_at: null
-    confirmed_by: R
-    confirmed_at: '2026-12-18T09:37:04+00:00'
-  - assignment_id: COOLER_STACK|CEM-STACK-HEIGHT|v1|R1
-    monitoring_point_id: COOLER_STACK
-    parameter: STACK_HEIGHT
-    rule_code: CEM-STACK-HEIGHT
-    version_no: 1
-    verification_status: illustrative
-    authority_level: central_statutory
-    requirement:
-      kind: calculated
-      operator: GTE
-      value: 30.0
-      min: null
-      max: null
-      min_inclusive: true
-      max_inclusive: true
-      unit: m
-      averaging_period: null
-      reference_conditions: *id001
-      monitoring_method: null
-      limit_text: ≥ 30 m
-      requirement_type: calculated requirement
-    condition_text: point_type = stack
-    source:
-      source_id: CEMENT_STANDARDS_ILLUSTRATIVE
-      title: Cement plant emission standards (illustrative transcription for design
-        validation)
-      reference_no: TO VERIFY
-      url: null
-    references:
-      clause_ref: TO VERIFY
-      table_ref: null
-      page_ref: null
-      publication_date: null
-      reviewed_by: null
-      reviewed_at: null
-    confirmed_by: R
-    confirmed_at: '2026-12-18T09:37:04+00:00'
-  - assignment_id: COAL_MILL_STACK|CEM-STACK-HEIGHT|v1|R1
-    monitoring_point_id: COAL_MILL_STACK
-    parameter: STACK_HEIGHT
-    rule_code: CEM-STACK-HEIGHT
-    version_no: 1
-    verification_status: illustrative
-    authority_level: central_statutory
-    requirement:
-      kind: calculated
-      operator: GTE
-      value: 30.0
-      min: null
-      max: null
-      min_inclusive: true
-      max_inclusive: true
-      unit: m
-      averaging_period: null
-      reference_conditions: *id001
-      monitoring_method: null
-      limit_text: ≥ 30 m
-      requirement_type: calculated requirement
-    condition_text: point_type = stack
-    source:
-      source_id: CEMENT_STANDARDS_ILLUSTRATIVE
-      title: Cement plant emission standards (illustrative transcription for design
-        validation)
-      reference_no: TO VERIFY
-      url: null
-    references:
-      clause_ref: TO VERIFY
-      table_ref: null
       page_ref: null
       publication_date: null
       reviewed_by: null

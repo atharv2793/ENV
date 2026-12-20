@@ -58,8 +58,6 @@ onboarding:
     location: 8 m north of secondary crusher
     monitoring_method: CEMS
     attributes: {}
-    stack_height_m: null
-    stack_diameter_m: null
     discharge_destination: null
   devices:
   - device_id: DAS

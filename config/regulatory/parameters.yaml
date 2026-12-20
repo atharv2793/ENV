@@ -2,11 +2,8 @@
 # are read from config/compliance/parameters.yaml; entries here extend that catalogue.
 #
 # kind: measured | physical (a requirement on equipment, not a CEMS/OCEMS channel)
+#
+# Stack height (STACK_HEIGHT) was removed: the platform checks emission values against limits
+# only; the chimney's physical height is a consent / construction matter, not monitored data.
 
-parameters:
-  STACK_HEIGHT:
-    name: STACK_HEIGHT
-    label: "Stack height"
-    unit: m
-    kind: physical
-    aliases: [stack_height, stack height, chimney height]
+parameters: {}

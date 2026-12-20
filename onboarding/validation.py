@@ -179,18 +179,6 @@ def validate_step4(draft: dict, catalogue=None) -> list[Issue]:
                                          f"{POINT_TYPES[m['medium']]} for {m['medium']}"))
         if m.get("process_unit_id") not in pu_ids:
             out.append(Issue(4, "error", f"Monitoring point {mid}: process unit '{m.get('process_unit_id')}' does not exist"))
-        for key, label in (("stack_height_m", "stack height"), ("stack_diameter_m", "stack diameter")):
-            if key not in fields:
-                continue
-            try:
-                v = to_number(m.get(key))
-                if v is not None and v <= 0:
-                    out.append(Issue(4, "error", f"Monitoring point {mid}: {label} must be positive"))
-            except ValueError as exc:
-                out.append(Issue(4, "error", f"Monitoring point {mid}: {label} {exc}"))
-        if "stack_height_m" in fields and m.get("medium") == "AIR" and m.get("point_type") == "stack" \
-                and _blank(m.get("stack_height_m")):
-            out.append(Issue(4, "warning", f"Stack {mid}: stack height is empty"))
         if "discharge_destination" in fields and m.get("medium") == "EFFLUENT" \
                 and _blank(m.get("discharge_destination")):
             out.append(Issue(4, "warning", f"Outlet {mid}: discharge destination is empty"))

@@ -15,14 +15,21 @@ reports keep the old value) and run `python -m regulatory.rule_validator`.
 | `industries.yaml` | Industry categories, plant categories, process-unit/monitoring-point *suggestions* |
 | `process_categories.yaml` | Process / technology master (rotary kiln, boiler, ETP, ...) |
 | `attributes.yaml` | Factory attributes that rules may test (scope, type, unit, options) |
-| `parameters.yaml` | Extra parameters/requirements not in `config/compliance/parameters.yaml` (e.g. stack height) |
+| `parameters.yaml` | Extra parameters/requirements not in `config/compliance/parameters.yaml` (currently none) |
 | `precedence.yaml` | Reviewed precedence policies for overlapping requirements (empty by default) |
 | `rules/*.yaml` | Compliance rules with versions, conditions, limits and calculations |
 
 SUGAR / DISTILLERY / STEEL limits are in `rules/rules_sugar.yaml`, `rules_distillery.yaml`
 and `rules_steel.yaml` (moved from the removed `config/compliance/industries.yaml`, rule
-codes unchanged) with status `legacy_unverified`. Cement examples are in
-`rules/cement_illustrative.yaml`.
+codes unchanged) with status `legacy_unverified`. CEMENT limits
+(rotary kiln without co-processing: PM by commissioning date and location, SO2 by limestone
+pyritic sulphur, NOx by commissioning date and kiln technology; CPCB CEMS Guidelines S.No. 2)
+are in `rules/rules_cement.yaml` with status `draft`.
+
+Coal / lignite THERMAL_POWER limits (EP Rules Sch. I S.No. 25: PM, SO2, NOx, Hg by unit
+installation date and MW, SO2 applicability by location category A/B/C, retirement
+exemptions) are in `rules/rules_thermal_power.yaml` with status `draft`. Each generating unit
+is a `TPP_UNIT` process unit with its own installation date and capacity.
 
 ## Rule status
 
@@ -42,9 +49,13 @@ never implied.
 
 ## Calculations
 
-Formula requirements (e.g. stack height) name an approved implementation in
-`regulatory/calculations.py` (`power_law_v1`, `fixed_minimum_v1`) and supply typed
-constants and inputs. Formula strings are documentation only and are never executed.
+Formula requirements name an approved implementation in `regulatory/calculations.py`
+(`power_law_v1`, `fixed_minimum_v1`) and supply typed constants and inputs. Formula strings
+are documentation only and are never executed. No rule uses a formula at present.
+
+Stack height is not part of the platform: it checks measured emission values against
+limits, and a chimney's physical height (a consent / construction matter) is never asked,
+calculated or assessed.
 
 ## Authority levels
 
@@ -58,9 +69,9 @@ unless a reviewed policy in `precedence.yaml` says how.
 Steps 2-4 show an optional field only when a rule of the selected industry uses it
 (`regulatory/fields.py`): plant category (rule scope), commissioning date, production
 capacity, process capacity, discharge destination (rule conditions or calculation
-inputs), stack height (stack-height rules). Stack diameter is never needed by a rule.
+inputs).
 Example: Stone Crushing (one SPM limit, no conditions) asks for none of them; Cement asks
-for plant category, commissioning date and stack height.
+for plant category and commissioning date.
 
 Force a field on or off per industry in `industries.yaml`:
 
@@ -72,4 +83,4 @@ Force a field on or off per industry in `industries.yaml`:
 ```
 
 Allowed names: plant_category, plant_commissioning_date, production_capacity,
-process_capacity, stack_height_m, stack_diameter_m, discharge_destination.
+process_capacity, discharge_destination.

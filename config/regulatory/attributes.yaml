@@ -18,7 +18,6 @@ attributes:
   medium:                   {label: "Monitoring medium", scope: monitoring_point, data_type: category, builtin: true, captured_in: "Step 4",
                              options: [AIR, EFFLUENT]}
   point_type:               {label: "Monitoring point type", scope: monitoring_point, data_type: category, builtin: true, captured_in: "Step 4"}
-  stack_height_m:           {label: "Stack height", unit: m, scope: monitoring_point, data_type: number, builtin: true, captured_in: "Step 4"}
   discharge_destination:    {label: "Discharge destination", scope: monitoring_point, data_type: category, builtin: true, captured_in: "Step 4"}
 
   # ---- rule-specific (asked in Step 5 only when a candidate rule needs it) ------
@@ -28,8 +27,8 @@ attributes:
     data_type: category
     options:
       - {value: critically_polluted_area, label: "Critically polluted area"}
-      - {value: urban_population_over_1_lakh, label: "Urban area with population above 1 lakh"}
-      - {value: other_area, label: "Other area"}
+      - {value: urban_population_over_1_lakh, label: "Urban centre with population above 1 lakh, or within 5 km of its periphery"}
+      - {value: other_area, label: "Other than critically polluted area or urban centres"}
     help: "Classification of the plant location as used by the applicable standard."
 
   limestone_pyritic_sulphur_pct:
@@ -41,13 +40,16 @@ attributes:
     max: 100
     help: "Pyritic sulphur content of the limestone used (percent by weight), from lab analysis."
 
-  so2_emission_rate_kg_hr:
-    label: "SO2 emission rate through this stack"
-    unit: "kg/h"
-    scope: monitoring_point
-    data_type: number
-    min: 0
-    help: "Emission rate used as input to the stack-height formula."
+  kiln_technology:
+    label: "Kiln technology"
+    scope: process_unit
+    data_type: category
+    options:
+      - {value: ilc, label: "ILC (in-line calciner)"}
+      - {value: mixed_ilc_slc_sph, label: "Mixed ILC/SLC with suspension pre-heater"}
+      - {value: slc, label: "SLC (separate-line calciner) alone"}
+      - {value: without_calciner, label: "Without calciner"}
+    help: "Calciner / pre-heater technology of this rotary kiln. Selects the NOx limit for plants commissioned before 25.08.2014 (CPCB CEMS Guidelines, S.No. 2)."
 
   # ---- used by SUGAR / DISTILLERY / STEEL rules (moved from config/compliance/industries.yaml) ----
   area_category:
@@ -106,3 +108,41 @@ attributes:
     - Land
     - Sea
     - Public Sewer
+
+  # ---- used by THERMAL_POWER rules (EP Rules Schedule I, S.No. 25) ----
+  unit_installation_date:
+    label: "Unit installation date"
+    scope: process_unit
+    data_type: date
+    help: "Date this generating unit was installed. Selects the emission-standard group (S.O. 3305(E), 7 Dec 2015, as corrected by S.O. 682(E), 7 Mar 2016)."
+  unit_capacity_mw:
+    label: "Unit generating capacity"
+    unit: MW
+    scope: process_unit
+    data_type: number
+    min: 0
+    help: "Capacity of this generating unit in MW (not the whole plant). Decides SO2 (below 500 MW / 500 MW and above) and Hg for older units."
+  tpp_location_category:
+    label: "TPP location category"
+    scope: site
+    data_type: category
+    options:
+      - {value: A, label: "A - within 10 km of NCR or a million-plus city (Census 2011)"}
+      - {value: B, label: "B - within 10 km of a Critically Polluted Area or Non-attainment city (CPCB)"}
+      - {value: C, label: "C - other locations"}
+    help: "Category assigned by the CPCB task force (G.S.R. 243(E) 2021, G.S.R. 465(E) 2025)."
+  tpp_so2_applicable_category_b:
+    label: "SO2 standard made applicable to this unit (Category B only)"
+    scope: process_unit
+    data_type: boolean
+    help: "Category B plants only: 'yes' if the Central Government (EAC review) or the environmental clearance has made the SO2 standard applicable to this unit. Ignored for Category A and C."
+  tpp_retirement_exemption:
+    label: "Exempt from PM / NOx / Hg standards on ground of retirement"
+    scope: process_unit
+    data_type: boolean
+    help: "'yes' only if the unit is declared to retire before the date in the notification and the undertaking has been submitted to CPCB and CEA (G.S.R. 243(E) 2021, G.S.R. 465(E) 2025)."
+  tpp_so2_retirement_exemption:
+    label: "Exempt from SO2 standard on ground of retirement (before 31 Dec 2030)"
+    scope: process_unit
+    data_type: boolean
+    help: "'yes' only if the unit is declared to retire before 31 Dec 2030 and the undertaking has been submitted to CPCB and CEA (G.S.R. 465(E), 11 Jul 2025)."

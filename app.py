@@ -1,4 +1,4 @@
-"""Unified OCEMS Console: Onboarding, Register Scanner, Collector Control, Live Monitor, and Reports.
+"""Unified OCEMS Console: Onboarding, Register Scanner, Collector Control, Live Monitor, Reports, Dashboard.
 
     streamlit run app.py
 """
@@ -15,6 +15,7 @@ import streamlit as st
 
 from common.device_profile import list_site_paths, load_site_profile, site_label
 from tools.collector_ui import page_collector_control
+from tools.dashboard import page_dashboard
 from tools.onboarding_ui import page_onboarding, page_scanner
 from tools.process_control import collector_status, running_simulators_count
 from tools.receiver_ui import render_page
@@ -26,6 +27,7 @@ PAGES = [
     "3. Collector & Simulator",
     "4. Live Monitor & DB",
     "5. Compliance Reports",
+    "6. Environmental Dashboard",
 ]
 
 
@@ -82,8 +84,10 @@ def main() -> None:
         page_collector_control()
     elif page == PAGES[3]:
         _page_live_monitor()
-    else:
+    elif page == PAGES[4]:
         page_reports()
+    else:
+        page_dashboard()
 
 
 if __name__ == "__main__":

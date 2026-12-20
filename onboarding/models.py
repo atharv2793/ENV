@@ -129,8 +129,7 @@ def suggest_from_industry(draft: dict, catalogue) -> tuple[list, list]:
             mps.append({
                 "monitoring_point_id": mp_id, "name": pt.get("name") or mp_id,
                 "medium": pt.get("medium") or "AIR", "point_type": pt.get("point_type") or "stack",
-                "process_unit_id": pu_id, "location": "", "stack_height_m": None,
-                "stack_diameter_m": None, "discharge_destination": "",
+                "process_unit_id": pu_id, "location": "", "discharge_destination": "",
                 "monitoring_method": "CEMS" if (pt.get("medium") or "AIR") == "AIR" else "OCEMS",
                 "attributes": {},
             })
@@ -145,7 +144,7 @@ def blank_process_unit(existing=()) -> dict:
 def blank_monitoring_point(existing=(), process_unit_id: str = "") -> dict:
     return {"monitoring_point_id": slug_id("MP", existing), "name": "", "medium": "AIR",
             "point_type": "stack", "process_unit_id": process_unit_id, "location": "",
-            "stack_height_m": None, "stack_diameter_m": None, "discharge_destination": "",
+            "discharge_destination": "",
             "monitoring_method": "CEMS", "attributes": {}}
 
 

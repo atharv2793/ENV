@@ -6,8 +6,6 @@
 
 process_categories:
   ROTARY_KILN:      {name: "Rotary kiln", media: [AIR], point_types: [stack]}
-  CLINKER_COOLER:   {name: "Clinker cooler", media: [AIR], point_types: [stack]}
-  COAL_MILL:        {name: "Coal mill", media: [AIR], point_types: [stack]}
   CEMENT_MILL:      {name: "Cement mill", media: [AIR], point_types: [stack]}
   RAW_MILL:         {name: "Raw mill", media: [AIR], point_types: [stack]}
   BOILER:           {name: "Boiler", media: [AIR], point_types: [stack]}
@@ -61,3 +59,9 @@ process_categories:
     - outlet
     industries:
     - STEEL
+  # ---- Thermal power (coal / lignite) ----
+  TPP_UNIT:
+    name: "Coal / lignite generating unit (boiler)"
+    media: [AIR]
+    point_types: [stack]
+    industries: [THERMAL_POWER]

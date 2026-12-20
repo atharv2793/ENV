@@ -201,8 +201,7 @@ def persist_activation(conn, *, draft: dict, catalogue, assignments: list[dict],
             pu_ids[pu["process_unit_id"]] = cur.fetchone()[0]
         mp_ids = {}
         for mp in draft["monitoring_points"]:
-            meta = {k: mp.get(k) for k in ("location", "stack_height_m", "stack_diameter_m",
-                                           "discharge_destination", "monitoring_method")}
+            meta = {k: mp.get(k) for k in ("location", "discharge_destination", "monitoring_method")}
             cur.execute(
                 """INSERT INTO monitoring_points (site_id, process_unit_id, code, name, point_type, medium,
                        metadata, attributes, updated_at) VALUES (%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb, now())

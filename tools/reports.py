@@ -209,6 +209,20 @@ def fetch_report_data(db_dsn: str, profile: SiteProfile, start_day: date, end_da
     return readings_df, station_labels
 
 
+def available_data_range(db_dsn: str, profile: SiteProfile, granularity: str) -> tuple[date, date] | None:
+    """First and last local date that has values for this site (for the 'no data' hint)."""
+    import psycopg
+
+    table, ts = (("das_block_values", "block_start") if granularity.startswith("15-minute")
+                 else ("minute_values", "minute_ts"))
+    sql = (f"SELECT MIN(({ts} AT TIME ZONE %(tz)s)::date), MAX(({ts} AT TIME ZONE %(tz)s)::date) "
+           f"FROM {table} WHERE site_id = %(site_id)s")
+    with psycopg.connect(db_dsn, connect_timeout=4) as conn, conn.cursor() as cur:
+        cur.execute(sql, {"tz": profile.timezone, "site_id": profile.site_id})
+        first, last = cur.fetchone()
+    return None if first is None else (first, last)
+
+
 def build_report_tables(readings_df: pd.DataFrame, profile: SiteProfile, site_meta: dict,
                         station_labels: dict, site_path=None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Attach compliance limits, classify exceedances, and compute per-parameter summary."""
@@ -352,8 +366,18 @@ def page_reports() -> None:
                                                 resolve_site_path(choice))
 
     if detail_df.empty:
-        st.info("No data recorded in PostgreSQL for this site and date range yet. "
-                "(Note: 15-minute blocks appear after the first 15-min boundary; try '1-minute values' if you just started.)")
+        try:
+            available = available_data_range(db_dsn, profile, granularity)
+        except Exception:
+            available = None
+        kind = "15-minute" if granularity.startswith("15-minute") else "1-minute"
+        if available:
+            st.info(f"No {kind} values between {start_day} and {end_day}. This site has {kind} values "
+                    f"from **{available[0]}** to **{available[1]}**: change 'From date' / 'To date'.")
+        else:
+            st.info(f"No {kind} values recorded for this site yet. "
+                    "(15-minute blocks appear after the first 15-min boundary; try '1-minute values' "
+                    "if the collector just started.)")
         return
 
     stations_filter = ["All"] + sorted(detail_df["Station"].unique().tolist())

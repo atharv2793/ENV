@@ -4,18 +4,19 @@ Regulatory data names an implementation by id and supplies typed constants and
 inputs; it never contains a formula string that is executed. Adding a formula means
 adding a reviewed function here and registering it with an id and version.
 
-Example rule data (stack height, illustrative):
+No catalogue rule uses a calculation at present (the stack-height rule was removed: the
+platform checks measured emission values only). Example rule data (illustrative):
 
     calculation:
       implementation: power_law_v1
       inputs:
         - key: Q
-          attribute: so2_emission_rate_kg_hr
-          unit: kg/h
+          attribute: <a site attribute>
+          unit: <its unit>
       constants: {coefficient: 14, exponent: 0.3, floor: 30}
-      output_unit: m
+      output_unit: <unit>
       rounding: {mode: ceil, decimals: 1}
-      formula_text: "H = 14 × Q^0.3, minimum 30 m"
+      formula_text: "Y = 14 × Q^0.3, minimum 30"
 """
 from __future__ import annotations
 

@@ -50,6 +50,7 @@ class ChannelLimit:
     version_no: int | None = None
     verification_status: str = ""
     limit_text: str = ""
+    averaging_period: str = ""     # as written in the catalogue rule; "" = not specified
     note: str = ""
 
     def to_dict(self) -> dict:
@@ -77,7 +78,8 @@ def _from_requirement(req: dict, rule_code: str, version: dict | None, source: s
         min=lo, max=hi, min_inclusive=lo_inc, max_inclusive=hi_inc, unit=str(req.get("unit") or ""),
         source=source, source_label=label, rule_code=rule_code,
         version_no=(int(version["version_no"]) if version else None),
-        verification_status=str((version or {}).get("status") or ""), limit_text=limit_text(req))
+        verification_status=str((version or {}).get("status") or ""), limit_text=limit_text(req),
+        averaging_period=str(req.get("averaging_period") or ""))
 
 
 def _status_suffix(status: str) -> str:

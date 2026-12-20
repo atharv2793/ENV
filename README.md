@@ -65,6 +65,10 @@ No Python changes are needed for a standard DAS or state.
         ├── new_site.py              quick read-only live check
         ├── onboarding_ui.py         factory wizard + register scanner
         ├── receiver_ui.py           read-only console (DAS + database)
+        ├── reports.py               compliance report (on screen)
+        ├── dashboard.py             environmental dashboard: air + water, period + year-on-year
+        ├── dashboard_data.py        dashboard calculations (daily averages, capture, mass, volume)
+        ├── seed_demo_history.py     TEST DATA ONLY: simulated history for the dashboard
         └── verify_queries.sql       PGAdmin checks
 
 ## Setup
@@ -125,7 +129,7 @@ regulatory master data (`config/regulatory/`, see its README), device configurat
 | 1 Company & factory | company_id, site_id, address, state rules file, authority, identifiers, consents |
 | 2 Industry & plant | industry, plant category, capacity, commissioning date |
 | 3 Processes | process units (`process_unit_id`, category, capacity); industry templates are only suggestions |
-| 4 Monitoring points | stacks / outlets with a stable `monitoring_point_id`, process unit, stack height, discharge |
+| 4 Monitoring points | stacks / outlets with a stable `monitoring_point_id`, process unit, discharge |
 | 5 Applicability info | only the attributes that candidate rules reference (e.g. location category, pyritic sulphur %) |
 | 6 Applicable standards | engine result per point: APPLICABLE / UNRESOLVED / not applicable, limit, averaging, version, matched conditions, conflicts, gaps; an authorised reviewer confirms, rejects or defers each one |
 | 7 Devices & mappings | devices, channels (addresses from vendor document or register scan; synthetic layout only on simulated devices), channel → monitoring point + parameter |
@@ -193,6 +197,53 @@ The same checks are available from the command line:
 Exit code 0 means the DAS is readable and usable values match the site file. Visit
 `station_metadata` for the labels (always from the labels typed in the site file during
 onboarding; they are never read from DAS registers).
+
+## Environmental dashboard (env-16)
+
+`streamlit run app.py` -> **6. Environmental Dashboard**. Built only from the DAS 15-minute
+values (`das_block_values`); limits only from the regulatory catalogue.
+
+**Air and water are reported separately.** Each channel's station type decides its medium:
+`STACK` = air, `EFFLUENT` = water (ETP outlet). A site with both (e.g. a sugar mill: boiler
+stack + ETP) gets an **Air (Stack) | Water (Effluent / ETP)** switch; a site with one medium
+shows it directly. Results of the two media never share a card, table or chart.
+
+| | Air (Stack) | Water (Effluent / ETP) |
+|---|---|---|
+| Mass | tonnes (`mg/Nm3` x `Nm3/h`) | pollution load in **kg** (`mg/L` x `m3/h`, `m3/d`, `KLD`, `MLD`) |
+| Volume | - | **effluent discharged (m3)** = sum of valid 15-min flow values x 15 min |
+| Range limits (pH) | - | lowest and highest 15-min values with their times; a value below the range is a breach just like one above it; chart shows each day's lowest-highest band |
+
+Load and volume need a FLOW channel at the ETP outlet; without one the dashboard says so
+and shows quality only.
+
+- **Period report** (any From-To range of months; one month = monthly report): headline
+  cards (period average green/red against the limit, peak with its time, 15-minute values
+  above the limit), summary table, year-wise (financial years) and month-wise tables when
+  the range spans them, charts per parameter (daily peak bars + daily average line + limit,
+  monthly averages, same month year by year, yearly average with % change, 15-minute values
+  above limit per month), "where the high values are" (most polluted day/month, top 10
+  days), data capture % (no target applied) and tonnes emitted. Results are cached 60 s.
+- **Year-on-year**: the selected Indian financial year (April-March) next to the previous
+  one: absolute emissions (tonnes), average concentration, and a comparison table
+  (average, exceedance days, data capture, tonnes).
+
+Rules: a day's average uses valid (U) values only; a day with none is "No valid data".
+Two separate counts are shown and never mixed: **exceedance days** (daily average outside
+the limit) and **15-minute values above the limit** (each valid DAS value compared with the
+limit; the catalogue numbers are passed to the query as values, no formulas). A day is an
+exceedance when its average breaks the catalogue limit. Tonnes = concentration x flow per 15-minute
+block where both are valid, so they need exactly one **FLOW** channel at the same station
+(map it in onboarding Step 7) with compatible units (`mg/Nm3` + `Nm3/h`, `mg/m3` + `m3/h`,
+`mg/L` + `m3/d` ...). Otherwise the dashboard says why tonnes are not available.
+
+Test data (clearly marked, removable):
+
+    python -m tools.seed_demo_history --site config/sites/<site> --days 400
+    python -m tools.seed_demo_history --site config/sites/<site> --clear
+
+The script only fills empty 15-minute blocks and tags its rows with
+`computed_at = 2000-01-01`, which is how `--clear` deletes exactly those rows.
 
 ## Device profile format (`profile_version: 2`)
 

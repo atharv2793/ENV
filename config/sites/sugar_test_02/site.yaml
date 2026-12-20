@@ -107,8 +107,6 @@ onboarding:
     point_type: stack
     process_unit_id: Stack
     location: ''
-    stack_height_m: null
-    stack_diameter_m: null
     discharge_destination: ''
     monitoring_method: ''
     attributes: {}
@@ -118,8 +116,6 @@ onboarding:
     point_type: outlet
     process_unit_id: ETP
     location: ''
-    stack_height_m: null
-    stack_diameter_m: null
     discharge_destination: ''
     monitoring_method: ''
     attributes:

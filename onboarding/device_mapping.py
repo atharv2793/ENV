@@ -43,7 +43,7 @@ def blank_channel(device_id: str, channel_id: str, address_source: str = "vendor
 def measured_targets(draft: dict, assignments: list[dict], catalogue) -> list[dict]:
     """Monitoring point parameters that are candidates for a CEMS/OCEMS channel.
 
-    From confirmed assignments of *measured* parameters (stack height etc. excluded).
+    From confirmed assignments of *measured* parameters (physical requirements excluded).
     A regulation listing a parameter does not mean it is installed: the user decides
     which of these get a channel.
     """

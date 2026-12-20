@@ -6,7 +6,7 @@ selected industry actually uses them, e.g. Cement asks for the commissioning dat
 because a PM rule depends on it; Stone Crushing (SPM limit only) asks for none of them.
 
 A rule "uses" a field when it appears in its conditions, its scope (plant category),
-the inputs of a calculation, or the stack-height check. An industry can force a field
+or the inputs of a calculation. An industry can force a field
 on or off in config/regulatory/industries.yaml:
 
     STONE_CRUSHING:
@@ -24,8 +24,6 @@ OPTIONAL_FIELDS = {
     "plant_commissioning_date": (2, "Plant commissioning date"),
     "production_capacity": (2, "Production capacity and unit"),
     "process_capacity": (3, "Process unit capacity and unit"),
-    "stack_height_m": (4, "Stack height"),
-    "stack_diameter_m": (4, "Stack diameter"),
     "discharge_destination": (4, "Discharge destination"),
 }
 
@@ -52,14 +50,10 @@ def fields_used_by_rules(cat, industry: str) -> dict[str, list[str]]:
         code = rule["rule_code"]
         if rule["scope"].get("plant_categories"):
             add("plant_category", code)
-        if rule.get("rule_type") == "stack_height":
-            add("stack_height_m", code)
         for v in versions:
             for key in attributes_used(v.get("conditions") or {}):
                 add(key, code)
             for req in v.get("requirements") or []:
-                if req.get("parameter") == "STACK_HEIGHT":
-                    add("stack_height_m", code)
                 for inp in (req.get("calculation") or {}).get("inputs") or []:
                     add(str(inp.get("attribute") or ""), code)
     return {k: v for k, v in used.items() if v}

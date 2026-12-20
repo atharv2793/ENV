@@ -25,8 +25,7 @@ from datetime import date
 
 from regulatory.calculations import run_calculation
 from regulatory.catalogue import Catalogue
-from regulatory.conditions import (FALSE, TRUE, UNKNOWN, attributes_used, describe, evaluate,
-                                   to_number)
+from regulatory.conditions import FALSE, TRUE, UNKNOWN, attributes_used, describe, evaluate
 
 APPLICABLE = "APPLICABLE"
 NOT_APPLICABLE = "NOT_APPLICABLE"
@@ -78,7 +77,6 @@ def monitoring_point_context(mp: dict) -> dict:
     ctx = {
         "medium": mp.get("medium") or None,
         "point_type": mp.get("point_type") or None,
-        "stack_height_m": mp.get("stack_height_m"),
         "discharge_destination": mp.get("discharge_destination") or None,
     }
     for k, v in (mp.get("attributes") or {}).items():
@@ -208,23 +206,7 @@ def _resolve_requirement(cat: Catalogue, req: dict, ctx: dict) -> dict:
     else:
         out["requirement_type"] = "fixed range" if req["kind"] == "range" else "fixed limit"
     out["limit_text"] = limit_text(out)
-    # Onboarding-time check of physical requirements (e.g. actual stack height vs required).
-    if out["parameter"] == "STACK_HEIGHT" and out.get("value") is not None:
-        actual = None
-        try:
-            actual = to_number(ctx.get("stack_height_m"))
-        except ValueError:
-            actual = None
-        if actual is not None:
-            ok = _compare(req.get("operator") or "GTE", actual, float(out["value"]))
-            out["design_check"] = {"actual": actual, "required": out["value"], "unit": out["unit"],
-                                   "result": "meets requirement" if ok else "DOES NOT MEET requirement"}
     return out
-
-
-def _compare(op: str, actual: float, limit: float) -> bool:
-    return {"LTE": actual <= limit, "LT": actual < limit,
-            "GTE": actual >= limit, "GT": actual > limit}.get(op, False)
 
 
 def _fingerprint(data: dict) -> str:
@@ -332,10 +314,6 @@ def evaluate_applicability(cat: Catalogue, draft: dict, as_of: date | None = Non
             else:
                 applicability = UNRESOLVED
             warnings = []
-            for r in requirements:
-                if r.get("design_check") and "NOT" in r["design_check"]["result"]:
-                    warnings.append(f"Stack height {r['design_check']['actual']:g} m is below the "
-                                    f"required {r['design_check']['required']:g} m")
             cand = Candidate(
                 key=f"{mp_id}|{rule['rule_code']}|v{version['version_no']}",
                 monitoring_point_id=mp_id, process_unit_id=str(mp.get("process_unit_id") or ""),

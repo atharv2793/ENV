@@ -361,7 +361,7 @@ def step4_points(draft: dict, cat) -> None:
                "(it becomes the station ID used by the collector and reports).")
     pu_ids = [p["process_unit_id"] for p in draft["process_units"] if p.get("process_unit_id")]
     fields = industry_fields(cat, draft["industry"].get("industry_code"))
-    optional = {"stack_height_m": "num", "stack_diameter_m": "num", "discharge_destination": "text"}
+    optional = {"discharge_destination": "text"}
     schema = {"monitoring_point_id": "text", "name": "text", "medium": "text", "point_type": "text",
               "process_unit_id": "text", "location": "text"}
     schema.update({k: t for k, t in optional.items() if k in fields})
@@ -373,8 +373,6 @@ def step4_points(draft: dict, cat) -> None:
         "point_type": st.column_config.SelectboxColumn(
             "point_type", options=sorted({t for ts in POINT_TYPES.values() for t in ts}), required=True),
         "process_unit_id": st.column_config.SelectboxColumn("process_unit_id", options=pu_ids, required=True),
-        "stack_height_m": st.column_config.NumberColumn("stack_height_m (m)", min_value=0.0),
-        "stack_diameter_m": st.column_config.NumberColumn("stack_diameter_m (m)", min_value=0.0),
         "discharge_destination": st.column_config.TextColumn(
             "discharge_destination", help="EFFLUENT only, e.g. inland surface water, public sewer, land, ZLD"),
         "monitoring_method": st.column_config.SelectboxColumn("monitoring_method", options=MONITORING_METHODS),
@@ -505,11 +503,6 @@ def _candidate_card(draft: dict, c, reviewer: str) -> None:
                 else:
                     st.caption(f"Calculation `{calc.get('implementation')}` not evaluated: missing "
                                f"{', '.join(calc.get('missing_inputs') or [])} {'; '.join(calc.get('errors') or [])}")
-            if r.get("design_check"):
-                fn = st.success if "meets" in r["design_check"]["result"] and "NOT" not in r["design_check"]["result"] \
-                    else st.error
-                fn(f"Stack height check: actual {r['design_check']['actual']:g} m vs required "
-                   f"{r['design_check']['required']:g} m — {r['design_check']['result']}")
         refs = {k: v for k, v in (c.references or {}).items() if v}
         st.caption(" | ".join(f"{k}: {v}" for k, v in refs.items())
                    + (" | " if refs else "")
