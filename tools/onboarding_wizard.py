@@ -41,23 +41,9 @@ from onboarding.models import (ADDRESS_SOURCES, MEDIA, MONITORING_METHODS, POINT
 from onboarding.validation import STEP_NAMES, attribute_value, validate_all
 from regulatory.catalogue import load_catalogue, option_labels, option_values
 from regulatory.fields import industry_fields
-from regulatory.conditions import FALSE, TRUE, to_date, to_number
-from regulatory.rule_matcher import (APPLICABLE, NOT_APPLICABLE, UNRESOLVED, evaluate_applicability,
-                                     missing_builtin_attributes, required_attributes)
+from regulatory.conditions import to_date, to_number
+from regulatory.rule_matcher import evaluate_applicability, missing_builtin_attributes, required_attributes
 from regulatory.rule_validator import validate_catalogue
-
-STATUS_BADGE: dict = {}   # rule values are checked before entry: no verification badges
-APPLICABILITY_BADGE = {
-    APPLICABLE: ":green-badge[APPLICABLE]",
-    UNRESOLVED: ":orange-badge[UNRESOLVED]",
-    NOT_APPLICABLE: ":gray-badge[not applicable]",
-}
-DECISION_BADGE = {
-    "pending": ":gray-badge[pending review]", "stale": ":red-badge[changed — review again]",
-    "confirmed": ":green-badge[confirmed]", "rejected": ":red-badge[rejected]",
-    "deferred": ":orange-badge[deferred]",
-}
-
 
 # ---- session helpers ---------------------------------------------------------------
 
@@ -462,128 +448,115 @@ def step5_applicability(draft: dict, cat, as_of: date, statuses) -> None:
                "and medium) is asked. Questions disappear when no candidate rule needs them.")
 
 
-def _trace_rows(traces) -> list[dict]:
-    icon = {TRUE: "✅", FALSE: "❌"}
-    return [{"": icon.get(t.result, "❔"), "condition": f"{t.attribute} {t.op} {t.expected}".strip(),
-             "actual": "(missing)" if t.actual is None else str(t.actual), "note": t.reason,
-             "source ref": t.source_ref} for t in traces]
+MEDIUM_WORD = {"AIR": "Air", "EFFLUENT": "Water"}
 
 
-def _requirement_rows(c) -> list[dict]:
-    rows = []
-    for r in c.requirements:
-        rows.append({
-            "parameter": f"{r['parameter_name']} ({r['parameter']})",
-            "requirement": r["limit_text"],
-            "type": r.get("requirement_type"),
-            "averaging period": r.get("averaging_period") or "not specified in catalogue",
-            "reference conditions": ", ".join(f"{k}={v}" for k, v in (r.get("reference_conditions") or {}).items())
-                                    or "-",
-            "monitoring method": r.get("monitoring_method") or "-",
-            "notes": r.get("notes") or "",
-        })
-    return rows
+def _row_label(r: dict) -> str:
+    if not r["monitored"]:
+        return oc.NOT_MONITORED_TEXT
+    if r["state"] == "missing":
+        return "limit depends on an answer in Step 5"
+    if r["state"] == "choose":
+        return "choose which limit applies"
+    return r["limit_text"] or ""
 
 
-def _candidate_card(draft: dict, c, reviewer: str) -> None:
-    state = oc.decision_state(draft, c)
-    with st.container(border=True):
-        st.markdown(f"{APPLICABILITY_BADGE[c.applicability]} {STATUS_BADGE.get(c.verification_status, '')} "
-                    f"{DECISION_BADGE[state]}  \n**{c.rule_code}** v{c.version_no} — {c.rule_title}")
-        st.dataframe(pd.DataFrame(_requirement_rows(c)), hide_index=True, width="stretch")
-        for r in c.requirements:
-            calc = r.get("calculation_result")
-            if calc:
-                text = calc.get("formula_text") or calc.get("implementation")
-                if calc.get("ok"):
-                    st.caption(f"Calculated with approved implementation `{calc['implementation']}` "
-                               f"v{calc['implementation_version']}: {text}. Inputs: "
-                               + ", ".join(f"{k}={v['value']} {v['unit']}" for k, v in calc["inputs"].items())
-                               + f" → {calc['value']} {calc['unit']}")
-                else:
-                    st.caption(f"Calculation `{calc.get('implementation')}` not evaluated: missing "
-                               f"{', '.join(calc.get('missing_inputs') or [])} {'; '.join(calc.get('errors') or [])}")
-        refs = {k: v for k, v in (c.references or {}).items() if v}
-        st.caption(" | ".join(f"{k}: {v}" for k, v in refs.items())
-                   + (" | " if refs else "")
-                   + f"effective {c.effective_from or '-'} → {c.effective_to or 'open'} | "
-                   f"authority: {c.authority_level} ({c.jurisdiction})")
-        st.caption(f"Applies when: {c.condition_text}")
-        with st.expander("Why — matched / failed / missing conditions"):
-            st.dataframe(pd.DataFrame(_trace_rows(c.scope_traces + c.condition_traces)), hide_index=True,
-                         width="stretch")
-        for w in c.warnings:
-            st.warning(w)
-        if c.missing_attributes:
-            st.info("Missing information: " + ", ".join(c.missing_attributes) + " (Step 5 or Steps 1-4)")
+def _limit_choice(draft: dict, r: dict) -> None:
+    options = [c.rule_code for c in r["applicable"]]
+    by_code = {c.rule_code: c for c in r["applicable"]}
 
-        options = ["confirmed", "rejected", "deferred"] if c.applicability == APPLICABLE else ["deferred", "rejected"]
-        cur = (draft.get("decisions") or {}).get(c.key) or {}
-        cols = st.columns([1.2, 2.5, 1.6, 1])
-        choice = cols[0].selectbox("Decision", options,
-                                   index=options.index(cur["decision"]) if cur.get("decision") in options else 0,
-                                   key=_k(f"dec_{c.key}"))
-        note = cols[1].text_input("Note (required to reject/defer)", cur.get("note", ""), key=_k(f"note_{c.key}"))
-        if cols[3].button("Save", key=_k(f"save_{c.key}")):
-            errors = oc.set_decision(draft, c, choice, reviewer, note)
-            if errors:
-                for e in errors:
-                    st.error(e)
-            else:
-                st.rerun()
-        if cur:
-            st.caption(f"Last decision: {cur.get('decision')} by {cur.get('by')} at {cur.get('at')}"
-                       + (" — inputs changed since then, review again" if state == "stale" else ""))
+    def fmt(code: str) -> str:
+        c = by_code[code]
+        req = next(q for q in c.requirements if q["parameter"] == r["parameter"])
+        return f"{req['limit_text']}  ({c.authority_level.replace('_', ' ')}: {c.rule_title})"
+
+    choices = draft.setdefault("limit_choice", {})
+    key = f"{r['monitoring_point_id']}|{r['parameter']}"
+    current = choices.get(key)
+    picked = st.radio(f"Which limit applies to {r['parameter_name']}?", options, format_func=fmt,
+                      index=options.index(current) if current in options else None,
+                      key=_k(f"choice_{key}"))
+    if picked:
+        choices[key] = picked
+
+
+def _details(rows: list[dict], cat) -> None:
+    out = []
+    for r in rows:
+        if r["chosen"] is not None:
+            c = r["chosen"]
+            refs = c.references or {}
+            out.append({"point": r["monitoring_point_id"], "parameter": r["parameter_name"],
+                        "limit": r["limit_text"],
+                        "source": refs.get("table_ref") or refs.get("clause_ref") or c.rule_title,
+                        "applies because": c.condition_text or "applies to every factory of this type",
+                        "in force from": c.effective_from or "-"})
+        else:
+            for c in r["applicable"] + r["unresolved"]:
+                req = next(q for q in c.requirements if q["parameter"] == r["parameter"])
+                out.append({"point": r["monitoring_point_id"], "parameter": r["parameter_name"],
+                            "limit": req["limit_text"],
+                            "source": (c.references or {}).get("table_ref") or c.rule_title,
+                            "applies because": c.condition_text or "applies to every factory of this type",
+                            "in force from": c.effective_from or "-"})
+    if out:
+        st.dataframe(pd.DataFrame(out), hide_index=True, width="stretch")
 
 
 def step6_standards(draft: dict, cat, report) -> None:
-    # No reviewer field here: decisions are recorded under the Step 8 reviewer, if already entered.
-    decided_by = (draft["review"].get("reviewer") or "").strip() or "onboarding user"
-    summary = oc.review_summary(draft, report)
-    counts = summary["counts"]
-    c = st.columns(6)
-    c[0].metric("Applicable", sum(1 for x in report.candidates if x.applicability == APPLICABLE))
-    c[1].metric("Unresolved", sum(1 for x in report.candidates if x.applicability == UNRESOLVED))
-    c[2].metric("Confirmed", counts.get("confirmed", 0))
-    c[3].metric("Pending / stale", counts.get("pending", 0) + counts.get("stale", 0))
-    c[4].metric("Conflicts", len(report.conflicts))
-    c[5].metric("Gaps", len(report.gaps))
-    for conflict in report.conflicts:
-        st.error(f"**Conflict** {conflict['monitoring_point_id']} / {conflict['parameter']}: rules "
-                 f"{', '.join(conflict['rules'])} ({', '.join(conflict['authority_levels'])}). {conflict['message']}")
-    for gap in report.gaps:
-        st.warning(f"**Gap** {gap['monitoring_point_id']} / {gap['parameter']}: {gap['message']} "
-                   f"Candidates checked: {', '.join(gap['candidate_rules'])}")
-    for mp_id in report.points_without_rules:
-        st.info(f"{mp_id}: no catalogue rule covers this monitoring point (industry / process / medium).")
-    if not report.candidates:
-        st.info("No candidate rules. Check industry (Step 2), process categories (Step 3) and monitoring points (Step 4).")
+    decided_by = (draft["review"].get("reviewer") or "").strip()
+    rows = oc.sync_selection(draft, report, decided_by)
+    if not rows and not report.points_without_rules:
+        st.info("No standards found. Check industry (Step 2), process units (Step 3) and monitoring points (Step 4).")
         return
-    if summary["blocking"]:
-        bulk = [x for x in summary["blocking"] if x.applicability == APPLICABLE]
-        if bulk and st.button(f"Confirm all {len(bulk)} pending APPLICABLE rules"):
-            for x in bulk:
-                oc.set_decision(draft, x, "confirmed", decided_by)
-            st.rerun()
+    st.caption("Every parameter the standards set for each process starts ticked. **Untick** the parameters "
+               "this factory does not emit or does not monitor: only ticked parameters get a channel in "
+               "Step 7 and are checked on the dashboard and in reports.")
+    ticked = sum(1 for r in rows if r["monitored"])
+    st.markdown(f"**{len(rows)} parameter(s) found, {ticked} ticked**")
+
+    units = {p["process_unit_id"]: p.get("name") or p["process_unit_id"] for p in draft["process_units"]}
+    attr_label = {k: v.get("label", k) for k, v in cat.attributes.items()}
+    gaps_by_mp: dict[str, list] = {}
+    for g in report.gaps:
+        gaps_by_mp.setdefault(g["monitoring_point_id"], []).append(g["parameter"])
     for mp in draft["monitoring_points"]:
-        cands = report.by_point(mp["monitoring_point_id"])
-        if not cands:
+        mp_id = mp["monitoring_point_id"]
+        mp_rows = [r for r in rows if r["monitoring_point_id"] == mp_id]
+        if not mp_rows and mp_id not in gaps_by_mp:
             continue
-        decide = [x for x in cands if x.applicability in (APPLICABLE, UNRESOLVED)]
-        other = [x for x in cands if x.applicability == NOT_APPLICABLE]
-        open_n = sum(1 for x in decide if oc.decision_state(draft, x) in ("pending", "stale"))
-        with st.expander(f"{mp['monitoring_point_id']} — {mp.get('name', '')} ({mp.get('medium')}): "
-                         f"{len(decide)} to review, {open_n} open", expanded=open_n > 0):
-            for x in decide:
-                _candidate_card(draft, x, decided_by)
-            if other:
-                st.caption("Candidate rules that do not apply:")
-                st.dataframe(pd.DataFrame([{
-                    "rule": f"{x.rule_code} v{x.version_no}", "parameters": ", ".join(x.parameters),
-                    "status": x.verification_status,
-                    "why not": "; ".join(f"{t.attribute} {t.op} {t.expected} (actual {t.actual})"
-                                         for t in x.scope_traces + x.condition_traces if t.result == FALSE),
-                } for x in other]), hide_index=True, width="stretch")
+        with st.container(border=True):
+            n_on = sum(1 for r in mp_rows if r["monitored"])
+            st.markdown(f"**{units.get(mp.get('process_unit_id'), mp.get('process_unit_id') or '')} → {mp_id}** "
+                        f"({MEDIUM_WORD.get(mp.get('medium'), mp.get('medium'))}) · "
+                        f"{n_on} of {len(mp_rows)} parameter(s) monitored")
+            for r in mp_rows:
+                c1, c2 = st.columns([1.3, 3])
+                on = c1.checkbox(r["parameter_name"], value=r["monitored"],
+                                 key=_k(f"tick_{mp_id}|{r['parameter']}"))
+                if on != r["monitored"]:
+                    oc.set_monitored(draft, mp_id, r["parameter"], on)
+                    st.rerun()
+                text = _row_label(r)
+                c2.markdown(f":gray[{text}]" if not on else text)
+                if not on:
+                    continue
+                if r["state"] == "missing":
+                    asked = ", ".join(attr_label.get(a, a) for a in r["missing_attributes"])
+                    c2.warning(f"Answer **{asked}** in Step 5 to get the {r['parameter_name']} limit, "
+                               f"or untick {r['parameter_name']} if it is not monitored here.")
+                elif r["state"] == "choose" or (r["chosen"] is not None and len(r["applicable"]) > 1):
+                    with c2:
+                        _limit_choice(draft, r)
+                if r["changed_from"]:
+                    c2.caption(f"Limit changed: now {r['limit_text']}, was {r['changed_from']}")
+            for param in gaps_by_mp.get(mp_id, []):
+                name = (cat.parameters.get(param) or {}).get("name", param)
+                st.caption(f"{name}: no limit in the catalogue for this point with the answers given.")
+    for mp_id in report.points_without_rules:
+        st.caption(f"{mp_id}: no standard in the catalogue covers this monitoring point.")
+    with st.expander("Details (source of each limit, why it applies)"):
+        _details([r for r in rows if r["monitored"]], cat)
 
 
 def step7_devices(draft: dict, cat, assignments) -> None:
@@ -613,14 +586,14 @@ def step7_devices(draft: dict, cat, assignments) -> None:
     if not dev_ids:
         return
 
-    st.markdown("**Monitoring point parameters from confirmed requirements**")
+    st.markdown("**Parameters ticked in Step 6** (one channel each)")
     targets = measured_targets(draft, assignments, cat)
     mapped = {(m["monitoring_point_id"], m["parameter"]) for m in draft["mappings"]}
     if targets:
         st.dataframe(pd.DataFrame([{**t, "channel": "mapped" if (t["monitoring_point_id"], t["parameter"]) in mapped
                                     else "not mapped"} for t in targets]), hide_index=True, width="stretch")
     else:
-        st.caption("No confirmed measured requirements yet (Step 6). You can still map channels manually below.")
+        st.caption("No parameter is ticked in Step 6 yet. You can still map channels manually below.")
     c1, c2, c3 = st.columns([1, 1.3, 1.3])
     dev_pick = c1.selectbox("Device", dev_ids, key=_k("dev_pick"))
     device = next(d for d in draft["devices"] if d["device_id"] == dev_pick)
@@ -865,6 +838,7 @@ def page_guided_onboarding() -> None:
 
     def compute():
         rep = evaluate_applicability(cat, draft, as_of, statuses)
+        oc.sync_selection(draft, rep, draft["review"].get("reviewer"))
         asg = oc.build_assignments(draft, rep)
         iss = validate_all(draft, cat, rep, required_attributes(cat, draft, as_of, statuses),
                            missing_builtin_attributes(cat, draft, as_of, statuses), asg, state_list,

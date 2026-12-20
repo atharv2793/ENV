@@ -6,12 +6,14 @@ from pathlib import Path
 import yaml
 
 from common.device_profile import load_site_profile
-from onboarding.compliance import build_assignments, decision_state, review_summary, set_decision
+from onboarding.compliance import (build_assignments, decision_state, review_summary, selection_issues,
+                                   set_decision, set_monitored, sync_selection)
 from gateway.modbus_source import _in_range
-from onboarding.device_mapping import add_channels_for_targets, export_legacy_files, measured_targets
+from onboarding.device_mapping import (add_channels_for_targets, export_legacy_files, measured_targets,
+                                      onboarding_section)
 from onboarding.legacy_config import _blank_row, build_configs
-from onboarding.models import blank_device, new_draft, suggest_from_industry
-from onboarding.validation import validate_all, validate_step7
+from onboarding.models import blank_device, new_draft, normalize_draft, suggest_from_industry
+from onboarding.validation import validate_all, validate_step6, validate_step7
 from regulatory.catalogue import load_catalogue
 from regulatory.limits import SOURCE_CANDIDATE, SOURCE_CONFIRMED, ChannelLimit, is_exceedance, site_channel_limits
 from regulatory.evaluation import COMPLIANT, EXCEEDED, INSUFFICIENT_DATA, evaluate_requirement
@@ -269,6 +271,113 @@ class ReviewAndExportTests(unittest.TestCase):
         self.assertEqual((so2_lim.max, so2_lim.rule_code), (700.0, "CEM-KILN-SO2-PYS-MID"))
         self.assertEqual(profile.profile_version, 2)
         self.assertEqual(len(site_dict["onboarding"]["compliance_assignments"]), len(assignments))
+
+
+class ParameterTickTests(unittest.TestCase):
+    """Step 6: ticked = monitored at this factory (rule confirmed); unticked = factory setting."""
+
+    def sync(self, d):
+        r = evaluate_applicability(CAT, d, AS_OF)
+        rows = sync_selection(d, r)
+        return r, rows, build_assignments(d, r)
+
+    @staticmethod
+    def params(assignments):
+        return {a["parameter"]: a["requirement"]["value"] for a in assignments}
+
+    def test_all_parameters_start_ticked_and_confirmed(self):
+        d, kiln = cement_draft(pys=0.3)
+        _, rows, asg = self.sync(d)
+        self.assertEqual({r["parameter"] for r in rows if r["monitored"]}, {"PM", "SO2", "NOx"})
+        self.assertEqual(self.params(asg), {"PM": 30, "SO2": 700, "NOx": 600})
+        self.assertEqual(validate_step6(d, evaluate_applicability(CAT, d, AS_OF), CAT), [])
+
+    def test_unticked_parameter_gets_no_limit_and_no_channel(self):
+        d, kiln = cement_draft(pys=0.3)
+        self.sync(d)
+        set_monitored(d, kiln, "NOx", False)
+        _, rows, asg = self.sync(d)
+        self.assertEqual(self.params(asg), {"PM": 30, "SO2": 700})
+        self.assertEqual(d["not_monitored"], {kiln: ["NOx"]})
+        dev = blank_device()
+        dev["simulated"] = True
+        d["devices"] = [dev]
+        add_channels_for_targets(d, dev["device_id"], measured_targets(d, asg, CAT), synthetic=True)
+        self.assertEqual(sorted(m["parameter"] for m in d["mappings"]), ["PM", "SO2"])
+        nox = next(r for r in rows if r["parameter"] == "NOx")
+        self.assertFalse(nox["monitored"])
+        # unticked is a factory setting, not a decision on the rule
+        self.assertNotIn("rejected", {v["decision"] for v in d["decisions"].values()})
+
+    def test_untick_survives_a_change_in_the_answers(self):
+        d, kiln = cement_draft(pys=0.3)
+        set_monitored(d, kiln, "SO2", False)
+        self.sync(d)
+        d["site_attributes"]["limestone_pyritic_sulphur_pct"] = 0.6
+        _, rows, asg = self.sync(d)
+        self.assertFalse(next(r for r in rows if r["parameter"] == "SO2")["monitored"])
+        self.assertNotIn("SO2", self.params(asg))
+
+    def test_changed_limit_stays_ticked_and_is_shown(self):
+        d, kiln = cement_draft(pys=0.3)
+        self.sync(d)
+        d["site_attributes"]["limestone_pyritic_sulphur_pct"] = 0.6
+        _, rows, asg = self.sync(d)
+        so2 = next(r for r in rows if r["parameter"] == "SO2")
+        self.assertEqual((so2["monitored"], so2["limit_text"], so2["changed_from"]),
+                         (True, "≤ 1000 mg/Nm3", "≤ 700 mg/Nm3"))
+        self.assertEqual(self.params(asg)["SO2"], 1000)          # only the new limit is assigned
+
+    def test_missing_answer_blocks_only_while_ticked(self):
+        d, kiln = cement_draft(pys=None)
+        r, rows, _ = self.sync(d)
+        msgs = [i.message for i in validate_step6(d, r, CAT) if i.severity == "error"]
+        self.assertEqual(len(msgs), 1)
+        self.assertIn("Pyritic sulphur in limestone", msgs[0])
+        set_monitored(d, kiln, "SO2", False)
+        r, _, _ = self.sync(d)
+        self.assertEqual([i for i in validate_step6(d, r, CAT) if i.severity == "error"], [])
+
+    def test_several_limits_need_a_choice(self):
+        cat = load_catalogue()
+        cat.rules["STATE-KILN-PM"] = {**cat.rules["CEM-KILN-PM-NEW"], "rule_code": "STATE-KILN-PM",
+                                      "authority_level": "state_specific"}
+        d, kiln = cement_draft(pys=0.3)
+        r = evaluate_applicability(cat, d, AS_OF)
+        rows = sync_selection(d, r)
+        pm = next(x for x in rows if x["parameter"] == "PM")
+        self.assertEqual(pm["state"], "choose")
+        self.assertNotIn("PM", self.params(build_assignments(d, r)))
+        self.assertTrue(any("Choose which limit" in m for _, m in selection_issues(d, rows)))
+        d["limit_choice"] = {f"{kiln}|PM": "STATE-KILN-PM"}
+        sync_selection(d, r)
+        pm_asg = [a for a in build_assignments(d, r) if a["parameter"] == "PM"]
+        self.assertEqual([a["rule_code"] for a in pm_asg], ["STATE-KILN-PM"])
+
+    def test_nothing_ticked_is_an_error(self):
+        d, kiln = cement_draft(pys=0.3)
+        for p in ("PM", "SO2", "NOx"):
+            set_monitored(d, kiln, p, False)
+        _, rows, asg = self.sync(d)
+        self.assertEqual(asg, [])
+        self.assertIn(("error", "Tick at least one parameter."), selection_issues(d, rows))
+
+    def test_older_draft_ticks_follow_existing_channels(self):
+        d, kiln = cement_draft(pys=0.3)
+        d["mappings"] = [{"device_id": "D", "channel_id": "C1", "monitoring_point_id": kiln,
+                          "parameter": "PM", "unit": ""}]
+        d.pop("not_monitored")
+        d = normalize_draft(d)
+        self.assertIsNone(d["not_monitored"])
+        _, rows, asg = self.sync(d)
+        self.assertEqual({r["parameter"] for r in rows if r["monitored"]}, {"PM"})
+        self.assertEqual(set(self.params(asg)), {"PM"})
+
+    def test_unticked_list_is_saved_in_the_site_file(self):
+        d, kiln = cement_draft(pys=0.3)
+        set_monitored(d, kiln, "NOx", False)
+        _, _, asg = self.sync(d)
+        self.assertEqual(onboarding_section(d, asg)["not_monitored"], {kiln: ["NOx"]})
 
 
 def legacy_sugar_site(tmp: Path, discharge: str = "Disposal in Surface Water") -> Path:

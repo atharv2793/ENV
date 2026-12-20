@@ -102,6 +102,8 @@ def draft_from_site(site_path, catalogue) -> dict:
                 draft[key] = section[key]
         draft["site"].update(section.get("site") or {})
         draft["mappings"] = section.get("channel_mappings") or []
+    # Step 6 ticks: saved list, or (older site files) derived from the existing channels.
+    draft["not_monitored"] = (section or {}).get("not_monitored")
 
     pus, mps = draft["process_units"], draft["monitoring_points"]
     if not section:

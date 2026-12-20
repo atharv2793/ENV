@@ -8,7 +8,7 @@ device:
     address_base: 0
     register: holding
     host: 127.0.0.1
-    port: 502
+    port: 5020
   polling:
     interval_s: 10.0
     retries: 3
@@ -34,4 +34,4 @@ device:
       block_value: 5
       block_status: 7
       block_ts: 8
-  simulated: false
+  simulated: true

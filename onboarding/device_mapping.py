@@ -202,6 +202,7 @@ def onboarding_section(draft: dict, assignments: list[dict]) -> dict:
         "channel_mappings": draft.get("mappings"),
         "channels": [{k: c.get(k) for k in ("device_id", "channel_id", "address_source")}
                      for c in draft.get("channels") or []],
+        "not_monitored": {k: list(v) for k, v in (draft.get("not_monitored") or {}).items() if v},
         "compliance_assignments": [{
             "assignment_id": a["assignment_id"], "monitoring_point_id": a["monitoring_point_id"],
             "parameter": a["parameter"], "rule_code": a["rule_code"], "version_no": a["version_no"],

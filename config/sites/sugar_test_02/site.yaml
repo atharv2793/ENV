@@ -91,43 +91,43 @@ onboarding:
   - process_unit_id: Stack
     name: stack
     process_category: STACK
+    attributes: {}
     capacity: null
     capacity_unit: ''
-    attributes: {}
   - process_unit_id: ETP
     name: ETP
     process_category: ETP
+    attributes: {}
     capacity: null
     capacity_unit: ''
-    attributes: {}
   monitoring_points:
   - monitoring_point_id: stack
     name: abc
     medium: AIR
     point_type: stack
     process_unit_id: Stack
-    location: ''
-    discharge_destination: ''
-    monitoring_method: ''
+    location: near west
+    monitoring_method: CEMS
     attributes: {}
+    discharge_destination: ''
   - monitoring_point_id: Effluent
     name: cvs
     medium: EFFLUENT
     point_type: outlet
     process_unit_id: ETP
-    location: ''
-    discharge_destination: ''
-    monitoring_method: ''
+    location: near east
+    monitoring_method: OCEMS
     attributes:
       discharge_type: Disposal in Surface Water
+    discharge_destination: ''
   devices:
   - device_id: DAS
     name: Factory DAS
     model: ''
-    simulated: false
+    simulated: true
     protocol: tcp
     host: 127.0.0.1
-    port: 502
+    port: 5020
     serial_port: COM1
     baudrate: 9600
     parity: N
@@ -189,6 +189,7 @@ onboarding:
   - device_id: DAS
     channel_id: EFFLUENT_TDS
     address_source: vendor_document
+  not_monitored: {}
   compliance_assignments:
   - assignment_id: stack|LEGACY-SUGAR-STACK_EMISSION_MONITORING-PM|v1|R1
     monitoring_point_id: stack
@@ -212,11 +213,6 @@ onboarding:
       limit_text: < 150 mg/Nm3
       requirement_type: fixed limit
     condition_text: always applies
-    source:
-      source_id: LEGACY_INDUSTRIES_YAML
-      title: In-house limit transcription (formerly config/compliance/industries.yaml)
-      reference_no: TO VERIFY
-      url: null
     references:
       clause_ref: null
       table_ref: null
@@ -248,11 +244,6 @@ onboarding:
       limit_text: '[5.5 – 8.5] pH'
       requirement_type: fixed range
     condition_text: always applies
-    source:
-      source_id: LEGACY_INDUSTRIES_YAML
-      title: In-house limit transcription (formerly config/compliance/industries.yaml)
-      reference_no: TO VERIFY
-      url: null
     references:
       clause_ref: null
       table_ref: null
@@ -284,11 +275,6 @@ onboarding:
       limit_text: ≤ 30 mg/L
       requirement_type: fixed limit
     condition_text: discharge_type = Disposal in Surface Water
-    source:
-      source_id: LEGACY_INDUSTRIES_YAML
-      title: In-house limit transcription (formerly config/compliance/industries.yaml)
-      reference_no: TO VERIFY
-      url: null
     references:
       clause_ref: null
       table_ref: null
@@ -320,11 +306,6 @@ onboarding:
       limit_text: ≤ 30 mg/L
       requirement_type: fixed limit
     condition_text: discharge_type = Disposal in Surface Water
-    source:
-      source_id: LEGACY_INDUSTRIES_YAML
-      title: In-house limit transcription (formerly config/compliance/industries.yaml)
-      reference_no: TO VERIFY
-      url: null
     references:
       clause_ref: null
       table_ref: null
@@ -356,11 +337,6 @@ onboarding:
       limit_text: ≤ 10 mg/L
       requirement_type: fixed limit
     condition_text: always applies
-    source:
-      source_id: LEGACY_INDUSTRIES_YAML
-      title: In-house limit transcription (formerly config/compliance/industries.yaml)
-      reference_no: TO VERIFY
-      url: null
     references:
       clause_ref: null
       table_ref: null
@@ -392,11 +368,6 @@ onboarding:
       limit_text: ≤ 2100 mg/L
       requirement_type: fixed limit
     condition_text: always applies
-    source:
-      source_id: LEGACY_INDUSTRIES_YAML
-      title: In-house limit transcription (formerly config/compliance/industries.yaml)
-      reference_no: TO VERIFY
-      url: null
     references:
       clause_ref: null
       table_ref: null
@@ -410,5 +381,5 @@ onboarding:
     reviewer: dsjvns
     role: ergr
     approved: true
-    approved_at: null
+    approved_at: '2026-12-18T10:07:28+00:00'
     notes: gverge

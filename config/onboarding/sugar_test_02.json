@@ -35,17 +35,17 @@
       "process_unit_id": "Stack",
       "name": "stack",
       "process_category": "STACK",
+      "attributes": {},
       "capacity": null,
-      "capacity_unit": "",
-      "attributes": {}
+      "capacity_unit": ""
     },
     {
       "process_unit_id": "ETP",
       "name": "ETP",
       "process_category": "ETP",
+      "attributes": {},
       "capacity": null,
-      "capacity_unit": "",
-      "attributes": {}
+      "capacity_unit": ""
     }
   ],
   "monitoring_points": [
@@ -55,10 +55,10 @@
       "medium": "AIR",
       "point_type": "stack",
       "process_unit_id": "Stack",
-      "location": "",
-      "discharge_destination": "",
-      "monitoring_method": "",
-      "attributes": {}
+      "location": "near west",
+      "monitoring_method": "CEMS",
+      "attributes": {},
+      "discharge_destination": ""
     },
     {
       "monitoring_point_id": "Effluent",
@@ -66,12 +66,12 @@
       "medium": "EFFLUENT",
       "point_type": "outlet",
       "process_unit_id": "ETP",
-      "location": "",
-      "discharge_destination": "",
-      "monitoring_method": "",
+      "location": "near east",
+      "monitoring_method": "OCEMS",
       "attributes": {
         "discharge_type": "Disposal in Surface Water"
-      }
+      },
+      "discharge_destination": ""
     }
   ],
   "evaluation": {
@@ -213,17 +213,6 @@
           "source_ref": "rule scope: media"
         }
       ],
-      "source": {
-        "title": "In-house limit transcription (formerly config/compliance/industries.yaml)",
-        "issuer": "internal transcription",
-        "document_type": "internal",
-        "reference_no": "TO VERIFY",
-        "publication_date": null,
-        "url": null,
-        "document_path": null,
-        "notes": "SUGAR / DISTILLERY / STEEL limits typed in-house. Unverified until each row is checked against the official notification.",
-        "source_id": "LEGACY_INDUSTRIES_YAML"
-      },
       "references": {
         "clause_ref": null,
         "table_ref": null,
@@ -239,7 +228,7 @@
       "acknowledged_unverified": true,
       "note": "",
       "candidate_fingerprint": "e7ec7f94e8ff24b4",
-      "catalogue_fingerprint": "dbf45f3266a92d4fdf359f60f67ce5c886037852d63a39a9e0aca1cb44293fa2",
+      "catalogue_fingerprint": "5bfe9dc837d9198b5f7c1e725ba11d924618120be269a700dd23df6c9acf5f82",
       "evaluated_as_of": "2026-12-18"
     },
     {
@@ -308,17 +297,6 @@
           "source_ref": "rule scope: media"
         }
       ],
-      "source": {
-        "title": "In-house limit transcription (formerly config/compliance/industries.yaml)",
-        "issuer": "internal transcription",
-        "document_type": "internal",
-        "reference_no": "TO VERIFY",
-        "publication_date": null,
-        "url": null,
-        "document_path": null,
-        "notes": "SUGAR / DISTILLERY / STEEL limits typed in-house. Unverified until each row is checked against the official notification.",
-        "source_id": "LEGACY_INDUSTRIES_YAML"
-      },
       "references": {
         "clause_ref": null,
         "table_ref": null,
@@ -334,7 +312,7 @@
       "acknowledged_unverified": true,
       "note": "cv",
       "candidate_fingerprint": "e4f9ab3c9768361e",
-      "catalogue_fingerprint": "dbf45f3266a92d4fdf359f60f67ce5c886037852d63a39a9e0aca1cb44293fa2",
+      "catalogue_fingerprint": "5bfe9dc837d9198b5f7c1e725ba11d924618120be269a700dd23df6c9acf5f82",
       "evaluated_as_of": "2026-12-18"
     },
     {
@@ -412,17 +390,6 @@
           "source_ref": ""
         }
       ],
-      "source": {
-        "title": "In-house limit transcription (formerly config/compliance/industries.yaml)",
-        "issuer": "internal transcription",
-        "document_type": "internal",
-        "reference_no": "TO VERIFY",
-        "publication_date": null,
-        "url": null,
-        "document_path": null,
-        "notes": "SUGAR / DISTILLERY / STEEL limits typed in-house. Unverified until each row is checked against the official notification.",
-        "source_id": "LEGACY_INDUSTRIES_YAML"
-      },
       "references": {
         "clause_ref": null,
         "table_ref": null,
@@ -438,7 +405,7 @@
       "acknowledged_unverified": true,
       "note": "",
       "candidate_fingerprint": "e58cf3c22e8807b0",
-      "catalogue_fingerprint": "dbf45f3266a92d4fdf359f60f67ce5c886037852d63a39a9e0aca1cb44293fa2",
+      "catalogue_fingerprint": "5bfe9dc837d9198b5f7c1e725ba11d924618120be269a700dd23df6c9acf5f82",
       "evaluated_as_of": "2026-12-18"
     },
     {
@@ -516,17 +483,6 @@
           "source_ref": ""
         }
       ],
-      "source": {
-        "title": "In-house limit transcription (formerly config/compliance/industries.yaml)",
-        "issuer": "internal transcription",
-        "document_type": "internal",
-        "reference_no": "TO VERIFY",
-        "publication_date": null,
-        "url": null,
-        "document_path": null,
-        "notes": "SUGAR / DISTILLERY / STEEL limits typed in-house. Unverified until each row is checked against the official notification.",
-        "source_id": "LEGACY_INDUSTRIES_YAML"
-      },
       "references": {
         "clause_ref": null,
         "table_ref": null,
@@ -542,7 +498,7 @@
       "acknowledged_unverified": true,
       "note": "",
       "candidate_fingerprint": "377fba6ba081e117",
-      "catalogue_fingerprint": "dbf45f3266a92d4fdf359f60f67ce5c886037852d63a39a9e0aca1cb44293fa2",
+      "catalogue_fingerprint": "5bfe9dc837d9198b5f7c1e725ba11d924618120be269a700dd23df6c9acf5f82",
       "evaluated_as_of": "2026-12-18"
     },
     {
@@ -611,17 +567,6 @@
           "source_ref": "rule scope: media"
         }
       ],
-      "source": {
-        "title": "In-house limit transcription (formerly config/compliance/industries.yaml)",
-        "issuer": "internal transcription",
-        "document_type": "internal",
-        "reference_no": "TO VERIFY",
-        "publication_date": null,
-        "url": null,
-        "document_path": null,
-        "notes": "SUGAR / DISTILLERY / STEEL limits typed in-house. Unverified until each row is checked against the official notification.",
-        "source_id": "LEGACY_INDUSTRIES_YAML"
-      },
       "references": {
         "clause_ref": null,
         "table_ref": null,
@@ -637,7 +582,7 @@
       "acknowledged_unverified": true,
       "note": "",
       "candidate_fingerprint": "5e2dd51f9c5ffcda",
-      "catalogue_fingerprint": "dbf45f3266a92d4fdf359f60f67ce5c886037852d63a39a9e0aca1cb44293fa2",
+      "catalogue_fingerprint": "5bfe9dc837d9198b5f7c1e725ba11d924618120be269a700dd23df6c9acf5f82",
       "evaluated_as_of": "2026-12-18"
     },
     {
@@ -706,17 +651,6 @@
           "source_ref": "rule scope: media"
         }
       ],
-      "source": {
-        "title": "In-house limit transcription (formerly config/compliance/industries.yaml)",
-        "issuer": "internal transcription",
-        "document_type": "internal",
-        "reference_no": "TO VERIFY",
-        "publication_date": null,
-        "url": null,
-        "document_path": null,
-        "notes": "SUGAR / DISTILLERY / STEEL limits typed in-house. Unverified until each row is checked against the official notification.",
-        "source_id": "LEGACY_INDUSTRIES_YAML"
-      },
       "references": {
         "clause_ref": null,
         "table_ref": null,
@@ -732,7 +666,7 @@
       "acknowledged_unverified": true,
       "note": "",
       "candidate_fingerprint": "3f723cf2b0a7db6c",
-      "catalogue_fingerprint": "dbf45f3266a92d4fdf359f60f67ce5c886037852d63a39a9e0aca1cb44293fa2",
+      "catalogue_fingerprint": "5bfe9dc837d9198b5f7c1e725ba11d924618120be269a700dd23df6c9acf5f82",
       "evaluated_as_of": "2026-12-18"
     }
   ],
@@ -741,7 +675,7 @@
       "device_id": "DAS",
       "name": "Factory DAS",
       "model": "",
-      "simulated": false,
+      "simulated": true,
       "protocol": "tcp",
       "host": "127.0.0.1",
       "port": 5020,
@@ -904,12 +838,17 @@
     "reviewer": "dsjvns",
     "role": "ergr",
     "approved": true,
-    "approved_at": "2026-12-18T10:07:28+00:00",
+    "approved_at": "2026-12-20T10:37:16+00:00",
     "notes": "gverge"
   },
   "history": [
     {
       "at": "2026-12-18T10:07:28+00:00",
+      "event": "activated",
+      "note": "by dsjvns; 6 requirement assignment(s)"
+    },
+    {
+      "at": "2026-12-20T10:37:16+00:00",
       "event": "activated",
       "note": "by dsjvns; 6 requirement assignment(s)"
     }
@@ -918,5 +857,16 @@
     "site": "config\\sites\\sugar_test_02\\site.yaml"
   },
   "db_pending": false,
-  "saved_at": "2026-12-18T10:11:46+00:00"
+  "saved_at": "2026-12-20T10:37:17+00:00",
+  "not_monitored": {},
+  "limit_choice": {},
+  "confirmed_limits": {
+    "stack|PM": "< 150 mg/Nm3",
+    "Effluent|BOD": "≤ 30 mg/L",
+    "Effluent|OIL_GREASE": "≤ 10 mg/L",
+    "Effluent|TDS": "≤ 2100 mg/L",
+    "Effluent|TSS": "≤ 30 mg/L",
+    "Effluent|pH": "[5.5 – 8.5] pH"
+  },
+  "limit_changes": {}
 }

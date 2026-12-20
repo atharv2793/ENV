@@ -45,6 +45,10 @@ def new_draft() -> dict:
         "monitoring_points": [],
         "evaluation": {"as_of": None, "include_statuses": None},
         "decisions": {},
+        "not_monitored": {},       # {monitoring_point_id: [parameter, ...]} unticked in Step 6
+        "limit_choice": {},        # {"MP|PARAM": rule_code} when several different limits apply
+        "confirmed_limits": {},    # {"MP|PARAM": limit text} last confirmed (to show changes)
+        "limit_changes": {},       # {"MP|PARAM": {"from": text, "to": text}}
         "assignments": [],
         "devices": [],
         "channels": [],
@@ -59,6 +63,7 @@ def normalize_draft(draft: dict | None) -> dict:
     base = new_draft()
     if not draft:
         return base
+    legacy_selection = "not_monitored" not in draft     # made before Step 6 had ticks
     out = copy.deepcopy(draft)
     for key, default in base.items():
         if key not in out or out[key] is None:
@@ -70,6 +75,8 @@ def normalize_draft(draft: dict | None) -> dict:
         pu.setdefault("attributes", {})
     for mp in out["monitoring_points"]:
         mp.setdefault("attributes", {})
+    if legacy_selection:
+        out["not_monitored"] = None    # sync_selection derives the ticks from existing channels
     return out
 
 

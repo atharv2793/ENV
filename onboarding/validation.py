@@ -11,13 +11,13 @@ from datetime import date
 from zoneinfo import ZoneInfo
 
 from common.device_profile import SITE_ID_RE, VALID_DATATYPES, VALID_REGISTERS
-from onboarding.compliance import review_summary
+from onboarding.compliance import parameter_rows, selection_issues
 from onboarding.device_mapping import DB_LIMITS
 from onboarding.legacy_config import _word_order, parse_status_map
 from onboarding.models import ADDRESS_SOURCES, ID_RE, MEDIA, POINT_TYPES
 from regulatory.conditions import to_date, to_number
 from regulatory.fields import OPTIONAL_FIELDS, industry_fields
-from regulatory.rule_matcher import UNRESOLVED, ApplicabilityReport
+from regulatory.rule_matcher import ApplicabilityReport
 
 STEP_NAMES = {
     1: "Company & factory", 2: "Industry & plant", 3: "Processes", 4: "Monitoring points",
@@ -220,25 +220,16 @@ def attribute_value(draft: dict, scope: str, entity_id: str, key: str):
     return (entity or {}).get("attributes", {}).get(key)
 
 
-def validate_step6(draft: dict, report: ApplicabilityReport) -> list[Issue]:
-    out = []
-    summary = review_summary(draft, report)
-    for c in summary["blocking"]:
-        state = "changed since it was reviewed" if (draft.get("decisions") or {}).get(c.key) else "not reviewed"
-        sev = "error"
-        what = "unresolved (missing information)" if c.applicability == UNRESOLVED else "applicable"
-        out.append(Issue(6, sev, f"{c.monitoring_point_id}: {c.rule_code} v{c.version_no} is {what} and "
-                                 f"{state}"))
-    for conflict in report.conflicts:
-        if not conflict.get("policy"):
-            out.append(Issue(6, "warning", f"{conflict['monitoring_point_id']}/{conflict['parameter']}: "
-                                           f"overlapping rules {conflict['rules']} need precedence review"))
-    for gap in report.gaps:
-        out.append(Issue(6, "warning", f"{gap['monitoring_point_id']}/{gap['parameter']}: {gap['message']}"))
-    for mp in report.points_without_rules:
-        out.append(Issue(6, "warning", f"{mp}: no rule in the catalogue covers this monitoring point"))
-    if not summary["counts"].get("confirmed"):
-        out.append(Issue(6, "warning", "No requirement has been confirmed yet"))
+def validate_step6(draft: dict, report: ApplicabilityReport, catalogue=None) -> list[Issue]:
+    """Only ticked parameters are checked: a missing answer or an unchosen limit blocks."""
+    rows = parameter_rows(draft, report)
+    labels = {k: v.get("label", k) for k, v in ((catalogue.attributes if catalogue else {}) or {}).items()}
+    out = [Issue(6, sev, msg) for sev, msg in selection_issues(draft, rows, labels)]
+    mapped = {(m.get("monitoring_point_id"), m.get("parameter")) for m in draft.get("mappings") or []}
+    for r in rows:
+        if not r["monitored"] and (r["monitoring_point_id"], r["parameter"]) in mapped:
+            out.append(Issue(6, "warning", f"{r['monitoring_point_id']} / {r['parameter_name']} is unticked but "
+                                           "still has a channel in Step 7: remove the channel there, or tick it"))
     return out
 
 
@@ -360,7 +351,7 @@ def validate_all(draft: dict, catalogue, report: ApplicabilityReport, requests: 
                  state_names: list[str] | None = None, include_review: bool = True) -> list[Issue]:
     issues = (validate_step1(draft, state_names) + validate_step2(draft, catalogue)
               + validate_step3(draft, catalogue) + validate_step4(draft, catalogue)
-              + validate_step5(requests, draft, missing_builtin) + validate_step6(draft, report)
+              + validate_step5(requests, draft, missing_builtin) + validate_step6(draft, report, catalogue)
               + validate_step7(draft, catalogue, assignments))
     if include_review:
         issues += validate_step8(draft)
