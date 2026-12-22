@@ -27,6 +27,10 @@ pyritic sulphur, NOx by commissioning date and kiln technology; CPCB CEMS Guidel
 are in `rules/rules_cement.yaml` with status `draft`. Plants **with co-processing of wastes**
 (plant category `WITH_CO_PROCESSING`; same PM / SO2 / NOx rows, CPCB CEMS Guidelines S.No. 2,
 pp. 63-66) have their own rules in `rules/rules_cement_coprocessing.yaml` (codes `CEM-COP-KILN-*`).
+FOOD_FRUIT_PROCESSING effluent limits (E(P) Rules 1986, Sch. I, S.No. 51: soft drinks, fruit &
+vegetables, bakery, confectioneries; selected by plant category and production capacity in
+MT/day) are in `rules/rules_food_processing.yaml` with status `draft`. The "disposal via
+septic tank" bands set no numeric limit and are not encoded.
 
 Coal / lignite THERMAL_POWER limits (EP Rules Sch. I S.No. 25: PM, SO2, NOx, Hg by unit
 installation date and MW, SO2 applicability by location category A/B/C, retirement

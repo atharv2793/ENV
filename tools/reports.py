@@ -306,10 +306,6 @@ def page_reports() -> None:
     from tools.dashboard import MEDIUM_LABEL, render_period, render_yoy
     from tools.dashboard_data import dashboard_channels, media, of_medium
 
-    st.caption("Readings, period report and year-on-year comparison for one site, from PostgreSQL. "
-               "Limits come from the regulatory catalogue. Air (stack) and water (effluent) are "
-               "reported separately.")
-
     site_paths = list_site_paths()
     if not site_paths:
         st.info("No site files found in config/sites.")

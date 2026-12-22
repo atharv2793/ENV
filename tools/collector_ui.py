@@ -57,8 +57,6 @@ def _general_simulator_card(site_paths: list[Path]) -> None:
     meta = stat.get("meta") or {}
     with st.container(border=True):
         st.markdown("#### General simulator")
-        st.caption("Modbus-based DAS simulator. One site at a time: start it with "
-                   "**Start simulator** on that site's card above.")
         if stat["running"]:
             st.success(f"🟢 Running for **{meta.get('site_id') or '?'}** on port **{meta.get('port')}** "
                        f"(PID {stat['pid']})")
@@ -70,8 +68,6 @@ def _general_simulator_card(site_paths: list[Path]) -> None:
 
 
 def page_collector_control() -> None:
-    st.caption("Start or stop background collectors for onboarded sites without opening separate terminals.")
-
     default_dsn = Settings().db_dsn
     db_dsn = st.text_input("PostgreSQL DSN", value=default_dsn, key="ctrl_db_dsn")
 
@@ -207,8 +203,6 @@ def page_collector_control() -> None:
 
     st.divider()
     st.subheader("Simulator")
-    st.caption("General (parameter-driven) simulator: builds a simulated DAS for any onboarded site, "
-               "centred on that site's limits from the regulatory catalogue.")
     _general_simulator_card(site_paths)
 
 

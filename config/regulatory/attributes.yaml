@@ -57,11 +57,6 @@ attributes:
     scope: monitoring_point
     data_type: category
     options:
-    - Inland Surface Water
-    - Public Sewer
-    - Land for Irrigation
-    - Marine/Coastal Area
-    - Zero Liquid Discharge
     - Disposal on Land
     - Disposal in Surface Water
   treatment_type:

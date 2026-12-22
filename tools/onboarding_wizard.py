@@ -443,9 +443,6 @@ def step5_applicability(draft: dict, cat, as_of: date, statuses) -> None:
                 value = attribute_value(draft, scope, entity_id, r["attribute"])
                 new = _attribute_widget(r["definition"], value, _k(f"attr_{scope}_{entity_id}_{r['attribute']}"))
                 _set_attribute(draft, scope, entity_id, r["attribute"], new)
-                st.caption("Needed by: " + ", ".join(r["rules"]))
-    st.caption("Only information referenced by candidate rules (matching industry, plant category, process "
-               "and medium) is asked. Questions disappear when no candidate rule needs them.")
 
 
 MEDIUM_WORD = {"AIR": "Air", "EFFLUENT": "Water"}

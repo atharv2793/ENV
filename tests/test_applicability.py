@@ -228,6 +228,54 @@ class CementCoProcessingTests(unittest.TestCase):
             self.assertEqual(self.applicable(d, kiln), expected, location)
 
 
+def food_draft(category, capacity):
+    d = new_draft()
+    d["company"].update(company_id="foodco", name="Food Co")
+    d["site"].update(site_id="food_01", name="Food plant", state_rules="CPCB_MPCB",
+                     geographic_state="Maharashtra", timezone="Asia/Kolkata")
+    d["industry"].update(industry_code="FOOD_FRUIT_PROCESSING", plant_category=category,
+                         production_capacity=capacity)
+    d["process_units"], d["monitoring_points"] = suggest_from_industry(d, CAT)
+    etp = d["monitoring_points"][0]   # the ETP outlet from the template
+    return d, etp["monitoring_point_id"]
+
+
+class FoodProcessingTests(unittest.TestCase):
+    """E(P) Rules 1986, Sch. I, S.No. 51: only rows with numeric standards are encoded."""
+
+    @staticmethod
+    def limits(category, capacity):
+        d, etp = food_draft(category, capacity)
+        r = evaluate_applicability(CAT, d, AS_OF)
+        out = {}
+        for c in r.by_point(etp):
+            if c.applicability == APPLICABLE:
+                req = c.requirements[0]
+                out[req["parameter"]] = (req["min"], req["max"]) if req["kind"] == "range" else req["value"]
+        return out
+
+    def test_each_category_above_its_threshold(self):
+        ph = (6.5, 8.5)
+        expected = {
+            ("SOFT_DRINKS", 0.5): {"pH": ph, "TSS": 100, "OIL_GREASE": 10, "BOD": 30},
+            ("FRUIT_VEGETABLES", 0.5): {"pH": ph, "TSS": 50, "OIL_GREASE": 10, "BOD": 30},
+            ("BAKERY_BREAD_BISCUIT", 25): {"pH": ph, "BOD": 200},
+            ("BAKERY_BISCUIT", 10): {"pH": ph, "BOD": 300},
+            ("CONFECTIONERIES", 4): {"pH": ph, "TSS": 50, "OIL_GREASE": 10, "BOD": 30},
+        }
+        for (category, capacity), limits in expected.items():
+            self.assertEqual(self.limits(category, capacity), limits, category)
+
+    def test_septic_tank_bands_get_no_rule(self):
+        for category, capacity in [("SOFT_DRINKS", 0.4), ("FRUIT_VEGETABLES", 0.3), ("BAKERY_BREAD_BISCUIT", 19),
+                                   ("BAKERY_BISCUIT", 9.9), ("CONFECTIONERIES", 3.9)]:
+            self.assertEqual(self.limits(category, capacity), {}, category)
+
+    def test_missing_capacity_is_asked_in_step_2(self):
+        d, _ = food_draft("CONFECTIONERIES", None)
+        self.assertIn("production_capacity", {m["attribute"] for m in missing_builtin_attributes(CAT, d, AS_OF)})
+
+
 class ReviewAndExportTests(unittest.TestCase):
     def setUp(self):
         self.d, self.kiln = cement_draft(pys=0.3)

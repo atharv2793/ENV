@@ -1,0 +1,333 @@
+# Food and fruit processing industry - effluents.
+# Source: Environment (Protection) Rules, 1986, Schedule I, S.No. 51 (Sch. I p. 59 / p. 443).
+# status: draft until each row is checked against the official text.
+#
+# Only rows with numeric standards are encoded. Rows whose standard is "Disposal via septic
+# tank" (soft drinks synthetic < 0.4 MT/day, fruit & vegetables 0.1-0.4 MT/day, bread & biscuit
+# non-continuous < 20 T/day, biscuit < 10 T/day, confectioneries < 4 T/day) set no limit that
+# online monitoring can check, so a factory in that band gets no rule here.
+#
+# Production capacity (Step 2) is read as MT (tonnes) of product per day. Boundaries are
+# written as the table says: "more than"/"above" -> GT, "and above" -> GTE. Bread & biscuit:
+# "more than 20 T/day" (continuous) vs "less than 20 T/day" (non-continuous): a plant at
+# exactly 20 T/day falls in neither row and gets no rule.
+#
+# Concentrations are mg/l except pH. The bakery BOD rows also give a quantum (gm per MT of
+# product); only the concentration is checked, the quantum is kept in the notes.
+# BOD is BOD (3 days at 27 C), per footnote 1 (G.S.R. 176(E), 2.4.1996).
+
+rules:
+  - rule_code: FOOD-SOFT-PH
+    title: "Food and fruit processing - Soft drinks, fruit based / synthetic (bottles and tetrapack) - pH"
+    rule_type: discharge_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [FOOD_FRUIT_PROCESSING], plant_categories: [SOFT_DRINKS],
+            process_categories: [ETP], media: [EFFLUENT]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "E(P) Rules 1986, Schedule I, S.No. 51 (Food and fruit processing), Category A(a) Soft drinks, fruit based/synthetic, more than 0.4 MT/day, bottles and tetrapack: pH 6.5-8.5"
+        effective_from: null
+        conditions:
+          all:
+            - {attribute: production_capacity, op: GT, value: 0.4,
+               source_ref: "More than 0.4 MT/day"}
+        requirements:
+          - {parameter: pH, kind: range, min: 6.5, max: 8.5, unit: pH}
+
+  - rule_code: FOOD-SOFT-TSS
+    title: "Food and fruit processing - Soft drinks, fruit based / synthetic (bottles and tetrapack) - Suspended solids"
+    rule_type: discharge_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [FOOD_FRUIT_PROCESSING], plant_categories: [SOFT_DRINKS],
+            process_categories: [ETP], media: [EFFLUENT]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "E(P) Rules 1986, Schedule I, S.No. 51 (Food and fruit processing), Category A(a) Soft drinks, fruit based/synthetic, more than 0.4 MT/day, bottles and tetrapack: Suspended solids 100"
+        effective_from: null
+        conditions:
+          all:
+            - {attribute: production_capacity, op: GT, value: 0.4,
+               source_ref: "More than 0.4 MT/day"}
+        requirements:
+          - {parameter: TSS, kind: limit, operator: LTE, value: 100, unit: mg/L,
+             notes: "Concentration not to exceed 100 mg/l."}
+
+  - rule_code: FOOD-SOFT-OG
+    title: "Food and fruit processing - Soft drinks, fruit based / synthetic (bottles and tetrapack) - Oil and grease"
+    rule_type: discharge_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [FOOD_FRUIT_PROCESSING], plant_categories: [SOFT_DRINKS],
+            process_categories: [ETP], media: [EFFLUENT]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "E(P) Rules 1986, Schedule I, S.No. 51 (Food and fruit processing), Category A(a) Soft drinks, fruit based/synthetic, more than 0.4 MT/day, bottles and tetrapack: Oil and grease 10"
+        effective_from: null
+        conditions:
+          all:
+            - {attribute: production_capacity, op: GT, value: 0.4,
+               source_ref: "More than 0.4 MT/day"}
+        requirements:
+          - {parameter: OIL_GREASE, kind: limit, operator: LTE, value: 10, unit: mg/L,
+             notes: "Concentration not to exceed 10 mg/l."}
+
+  - rule_code: FOOD-SOFT-BOD
+    title: "Food and fruit processing - Soft drinks, fruit based / synthetic (bottles and tetrapack) - BOD (3 days at 27 C)"
+    rule_type: discharge_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [FOOD_FRUIT_PROCESSING], plant_categories: [SOFT_DRINKS],
+            process_categories: [ETP], media: [EFFLUENT]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "E(P) Rules 1986, Schedule I, S.No. 51 (Food and fruit processing), Category A(a) Soft drinks, fruit based/synthetic, more than 0.4 MT/day, bottles and tetrapack: BOD (3 days at 27 C) 30"
+        effective_from: null
+        conditions:
+          all:
+            - {attribute: production_capacity, op: GT, value: 0.4,
+               source_ref: "More than 0.4 MT/day"}
+        requirements:
+          - {parameter: BOD, kind: limit, operator: LTE, value: 30, unit: mg/L,
+             notes: "Concentration not to exceed 30 mg/l."}
+
+  - rule_code: FOOD-FRUIT-PH
+    title: "Food and fruit processing - Fruit and vegetables - pH"
+    rule_type: discharge_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [FOOD_FRUIT_PROCESSING], plant_categories: [FRUIT_VEGETABLES],
+            process_categories: [ETP], media: [EFFLUENT]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "E(P) Rules 1986, Schedule I, S.No. 51 (Food and fruit processing), Category B(a) Fruit and vegetables, above 0.4 MT/day: pH 6.5-8.5"
+        effective_from: null
+        conditions:
+          all:
+            - {attribute: production_capacity, op: GT, value: 0.4,
+               source_ref: "Above 0.4 MT/day"}
+        requirements:
+          - {parameter: pH, kind: range, min: 6.5, max: 8.5, unit: pH}
+
+  - rule_code: FOOD-FRUIT-TSS
+    title: "Food and fruit processing - Fruit and vegetables - Suspended solids"
+    rule_type: discharge_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [FOOD_FRUIT_PROCESSING], plant_categories: [FRUIT_VEGETABLES],
+            process_categories: [ETP], media: [EFFLUENT]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "E(P) Rules 1986, Schedule I, S.No. 51 (Food and fruit processing), Category B(a) Fruit and vegetables, above 0.4 MT/day: Suspended solids 50"
+        effective_from: null
+        conditions:
+          all:
+            - {attribute: production_capacity, op: GT, value: 0.4,
+               source_ref: "Above 0.4 MT/day"}
+        requirements:
+          - {parameter: TSS, kind: limit, operator: LTE, value: 50, unit: mg/L,
+             notes: "Concentration not to exceed 50 mg/l."}
+
+  - rule_code: FOOD-FRUIT-OG
+    title: "Food and fruit processing - Fruit and vegetables - Oil and grease"
+    rule_type: discharge_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [FOOD_FRUIT_PROCESSING], plant_categories: [FRUIT_VEGETABLES],
+            process_categories: [ETP], media: [EFFLUENT]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "E(P) Rules 1986, Schedule I, S.No. 51 (Food and fruit processing), Category B(a) Fruit and vegetables, above 0.4 MT/day: Oil and grease 10"
+        effective_from: null
+        conditions:
+          all:
+            - {attribute: production_capacity, op: GT, value: 0.4,
+               source_ref: "Above 0.4 MT/day"}
+        requirements:
+          - {parameter: OIL_GREASE, kind: limit, operator: LTE, value: 10, unit: mg/L,
+             notes: "Concentration not to exceed 10 mg/l."}
+
+  - rule_code: FOOD-FRUIT-BOD
+    title: "Food and fruit processing - Fruit and vegetables - BOD (3 days at 27 C)"
+    rule_type: discharge_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [FOOD_FRUIT_PROCESSING], plant_categories: [FRUIT_VEGETABLES],
+            process_categories: [ETP], media: [EFFLUENT]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "E(P) Rules 1986, Schedule I, S.No. 51 (Food and fruit processing), Category B(a) Fruit and vegetables, above 0.4 MT/day: BOD (3 days at 27 C) 30"
+        effective_from: null
+        conditions:
+          all:
+            - {attribute: production_capacity, op: GT, value: 0.4,
+               source_ref: "Above 0.4 MT/day"}
+        requirements:
+          - {parameter: BOD, kind: limit, operator: LTE, value: 30, unit: mg/L,
+             notes: "Concentration not to exceed 30 mg/l."}
+
+  - rule_code: FOOD-BREAD-PH
+    title: "Food and fruit processing - Bakery, bread and biscuit (continuous process) - pH"
+    rule_type: discharge_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [FOOD_FRUIT_PROCESSING], plant_categories: [BAKERY_BREAD_BISCUIT],
+            process_categories: [ETP], media: [EFFLUENT]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "E(P) Rules 1986, Schedule I, S.No. 51 (Food and fruit processing), Category C(a)(i) Bakery, bread and biscuit, continuous process, more than 20 T/day: pH 6.5-8.5"
+        effective_from: null
+        conditions:
+          all:
+            - {attribute: production_capacity, op: GT, value: 20,
+               source_ref: "Continuous process (more than 20 T/day)"}
+        requirements:
+          - {parameter: pH, kind: range, min: 6.5, max: 8.5, unit: pH}
+
+  - rule_code: FOOD-BREAD-BOD
+    title: "Food and fruit processing - Bakery, bread and biscuit (continuous process) - BOD (3 days at 27 C)"
+    rule_type: discharge_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [FOOD_FRUIT_PROCESSING], plant_categories: [BAKERY_BREAD_BISCUIT],
+            process_categories: [ETP], media: [EFFLUENT]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "E(P) Rules 1986, Schedule I, S.No. 51 (Food and fruit processing), Category C(a)(i) Bakery, bread and biscuit, continuous process, more than 20 T/day: BOD (3 days at 27 C) 200"
+        effective_from: null
+        conditions:
+          all:
+            - {attribute: production_capacity, op: GT, value: 20,
+               source_ref: "Continuous process (more than 20 T/day)"}
+        requirements:
+          - {parameter: BOD, kind: limit, operator: LTE, value: 200, unit: mg/L,
+             notes: "Concentration not to exceed 200 mg/l. Quantum: 25 gm/MT of product (not checked automatically)."}
+
+  - rule_code: FOOD-BISCUIT-PH
+    title: "Food and fruit processing - Bakery, biscuit production - pH"
+    rule_type: discharge_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [FOOD_FRUIT_PROCESSING], plant_categories: [BAKERY_BISCUIT],
+            process_categories: [ETP], media: [EFFLUENT]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "E(P) Rules 1986, Schedule I, S.No. 51 (Food and fruit processing), Category C(b)(i) Bakery, biscuit production, 10 T/day and above: pH 6.5-8.5"
+        effective_from: null
+        conditions:
+          all:
+            - {attribute: production_capacity, op: GTE, value: 10,
+               source_ref: "10 T/day and above"}
+        requirements:
+          - {parameter: pH, kind: range, min: 6.5, max: 8.5, unit: pH}
+
+  - rule_code: FOOD-BISCUIT-BOD
+    title: "Food and fruit processing - Bakery, biscuit production - BOD (3 days at 27 C)"
+    rule_type: discharge_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [FOOD_FRUIT_PROCESSING], plant_categories: [BAKERY_BISCUIT],
+            process_categories: [ETP], media: [EFFLUENT]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "E(P) Rules 1986, Schedule I, S.No. 51 (Food and fruit processing), Category C(b)(i) Bakery, biscuit production, 10 T/day and above: BOD (3 days at 27 C) 300"
+        effective_from: null
+        conditions:
+          all:
+            - {attribute: production_capacity, op: GTE, value: 10,
+               source_ref: "10 T/day and above"}
+        requirements:
+          - {parameter: BOD, kind: limit, operator: LTE, value: 300, unit: mg/L,
+             notes: "Concentration not to exceed 300 mg/l. Quantum: 35 gm/MT of product (not checked automatically)."}
+
+  - rule_code: FOOD-CONF-PH
+    title: "Food and fruit processing - Confectioneries - pH"
+    rule_type: discharge_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [FOOD_FRUIT_PROCESSING], plant_categories: [CONFECTIONERIES],
+            process_categories: [ETP], media: [EFFLUENT]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "E(P) Rules 1986, Schedule I, S.No. 51 (Food and fruit processing), Category D(a) Confectioneries, 4 T/day and above: pH 6.5-8.5"
+        effective_from: null
+        conditions:
+          all:
+            - {attribute: production_capacity, op: GTE, value: 4,
+               source_ref: "4 T/day and above"}
+        requirements:
+          - {parameter: pH, kind: range, min: 6.5, max: 8.5, unit: pH}
+
+  - rule_code: FOOD-CONF-TSS
+    title: "Food and fruit processing - Confectioneries - Suspended solids"
+    rule_type: discharge_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [FOOD_FRUIT_PROCESSING], plant_categories: [CONFECTIONERIES],
+            process_categories: [ETP], media: [EFFLUENT]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "E(P) Rules 1986, Schedule I, S.No. 51 (Food and fruit processing), Category D(a) Confectioneries, 4 T/day and above: Suspended solids 50"
+        effective_from: null
+        conditions:
+          all:
+            - {attribute: production_capacity, op: GTE, value: 4,
+               source_ref: "4 T/day and above"}
+        requirements:
+          - {parameter: TSS, kind: limit, operator: LTE, value: 50, unit: mg/L,
+             notes: "Concentration not to exceed 50 mg/l."}
+
+  - rule_code: FOOD-CONF-OG
+    title: "Food and fruit processing - Confectioneries - Oil and grease"
+    rule_type: discharge_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [FOOD_FRUIT_PROCESSING], plant_categories: [CONFECTIONERIES],
+            process_categories: [ETP], media: [EFFLUENT]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "E(P) Rules 1986, Schedule I, S.No. 51 (Food and fruit processing), Category D(a) Confectioneries, 4 T/day and above: Oil and grease 10"
+        effective_from: null
+        conditions:
+          all:
+            - {attribute: production_capacity, op: GTE, value: 4,
+               source_ref: "4 T/day and above"}
+        requirements:
+          - {parameter: OIL_GREASE, kind: limit, operator: LTE, value: 10, unit: mg/L,
+             notes: "Concentration not to exceed 10 mg/l."}
+
+  - rule_code: FOOD-CONF-BOD
+    title: "Food and fruit processing - Confectioneries - BOD (3 days at 27 C)"
+    rule_type: discharge_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [FOOD_FRUIT_PROCESSING], plant_categories: [CONFECTIONERIES],
+            process_categories: [ETP], media: [EFFLUENT]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "E(P) Rules 1986, Schedule I, S.No. 51 (Food and fruit processing), Category D(a) Confectioneries, 4 T/day and above: BOD (3 days at 27 C) 30"
+        effective_from: null
+        conditions:
+          all:
+            - {attribute: production_capacity, op: GTE, value: 4,
+               source_ref: "4 T/day and above"}
+        requirements:
+          - {parameter: BOD, kind: limit, operator: LTE, value: 30, unit: mg/L,
+             notes: "Concentration not to exceed 30 mg/l."}

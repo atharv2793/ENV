@@ -24,7 +24,6 @@ if str(ROOT) not in sys.path:
 
 import pandas as pd
 import streamlit as st
-import yaml
 
 from common.device_profile import (Channel, DeviceTag, SiteProfile, list_site_paths,
                                    load_site_profile, resolve_site_path, site_label)
@@ -48,10 +47,6 @@ def _fmt_time(dt) -> str:
 
 def _fmt_value(v) -> str:
     return "" if v is None else f"{v:.3f}"
-
-
-def _site_raw(site_path: Path) -> dict:
-    return yaml.safe_load(site_path.read_text(encoding="utf-8")) or {}
 
 
 # ---- Modbus reads ---------------------------------------------------------
@@ -332,22 +327,14 @@ def _render_database(profile: SiteProfile) -> None:
 def render_page(site_path: str) -> None:
     site_path = resolve_site_path(site_path)
     profile = load_site_profile(site_path)
-    raw_site = _site_raw(site_path).get("site", {})
     rules = load_state(profile.state)
 
     st.subheader(profile.name)
-    conn = profile.connection
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Site", profile.name)
     c2.metric("Site ID", profile.site_id)
     c3.metric("Device", profile.device)
     c4.metric("State", rules.state)
-    st.caption(
-        f"Connection: {conn.type} {conn.host or conn.serial_port}:{conn.port} "
-        f"| Unit ID {conn.unit_id} | Poll every {profile.polling.interval_s:g}s "
-        f"| Industries (site file): {', '.join(raw_site.get('industries') or []) or '-'} "
-        f"| Attributes: {raw_site.get('attributes') or {}}"
-    )
 
     try:
         data = read_live(profile)

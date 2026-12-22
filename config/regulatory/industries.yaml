@@ -1,6 +1,6 @@
 # Industry categories. `templates` are SUGGESTIONS to speed up onboarding; every factory
 # edits its own process units and monitoring points (nothing here is mandatory).
-# SUGAR / DISTILLERY / STEEL limits live in rules/rules_<industry>.yaml (status legacy_unverified).
+# Limits live only in rules/rules_<industry>.yaml.
 
 industries:
   CEMENT:
@@ -53,3 +53,21 @@ industries:
         name: "Stone crusher"
         points:
           - {name: "SPM monitor 3-10 m from crusher", medium: AIR, point_type: vent}
+
+  FOOD_FRUIT_PROCESSING:
+    name: "Food and Fruit Processing Industry"
+    # E(P) Rules 1986, Sch. I, S.No. 51. Only the categories with numeric effluent standards;
+    # the "disposal via septic tank" bands set no limit and need no category of their own.
+    plant_categories:
+      - {code: SOFT_DRINKS, name: "Soft drinks - fruit based / synthetic, bottles and tetrapack"}
+      - {code: FRUIT_VEGETABLES, name: "Fruit and vegetables"}
+      - {code: BAKERY_BREAD_BISCUIT, name: "Bakery - bread and biscuit"}
+      - {code: BAKERY_BISCUIT, name: "Bakery - biscuit production"}
+      - {code: CONFECTIONERIES, name: "Confectioneries"}
+    capacity_unit_hint: "MT/day"
+    process_categories: [ETP]
+    templates:
+      - process_category: ETP
+        name: "Effluent treatment plant"
+        points:
+          - {name: "Final treated effluent outlet", medium: EFFLUENT, point_type: outlet}
