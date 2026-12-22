@@ -102,11 +102,18 @@ def draft_from_site(site_path, catalogue) -> dict:
                 draft[key] = section[key]
         draft["site"].update(section.get("site") or {})
         draft["mappings"] = section.get("channel_mappings") or []
+        draft["custom_parameters"] = section.get("custom_parameters") or []
+        if section.get("site_limits") is not None:
+            draft["site_limits"] = section["site_limits"]
+        else:   # activated before limits were entered per site: keep the confirmed limits
+            from onboarding.site_limits import from_assignments
+            draft["site_limits"] = from_assignments(section.get("compliance_assignments") or [])
     # Step 6 ticks: saved list, or (older site files) derived from the existing channels.
     draft["not_monitored"] = (section or {}).get("not_monitored")
 
     pus, mps = draft["process_units"], draft["monitoring_points"]
     if not section:
+        draft["site_limits"] = None     # filled from the standards library when the wizard opens it
         pu_by_name: dict[str, str] = {}
         for ch in profile.channels:
             pname = ch.process or ch.station_id

@@ -1,14 +1,18 @@
 """The one place every consumer gets a compliance limit from.
 
-Limits are defined only in the regulatory catalogue (config/regulatory/rules/*.yaml).
-Nobody types a limit during onboarding, and site/device channel files never hold one.
+Limits are entered per site in onboarding (Step 6), each with its source (a permit,
+consent or standard), typed by hand or filled from the standards library (the regulatory
+catalogue, config/regulatory/rules/*.yaml). Device and channel files never hold a limit.
 Reports, the simulators and the live views ask this module:
 
     site_channel_limits(site_path)  ->  {(station_id, parameter): ChannelLimit}
 
 How a channel gets its limit, in order:
 
-1. Confirmed assignments (sites onboarded with the guided flow). The site file stores
+0. Site limits (sites activated since limits are entered per site): the site file's
+   ``onboarding.site_limits`` rows. A channel without a row has no limit; the catalogue is
+   not consulted for such a site, because the site's limits were decided in onboarding.
+1. Confirmed assignments (sites onboarded with the earlier guided flow). The site file stores
    which rule version a reviewer confirmed for each monitoring point + parameter; the
    limit is read from that rule version in the catalogue. Rule versions are immutable,
    so an old report keeps showing the limit that was in force when it was confirmed.
@@ -29,6 +33,7 @@ import yaml
 from regulatory.catalogue import Catalogue, load_catalogue
 from regulatory.rule_matcher import evaluate_applicability, limit_text
 
+SOURCE_SITE = "site_limit"
 SOURCE_CONFIRMED = "catalogue_confirmed"
 SOURCE_CANDIDATE = "catalogue_candidate"
 SOURCE_NONE = "none"
@@ -45,13 +50,14 @@ class ChannelLimit:
     max_inclusive: bool = True
     unit: str = ""
     source: str = SOURCE_NONE
-    source_label: str = "No compliance limit in the regulatory catalogue"
+    source_label: str = "No limit set for this parameter"
     rule_code: str = ""
     version_no: int | None = None
     verification_status: str = ""
     limit_text: str = ""
     averaging_period: str = ""     # as written in the catalogue rule; "" = not specified
     note: str = ""
+    monitored: bool = True         # False: unticked in onboarding Step 6 (left out of reports)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -112,6 +118,19 @@ def _confirmed_limit(cat: Catalogue, assignments: list[dict], parameter: str) ->
                              f"Confirmed: {code} v{version['version_no']}{_status_suffix(version['status'])}")
 
 
+def _site_limit(row: dict) -> ChannelLimit:
+    """ChannelLimit from an onboarding site-limit row (see onboarding.site_limits)."""
+    from onboarding.site_limits import clean_row, limit_text as text_of
+    r = clean_row(row)
+    lo = r["min"] if r["limit_type"] in ("min", "range") else None
+    hi = r["max"] if r["limit_type"] in ("max", "range") else None
+    origin = f" (library rule {r['rule_code']} v{r['version_no']})" if r["rule_code"] else ""
+    label = f"Site limit: {r['source']}{origin}" if r["source"] else f"Site limit (entered in onboarding){origin}"
+    return ChannelLimit(min=lo, max=hi, unit=r["unit"], source=SOURCE_SITE, source_label=label,
+                        rule_code=r["rule_code"], version_no=r["version_no"], limit_text=text_of(r),
+                        averaging_period=r["averaging"])
+
+
 def _site_raw(site_path) -> tuple[Path, dict]:
     from common.device_profile import resolve_site_path
     path = resolve_site_path(site_path)
@@ -129,6 +148,28 @@ def site_channel_limits(site_path, profile=None, catalogue: Catalogue | None = N
     assignments = list(section.get("compliance_assignments") or [])
 
     out: dict[tuple[str, str], ChannelLimit] = {}
+    if isinstance(section.get("site_limits"), list):
+        from onboarding.site_limits import is_monitored
+        rows: dict[tuple, list] = {}
+        for row in section["site_limits"]:
+            p = cat.resolve_parameter(row.get("parameter")) or row.get("parameter")
+            rows.setdefault((row.get("monitoring_point_id"), p), []).append(row)
+        for ch in profile.channels:
+            param = cat.resolve_parameter(ch.parameter) or cat.resolve_parameter(ch.pollutant) or ch.parameter
+            entered = rows.get((ch.station_id, param)) or []
+            mine = [r for r in entered if is_monitored(r)]
+            if entered and not mine:
+                out[(ch.station_id, ch.parameter)] = ChannelLimit(
+                    monitored=False, source_label="Not monitored (unticked in onboarding Step 6)")
+            elif len(mine) == 1:
+                out[(ch.station_id, ch.parameter)] = _site_limit(mine[0])
+            elif mine:
+                out[(ch.station_id, ch.parameter)] = ChannelLimit(
+                    note=f"{len(mine)} limits entered for this parameter; keep one in onboarding")
+            else:
+                out[(ch.station_id, ch.parameter)] = ChannelLimit(
+                    source_label="No limit entered for this parameter in onboarding")
+        return out
     pending = []
     for ch in profile.channels:
         param = cat.resolve_parameter(ch.parameter) or cat.resolve_parameter(ch.pollutant) or ch.parameter

@@ -11,7 +11,7 @@ from datetime import date
 from zoneinfo import ZoneInfo
 
 from common.device_profile import SITE_ID_RE, VALID_DATATYPES, VALID_REGISTERS
-from onboarding.compliance import parameter_rows, selection_issues
+from onboarding import site_limits as sl
 from onboarding.device_mapping import DB_LIMITS
 from onboarding.legacy_config import _word_order, parse_status_map
 from onboarding.models import ADDRESS_SOURCES, ID_RE, MEDIA, POINT_TYPES
@@ -21,7 +21,7 @@ from regulatory.rule_matcher import ApplicabilityReport
 
 STEP_NAMES = {
     1: "Company & factory", 2: "Industry & plant", 3: "Processes", 4: "Monitoring points",
-    5: "Applicability information", 6: "Applicable standards", 7: "Devices & mappings",
+    5: "Applicability information", 6: "Limits", 7: "Devices & mappings",
     8: "Test & activate",
 }
 
@@ -90,6 +90,10 @@ def validate_step2(draft: dict, catalogue) -> list[Issue]:
     code = ind.get("industry_code")
     if _blank(code):
         out.append(Issue(2, "error", "Select an industry"))
+        return out
+    if code == sl.CUSTOM_INDUSTRY:
+        if _blank(ind.get("industry_name")):
+            out.append(Issue(2, "error", "Enter the industry name"))
         return out
     if code not in catalogue.industries:
         out.append(Issue(2, "error", f"Industry '{code}' is not in the regulatory catalogue"))
@@ -221,16 +225,10 @@ def attribute_value(draft: dict, scope: str, entity_id: str, key: str):
 
 
 def validate_step6(draft: dict, report: ApplicabilityReport, catalogue=None) -> list[Issue]:
-    """Only ticked parameters are checked: a missing answer or an unchosen limit blocks."""
-    rows = parameter_rows(draft, report)
-    labels = {k: v.get("label", k) for k, v in ((catalogue.attributes if catalogue else {}) or {}).items()}
-    out = [Issue(6, sev, msg) for sev, msg in selection_issues(draft, rows, labels)]
-    mapped = {(m.get("monitoring_point_id"), m.get("parameter")) for m in draft.get("mappings") or []}
-    for r in rows:
-        if not r["monitored"] and (r["monitoring_point_id"], r["parameter"]) in mapped:
-            out.append(Issue(6, "warning", f"{r['monitoring_point_id']} / {r['parameter_name']} is unticked but "
-                                           "still has a channel in Step 7: remove the channel there, or tick it"))
-    return out
+    """The site's limits: complete, with a source, physically possible, one per point + parameter."""
+    if catalogue is None or draft.get("site_limits") is None:
+        return []
+    return [Issue(6, sev, msg) for sev, msg in sl.issues(draft, catalogue)]
 
 
 def validate_step7(draft: dict, catalogue, assignments: list[dict]) -> list[Issue]:
@@ -315,9 +313,10 @@ def validate_step7(draft: dict, catalogue, assignments: list[dict]) -> list[Issu
         mapped_channels.add(key)
         if m.get("monitoring_point_id") not in mps:
             out.append(Issue(7, "error", f"{where}: monitoring point '{m.get('monitoring_point_id')}' does not exist"))
-        param = catalogue.resolve_parameter(m.get("parameter"))
+        param = sl.resolve_parameter(catalogue, draft, m.get("parameter"))
         if param is None:
-            out.append(Issue(7, "error", f"{where}: parameter '{m.get('parameter')}' is not in the parameter catalogue"))
+            out.append(Issue(7, "error", f"{where}: parameter '{m.get('parameter')}' is not in the parameter list "
+                                         "(add it in Step 6 as a new parameter)"))
         else:
             if len(param) > DB_LIMITS["parameter_code"]:
                 out.append(Issue(7, "error", f"{where}: parameter code longer than {DB_LIMITS['parameter_code']}"))
@@ -325,19 +324,23 @@ def validate_step7(draft: dict, catalogue, assignments: list[dict]) -> list[Issu
             if target in mapped_targets:
                 out.append(Issue(7, "error", f"{where}: {target[0]}/{param} is already mapped to another channel"))
             mapped_targets.add(target)
-            unit = m.get("unit") or catalogue.parameter_unit(param)
+            unit = m.get("unit") or sl.parameter_unit(catalogue, draft, param)
             if len(unit or "") > DB_LIMITS["unit"]:
                 out.append(Issue(7, "error", f"{where}: unit longer than {DB_LIMITS['unit']} characters"))
     for key in channel_keys - mapped_channels:
         out.append(Issue(7, "warning", f"Channel {key[0]}/{key[1]} is not mapped to a monitoring point"))
     if not draft.get("mappings"):
         out.append(Issue(7, "error", "Map at least one channel to a monitoring point parameter"))
-    for a in assignments or []:
-        req = a.get("requirement") or {}
-        if req.get("parameter_kind", "measured") == "measured" and \
-                (a["monitoring_point_id"], a["parameter"]) not in mapped_targets:
-            out.append(Issue(7, "warning", f"{a['monitoring_point_id']}/{a['parameter']} has a confirmed "
-                                           "requirement but no continuous channel (manual/lab monitoring?)"))
+    for r in draft.get("site_limits") or []:
+        key = (r.get("monitoring_point_id"), sl.resolve_parameter(catalogue, draft, r.get("parameter"))
+               or r.get("parameter"))
+        if not sl.is_monitored(r):
+            if key in mapped_targets:
+                out.append(Issue(7, "warning", f"{key[0]}/{key[1]} is not monitored (unticked in Step 6) but has "
+                                               "a channel: remove the mapping or tick it in Step 6"))
+        elif key not in mapped_targets:
+            out.append(Issue(7, "warning", f"{key[0]}/{key[1]} has a limit but no channel "
+                                           "(manual / lab monitoring?)"))
     return out
 
 

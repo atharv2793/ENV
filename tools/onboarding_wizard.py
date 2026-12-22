@@ -7,7 +7,7 @@ Eight steps; the draft is plain JSON in st.session_state["onb_draft"] and can be
 to config/onboarding/<site_id>.json at any time:
 
     1 Company & factory      2 Industry & plant       3 Processes
-    4 Monitoring points      5 Applicability info     6 Applicable standards (review)
+    4 Monitoring points      5 Applicability info     6 Limits (with their source)
     7 Devices & mappings     8 Test & activate
 
 All logic lives in the pure `regulatory` and `onboarding` packages; this module only
@@ -31,9 +31,10 @@ import yaml
 
 from common.device_profile import list_site_paths, load_site_profile, site_label
 from common.state_rules import list_state_metadata, match_state_for_geography
-from onboarding import compliance as oc
+from onboarding import site_limits as sl
 from onboarding.device_mapping import (CHANNEL_FIELDS, add_channels_for_targets, apply_synthetic_layout,
-                                       export_legacy_files, measured_targets)
+                                       export_legacy_files, measured_targets, remove_mappings,
+                                       unmonitored_mappings, unmonitored_targets)
 from onboarding.drafts import DRAFTS_DIR, draft_from_site, list_drafts, load_draft, save_draft
 from onboarding.legacy_config import DEFAULT_STATUS_MAP, VALID_WORD_ORDERS
 from onboarding.models import (ADDRESS_SOURCES, MEDIA, MONITORING_METHODS, POINT_TYPES,
@@ -97,6 +98,8 @@ def _frame(records: list[dict], schema: dict) -> pd.DataFrame:
             df[col] = pd.to_numeric(df[col], errors="coerce").astype("float64")
         elif kind == "bool":
             df[col] = df[col].fillna(False).astype("bool")
+        elif kind == "tick":            # a checkbox that is ticked unless set to False
+            df[col] = df[col].fillna(True).astype("bool")
         else:
             df[col] = df[col].astype("object").where(df[col].notna(), "")
     return df
@@ -109,18 +112,19 @@ def _records(df: pd.DataFrame, schema: dict) -> list[dict]:
         for col, kind in schema.items():
             v = row.get(col)
             if _blank(v):
-                v = False if kind == "bool" else (None if kind in ("num", "int") else "")
+                v = True if kind == "tick" else (
+                    False if kind == "bool" else (None if kind in ("num", "int") else ""))
             elif kind == "int":
                 f = float(v)
                 v = int(f) if f.is_integer() else f
             elif kind == "num":
                 v = float(v)
-            elif kind == "bool":
+            elif kind in ("bool", "tick"):
                 v = bool(v)
             else:
                 v = str(v).strip()
             clean[col] = v
-        if all(clean[c] in (None, "", False) for c in schema):
+        if all(clean[c] in (None, "", False) for c in schema if schema[c] != "tick"):
             continue
         out.append(clean)
     return out
@@ -256,17 +260,25 @@ def step1_company(draft: dict) -> None:
 def step2_industry(draft: dict, cat) -> None:
     ind = draft["industry"]
     codes = sorted(cat.industries, key=lambda c: cat.industries[c]["name"])
-    options = [""] + codes
+    options = [""] + codes + [sl.CUSTOM_INDUSTRY]
 
     def fmt(c):
         if not c:
             return "(select industry)"
+        if c == sl.CUSTOM_INDUSTRY:
+            return "Other industry (not in the standards library)"
         return f"{cat.industries[c]['name']} [{c}]"
 
     c1, c2 = st.columns(2)
     current = ind.get("industry_code") or ""
     ind["industry_code"] = c1.selectbox("Industry", options, index=options.index(current) if current in options else 0,
                                         format_func=fmt, key=_k("industry"))
+    if ind["industry_code"] == sl.CUSTOM_INDUSTRY:
+        ind["industry_name"] = c2.text_input("Industry name", ind.get("industry_name") or "",
+                                             key=_k("industry_name"), help="e.g. Waste incinerator")
+        st.caption("Limits for this factory are entered in Step 6 from its permit or consent.")
+        return
+    ind["industry_name"] = ""
     fields = industry_fields(cat, ind["industry_code"])
     pcs = cat.plant_categories(ind["industry_code"]) if "plant_category" in fields else []
     pc_codes = [""] + [p["code"] for p in pcs]
@@ -446,114 +458,113 @@ def step5_applicability(draft: dict, cat, as_of: date, statuses) -> None:
 
 
 MEDIUM_WORD = {"AIR": "Air", "EFFLUENT": "Water"}
+LIMIT_SCHEMA = {"monitored": "tick", "monitoring_point_id": "text", "parameter": "text", "limit_type": "text", "min": "num",
+                "max": "num", "unit": "text", "averaging": "text", "source": "text", "rule_code": "text",
+                "version_no": "int"}
+SHOWN = ("monitoring_point_id", "parameter", "limit_type", "min", "max", "unit", "rule_code", "source")
 
 
-def _row_label(r: dict) -> str:
-    if not r["monitored"]:
-        return oc.NOT_MONITORED_TEXT
-    if r["state"] == "missing":
-        return "limit depends on an answer in Step 5"
-    if r["state"] == "choose":
-        return "choose which limit applies"
-    return r["limit_text"] or ""
-
-
-def _limit_choice(draft: dict, r: dict) -> None:
-    options = [c.rule_code for c in r["applicable"]]
-    by_code = {c.rule_code: c for c in r["applicable"]}
-
-    def fmt(code: str) -> str:
-        c = by_code[code]
-        req = next(q for q in c.requirements if q["parameter"] == r["parameter"])
-        return f"{req['limit_text']}  ({c.authority_level.replace('_', ' ')}: {c.rule_title})"
-
-    choices = draft.setdefault("limit_choice", {})
-    key = f"{r['monitoring_point_id']}|{r['parameter']}"
-    current = choices.get(key)
-    picked = st.radio(f"Which limit applies to {r['parameter_name']}?", options, format_func=fmt,
-                      index=options.index(current) if current in options else None,
-                      key=_k(f"choice_{key}"))
-    if picked:
-        choices[key] = picked
-
-
-def _details(rows: list[dict], cat) -> None:
-    out = []
-    for r in rows:
-        if r["chosen"] is not None:
-            c = r["chosen"]
-            refs = c.references or {}
-            out.append({"point": r["monitoring_point_id"], "parameter": r["parameter_name"],
-                        "limit": r["limit_text"],
-                        "source": refs.get("table_ref") or refs.get("clause_ref") or c.rule_title,
-                        "applies because": c.condition_text or "applies to every factory of this type",
-                        "in force from": c.effective_from or "-"})
-        else:
-            for c in r["applicable"] + r["unresolved"]:
-                req = next(q for q in c.requirements if q["parameter"] == r["parameter"])
-                out.append({"point": r["monitoring_point_id"], "parameter": r["parameter_name"],
-                            "limit": req["limit_text"],
-                            "source": (c.references or {}).get("table_ref") or c.rule_title,
-                            "applies because": c.condition_text or "applies to every factory of this type",
-                            "in force from": c.effective_from or "-"})
-    if out:
-        st.dataframe(pd.DataFrame(out), hide_index=True, width="stretch")
-
-
-def step6_standards(draft: dict, cat, report) -> None:
-    decided_by = (draft["review"].get("reviewer") or "").strip()
-    rows = oc.sync_selection(draft, report, decided_by)
-    if not rows and not report.points_without_rules:
-        st.info("No standards found. Check industry (Step 2), process units (Step 3) and monitoring points (Step 4).")
+def _library_panel(draft: dict, cat, report) -> None:
+    """Optional: fill limits from the standards library (the regulatory catalogue)."""
+    suggestions = sl.library_suggestions(draft, report)
+    if not suggestions:
         return
-    st.caption("Every parameter the standards set for each process starts ticked. **Untick** the parameters "
-               "this factory does not emit or does not monitor: only ticked parameters get a channel in "
-               "Step 7 and are checked on the dashboard and in reports.")
-    ticked = sum(1 for r in rows if r["monitored"])
-    st.markdown(f"**{len(rows)} parameter(s) found, {ticked} ticked**")
-
-    units = {p["process_unit_id"]: p.get("name") or p["process_unit_id"] for p in draft["process_units"]}
     attr_label = {k: v.get("label", k) for k, v in cat.attributes.items()}
-    gaps_by_mp: dict[str, list] = {}
-    for g in report.gaps:
-        gaps_by_mp.setdefault(g["monitoring_point_id"], []).append(g["parameter"])
-    for mp in draft["monitoring_points"]:
-        mp_id = mp["monitoring_point_id"]
-        mp_rows = [r for r in rows if r["monitoring_point_id"] == mp_id]
-        if not mp_rows and mp_id not in gaps_by_mp:
-            continue
-        with st.container(border=True):
-            n_on = sum(1 for r in mp_rows if r["monitored"])
-            st.markdown(f"**{units.get(mp.get('process_unit_id'), mp.get('process_unit_id') or '')} → {mp_id}** "
-                        f"({MEDIUM_WORD.get(mp.get('medium'), mp.get('medium'))}) · "
-                        f"{n_on} of {len(mp_rows)} parameter(s) monitored")
-            for r in mp_rows:
-                c1, c2 = st.columns([1.3, 3])
-                on = c1.checkbox(r["parameter_name"], value=r["monitored"],
-                                 key=_k(f"tick_{mp_id}|{r['parameter']}"))
-                if on != r["monitored"]:
-                    oc.set_monitored(draft, mp_id, r["parameter"], on)
+    with st.expander("Fill from the standards library (India: CPCB / E(P) Rules)",
+                     expanded=not draft.get("site_limits")):
+        new = [x for x in suggestions if x["state"] == "ok"
+               and not sl.rows_for(draft, x["monitoring_point_id"], x["parameter"])]
+        if st.button(f"Add {len(new)} library limit(s)", disabled=not new, key=_k("lib_add_all"),
+                     help="Adds every limit the library gives one clear answer for. Edit or delete rows after."):
+            sl.fill_from_library(draft, report)
+            _reset_editor("site_limits")
+            st.rerun()
+        for x in suggestions:
+            where = f"{x['monitoring_point_id']} · {x['parameter_name']}"
+            have = sl.rows_for(draft, x["monitoring_point_id"], x["parameter"])
+            c1, c2 = st.columns([1.4, 3])
+            c1.markdown(where)
+            if x["state"] == "missing":
+                asked = ", ".join(attr_label.get(a, a) for a in x["missing_attributes"]) or "an answer"
+                c2.caption(f"Library limit depends on {asked}: answer it in Step 5")
+                continue
+            for o in x["options"]:
+                label = f"{sl.limit_text(o)}  ·  {o['source']}"
+                if have:
+                    c2.caption(f"{label}  ·  " + ("added" if have[0].get("rule_code") == o["rule_code"]
+                                                   else "a limit is already entered"))
+                elif c2.button(f"Use {sl.limit_text(o)} ({o['rule_code']})", key=_k(f"lib_{where}_{o['rule_code']}"),
+                               help=o["source"]):
+                    sl.add_row(draft, o)
+                    _reset_editor("site_limits")
                     st.rerun()
-                text = _row_label(r)
-                c2.markdown(f":gray[{text}]" if not on else text)
-                if not on:
-                    continue
-                if r["state"] == "missing":
-                    asked = ", ".join(attr_label.get(a, a) for a in r["missing_attributes"])
-                    c2.warning(f"Answer **{asked}** in Step 5 to get the {r['parameter_name']} limit, "
-                               f"or untick {r['parameter_name']} if it is not monitored here.")
-                elif r["state"] == "choose" or (r["chosen"] is not None and len(r["applicable"]) > 1):
-                    with c2:
-                        _limit_choice(draft, r)
-                if r["changed_from"]:
-                    c2.caption(f"Limit changed: now {r['limit_text']}, was {r['changed_from']}")
-            for param in gaps_by_mp.get(mp_id, []):
-                name = (cat.parameters.get(param) or {}).get("name", param)
-                st.caption(f"{name}: no limit in the catalogue for this point with the answers given.")
-    for mp_id in report.points_without_rules:
-        st.caption(f"{mp_id}: no standard in the catalogue covers this monitoring point.")
-    with st.expander("Details (source of each limit, why it applies)"):
-        _details([r for r in rows if r["monitored"]], cat)
+                elif len(x["options"]) > 1:
+                    c2.caption(label)
+
+
+def _new_parameter_form(draft: dict, cat) -> None:
+    with st.expander("Add a parameter that is not in the list"):
+        c1, c2, c3, c4 = st.columns([1, 1.6, 1, 0.9])
+        code = c1.text_input("Code", key=_k("np_code"), help="e.g. HCL, HF, TOC (max 15 characters)")
+        name = c2.text_input("Name", key=_k("np_name"), help="e.g. Hydrogen chloride")
+        unit = c3.text_input("Unit", key=_k("np_unit"), help="e.g. mg/Nm3")
+        c4.write("")
+        if c4.button("Add parameter", key=_k("np_add")):
+            errors = sl.add_custom_parameter(cat, draft, code.strip().upper(), name, unit)
+            for e in errors:
+                st.error(e)
+            if not errors:
+                _reset_editor("site_limits")
+                st.rerun()
+        if draft.get("custom_parameters"):
+            st.caption("Added: " + ", ".join(f"{p['code']} ({p.get('name') or p['code']}, {p['unit']})"
+                                             for p in draft["custom_parameters"]))
+
+
+def step6_limits(draft: dict, cat, report) -> None:
+    st.caption("One row per monitoring point and parameter: the limit this factory must meet. Untick "
+               "**monitor** for a parameter this factory does not monitor: its limit is kept, but it gets no "
+               "channel in Step 7 and is left out of reports.")
+    _library_panel(draft, cat, report)
+    _new_parameter_form(draft, cat)
+    mp_ids = [m["monitoring_point_id"] for m in draft["monitoring_points"] if m.get("monitoring_point_id")]
+    if not mp_ids:
+        st.info("Add monitoring points (Step 4) first.")
+        return
+    rows = _editor("site_limits", draft.get("site_limits") or [], LIMIT_SCHEMA, {
+        "monitored": st.column_config.CheckboxColumn("monitor", default=True,
+                                                     help="Untick if this factory does not monitor the parameter"),
+        "monitoring_point_id": st.column_config.SelectboxColumn("point", options=mp_ids, required=True),
+        "parameter": st.column_config.SelectboxColumn("parameter", options=sl.parameter_options(cat, draft),
+                                                      required=True),
+        "limit_type": st.column_config.SelectboxColumn("limit type", options=list(sl.LIMIT_TYPES),
+                                                       help="max = not above · min = not below · range = min to max"),
+        "min": st.column_config.NumberColumn("min", help="for min / range"),
+        "max": st.column_config.NumberColumn("max", help="for max / range"),
+        "unit": st.column_config.TextColumn("unit", help="blank = the parameter's usual unit"),
+        "averaging": None,      # kept for library rows, not asked
+        "source": None,
+        "rule_code": None,
+        "version_no": None,
+    })
+    cleaned = []
+    for r in rows:
+        c = sl.clean_row(r)
+        if c["parameter"] and not c["unit"]:
+            c["unit"] = sl.parameter_unit(cat, draft, c["parameter"])
+        cleaned.append(c)
+    draft["site_limits"] = cleaned
+    sl.detach_edited_rows(draft, report)
+    shown = lambda rs: [tuple(r.get(k) for k in SHOWN) for r in rs]     # noqa: E731
+    if shown(draft["site_limits"]) != shown([{**sl.blank_row(), **r} for r in rows]):
+        _reset_editor("site_limits")      # show filled units / cleared library codes
+        st.rerun()
+    if draft["site_limits"]:
+        on = sl.monitored_rows(draft)
+        off = len(draft["site_limits"]) - len(on)
+        st.markdown(f"**{len(on)} monitored**" + (f" ({off} not monitored)" if off else "") + ": " + "  ·  ".join(
+            f"{r['monitoring_point_id']} {sl.parameter_name(cat, draft, r['parameter'])} {sl.limit_text(r)}"
+            for r in on))
 
 
 def step7_devices(draft: dict, cat, assignments) -> None:
@@ -583,14 +594,32 @@ def step7_devices(draft: dict, cat, assignments) -> None:
     if not dev_ids:
         return
 
-    st.markdown("**Parameters ticked in Step 6** (one channel each)")
+    st.markdown("**Parameters with a limit in Step 6** (one channel each)")
     targets = measured_targets(draft, assignments, cat)
+    off_targets = unmonitored_targets(draft, cat)
+    stale = unmonitored_mappings(draft, cat)
     mapped = {(m["monitoring_point_id"], m["parameter"]) for m in draft["mappings"]}
-    if targets:
-        st.dataframe(pd.DataFrame([{**t, "channel": "mapped" if (t["monitoring_point_id"], t["parameter"]) in mapped
-                                    else "not mapped"} for t in targets]), hide_index=True, width="stretch")
+    stale_keys = {(m["monitoring_point_id"], sl.resolve_parameter(cat, draft, m["parameter"]) or m["parameter"])
+                  for m in stale}
+    rows = [{**t, "channel": "mapped" if (t["monitoring_point_id"], t["parameter"]) in mapped else "not mapped"}
+            for t in targets]
+    rows += [{**t, "channel": "not monitored – channel still mapped"
+              if (t["monitoring_point_id"], t["parameter"]) in stale_keys else "not monitored"}
+             for t in off_targets]
+    if rows:
+        grey = lambda r: ["color: #888" if str(r["channel"]).startswith("not monitored") else ""] * len(r)  # noqa: E731
+        st.dataframe(pd.DataFrame(rows).style.apply(grey, axis=1), hide_index=True, width="stretch")
     else:
-        st.caption("No parameter is ticked in Step 6 yet. You can still map channels manually below.")
+        st.caption("No limit is entered in Step 6 yet. You can still map channels manually below.")
+    if stale:
+        names = ", ".join(f"{m['monitoring_point_id']} {m['parameter']}" for m in stale)
+        if st.button(f"Remove {len(stale)} channel(s) of not-monitored parameters",
+                     help=f"Unticked in Step 6 but still mapped: {names}. Removes them from this draft only "
+                          "(the database and stored data are not touched)."):
+            remove_mappings(draft, stale)
+            _reset_editor("channels")
+            _reset_editor("mappings")
+            st.rerun()
     c1, c2, c3 = st.columns([1, 1.3, 1.3])
     dev_pick = c1.selectbox("Device", dev_ids, key=_k("dev_pick"))
     device = next(d for d in draft["devices"] if d["device_id"] == dev_pick)
@@ -634,7 +663,8 @@ def step7_devices(draft: dict, cat, assignments) -> None:
         "device_id": st.column_config.SelectboxColumn("device_id", options=dev_ids, required=True),
         "channel_id": st.column_config.SelectboxColumn("channel_id", options=ch_ids, required=True),
         "monitoring_point_id": st.column_config.SelectboxColumn("monitoring_point_id", options=mp_ids, required=True),
-        "parameter": st.column_config.SelectboxColumn("parameter", options=sorted(cat.parameters), required=True),
+        "parameter": st.column_config.SelectboxColumn("parameter", options=sl.parameter_options(cat, draft),
+                                                      required=True),
         "unit": st.column_config.TextColumn("unit", help="blank = catalogue unit"),
     })
     st.caption("Extra non-regulated channels (O2, flow, temperature) can be mapped too. A regulated parameter "
@@ -727,8 +757,8 @@ def step8_activate(draft: dict, cat, report, assignments, issues_no_review) -> N
     st.markdown("**3. Activate**")
     target_path = ROOT / site_rel
     exists = target_path.exists()
-    points = {a["monitoring_point_id"] for a in assignments}
-    params = {(a["monitoring_point_id"], a["parameter"]) for a in assignments}
+    points = {m["monitoring_point_id"] for m in draft["mappings"]}
+    params = {(m["monitoring_point_id"], m["parameter"]) for m in draft["mappings"]}
     simulated = bool(device.get("simulated"))
     if exists:
         st.caption(f"This site already exists. Activating replaces its current settings ({site_rel}).")
@@ -804,10 +834,10 @@ def _activate(draft, cat, report, assignments, site_text, device_text, device_na
                                 else str(saved)}
     draft.setdefault("history", []).append({"at": now, "event": "activated",
                                             "note": f"by {draft['review'].get('reviewer')}; "
-                                                    f"{len(assignments)} requirement assignment(s)"})
+                                                    f"{len(draft.get('site_limits') or [])} limit(s)"})
     result = {"site": draft["site"].get("site_id") or file_name,
-              "params": len({(a["monitoring_point_id"], a["parameter"]) for a in assignments}),
-              "points": len({a["monitoring_point_id"] for a in assignments}),
+              "params": len({(m["monitoring_point_id"], m["parameter"]) for m in draft["mappings"]}),
+              "points": len({m["monitoring_point_id"] for m in draft["mappings"]}),
               "file": draft["activated_files"]["site"]}
     _persist(draft, cat, assignments, issues, report)
     save_draft(draft)
@@ -890,8 +920,7 @@ def page_guided_onboarding() -> None:
 
     def compute():
         rep = evaluate_applicability(cat, draft, as_of, statuses)
-        oc.sync_selection(draft, rep, draft["review"].get("reviewer"))
-        asg = oc.build_assignments(draft, rep)
+        asg = sl.prepare(draft, rep)
         iss = validate_all(draft, cat, rep, required_attributes(cat, draft, as_of, statuses),
                            missing_builtin_attributes(cat, draft, as_of, statuses), asg, state_list,
                            include_review=False)
@@ -913,7 +942,7 @@ def page_guided_onboarding() -> None:
     elif step == 5:
         step5_applicability(draft, cat, as_of, statuses)
     elif step == 6:
-        step6_standards(draft, cat, report)
+        step6_limits(draft, cat, report)
     elif step == 7:
         step7_devices(draft, cat, assignments)
     else:

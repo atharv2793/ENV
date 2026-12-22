@@ -6,16 +6,17 @@ from pathlib import Path
 import yaml
 
 from common.device_profile import load_site_profile
-from onboarding.compliance import (build_assignments, decision_state, review_summary, selection_issues,
-                                   set_decision, set_monitored, sync_selection)
+from onboarding import site_limits as sl
+from onboarding.compliance import build_assignments, decision_state, review_summary, set_decision
 from gateway.modbus_source import _in_range
 from onboarding.device_mapping import (add_channels_for_targets, export_legacy_files, measured_targets,
                                       onboarding_section)
 from onboarding.legacy_config import _blank_row, build_configs
 from onboarding.models import blank_device, new_draft, normalize_draft, suggest_from_industry
-from onboarding.validation import validate_all, validate_step6, validate_step7
+from onboarding.validation import validate_all, validate_step7
 from regulatory.catalogue import load_catalogue
-from regulatory.limits import SOURCE_CANDIDATE, SOURCE_CONFIRMED, ChannelLimit, is_exceedance, site_channel_limits
+from regulatory.limits import (SOURCE_CANDIDATE, SOURCE_SITE, ChannelLimit, is_exceedance,
+                               site_channel_limits)
 from regulatory.evaluation import COMPLIANT, EXCEEDED, INSUFFICIENT_DATA, evaluate_requirement
 from regulatory.rule_matcher import (APPLICABLE, NOT_APPLICABLE, UNRESOLVED, evaluate_applicability,
                                      missing_builtin_attributes, required_attributes)
@@ -311,8 +312,13 @@ class ReviewAndExportTests(unittest.TestCase):
         self.assertEqual(review_summary(self.d, self.report)["blocking"], [])
         return build_assignments(self.d, self.report)
 
+    def _library(self):
+        sl.prepare(self.d, self.report)
+        sl.fill_from_library(self.d, self.report)
+        return sl.prepare(self.d, self.report)
+
     def test_real_device_rejects_synthetic_layout(self):
-        assignments = self._confirm_all()
+        assignments = self._library()
         self.d["devices"] = [blank_device()]
         with self.assertRaises(ValueError):
             add_channels_for_targets(self.d, self.d["devices"][0]["device_id"],
@@ -323,7 +329,7 @@ class ReviewAndExportTests(unittest.TestCase):
         self.assertTrue(any("minute_addr is required" in m for m in msgs))   # never inferred
 
     def test_export_round_trip_through_collector_loader(self):
-        assignments = self._confirm_all()
+        assignments = self._library()
         targets = measured_targets(self.d, assignments, CAT)
         self.assertNotIn("STACK_HEIGHT", {t["parameter"] for t in targets})
         dev = blank_device()
@@ -349,117 +355,203 @@ class ReviewAndExportTests(unittest.TestCase):
         so2 = next(ch for ch in profile.channels if ch.parameter == "SO2")
         self.assertEqual((pm.station_id, pm.station_type, pm.max_val), (self.kiln, "STACK", None))
         pm_lim, so2_lim = limits[(self.kiln, "PM")], limits[(self.kiln, "SO2")]
-        self.assertEqual((pm_lim.max, pm_lim.source, pm_lim.rule_code), (30.0, SOURCE_CONFIRMED, "CEM-KILN-PM-NEW"))
+        self.assertEqual((pm_lim.max, pm_lim.source, pm_lim.rule_code), (30.0, SOURCE_SITE, "CEM-KILN-PM-NEW"))
         self.assertEqual((so2_lim.max, so2_lim.rule_code), (700.0, "CEM-KILN-SO2-PYS-MID"))
         self.assertEqual(profile.profile_version, 2)
         self.assertEqual(len(site_dict["onboarding"]["compliance_assignments"]), len(assignments))
 
 
-class ParameterTickTests(unittest.TestCase):
-    """Step 6: ticked = monitored at this factory (rule confirmed); unticked = factory setting."""
-
-    def sync(self, d):
-        r = evaluate_applicability(CAT, d, AS_OF)
-        rows = sync_selection(d, r)
-        return r, rows, build_assignments(d, r)
+class SiteLimitTests(unittest.TestCase):
+    """Step 6: the site's own limits, typed or filled from the standards library."""
 
     @staticmethod
-    def params(assignments):
-        return {a["parameter"]: a["requirement"]["value"] for a in assignments}
+    def limits(d):
+        return {r["parameter"]: (r["min"], r["max"]) for r in d["site_limits"]}
 
-    def test_all_parameters_start_ticked_and_confirmed(self):
-        d, kiln = cement_draft(pys=0.3)
-        _, rows, asg = self.sync(d)
-        self.assertEqual({r["parameter"] for r in rows if r["monitored"]}, {"PM", "SO2", "NOx"})
-        self.assertEqual(self.params(asg), {"PM": 30, "SO2": 700, "NOx": 600})
-        self.assertEqual(validate_step6(d, evaluate_applicability(CAT, d, AS_OF), CAT), [])
+    @staticmethod
+    def errors(d):
+        return [m for sev, m in sl.issues(d, CAT) if sev == "error"]
 
-    def test_unticked_parameter_gets_no_limit_and_no_channel(self):
-        d, kiln = cement_draft(pys=0.3)
-        self.sync(d)
-        set_monitored(d, kiln, "NOx", False)
-        _, rows, asg = self.sync(d)
-        self.assertEqual(self.params(asg), {"PM": 30, "SO2": 700})
-        self.assertEqual(d["not_monitored"], {kiln: ["NOx"]})
+    def filled(self, pys=0.3):
+        d, kiln = cement_draft(pys=pys)
+        r = evaluate_applicability(CAT, d, AS_OF)
+        sl.prepare(d, r)
+        sl.fill_from_library(d, r)
+        return d, kiln, r
+
+    def test_library_fills_limits_with_rule_and_source(self):
+        d, kiln, r = self.filled()
+        self.assertEqual(self.limits(d), {"PM": (None, 30.0), "SO2": (None, 700.0), "NOx": (None, 600.0)})
+        pm = sl.rows_for(d, kiln, "PM")[0]
+        self.assertEqual(pm["rule_code"], "CEM-KILN-PM-NEW")
+        self.assertIn("CPCB CEMS Guidelines", pm["source"])
+        self.assertEqual(self.errors(d), [])
+        asg = sl.prepare(d, r)
+        self.assertEqual({a["parameter"]: a["rule_code"] for a in asg},
+                         {"PM": "CEM-KILN-PM-NEW", "SO2": "CEM-KILN-SO2-PYS-MID", "NOx": "CEM-KILN-NOX-NEW"})
+
+    def test_deleted_row_gets_no_channel(self):
+        d, kiln, r = self.filled()
+        d["site_limits"] = [x for x in d["site_limits"] if x["parameter"] != "NOx"]
+        asg = sl.prepare(d, r)
         dev = blank_device()
         dev["simulated"] = True
         d["devices"] = [dev]
         add_channels_for_targets(d, dev["device_id"], measured_targets(d, asg, CAT), synthetic=True)
         self.assertEqual(sorted(m["parameter"] for m in d["mappings"]), ["PM", "SO2"])
-        nox = next(r for r in rows if r["parameter"] == "NOx")
-        self.assertFalse(nox["monitored"])
-        # unticked is a factory setting, not a decision on the rule
-        self.assertNotIn("rejected", {v["decision"] for v in d["decisions"].values()})
 
-    def test_untick_survives_a_change_in_the_answers(self):
-        d, kiln = cement_draft(pys=0.3)
-        set_monitored(d, kiln, "SO2", False)
-        self.sync(d)
-        d["site_attributes"]["limestone_pyritic_sulphur_pct"] = 0.6
-        _, rows, asg = self.sync(d)
-        self.assertFalse(next(r for r in rows if r["parameter"] == "SO2")["monitored"])
-        self.assertNotIn("SO2", self.params(asg))
+    def test_edited_library_value_becomes_the_sites_own_limit(self):
+        d, kiln, r = self.filled()
+        sl.rows_for(d, kiln, "PM")[0]["max"] = 25.0
+        asg = sl.prepare(d, r)
+        pm = sl.rows_for(d, kiln, "PM")[0]
+        self.assertEqual((pm["rule_code"], pm["source"]), ("", ""))     # library source no longer fits
+        self.assertNotIn("PM", {a["parameter"] for a in asg})
+        self.assertEqual(self.errors(d), [])                            # no source is asked for
 
-    def test_changed_limit_stays_ticked_and_is_shown(self):
-        d, kiln = cement_draft(pys=0.3)
-        self.sync(d)
-        d["site_attributes"]["limestone_pyritic_sulphur_pct"] = 0.6
-        _, rows, asg = self.sync(d)
-        so2 = next(r for r in rows if r["parameter"] == "SO2")
-        self.assertEqual((so2["monitored"], so2["limit_text"], so2["changed_from"]),
-                         (True, "≤ 1000 mg/Nm3", "≤ 700 mg/Nm3"))
-        self.assertEqual(self.params(asg)["SO2"], 1000)          # only the new limit is assigned
+    def test_missing_answer_leaves_that_parameter_to_the_user(self):
+        d, kiln, r = self.filled(pys=None)
+        self.assertEqual(set(self.limits(d)), {"PM", "NOx"})
+        so2 = next(x for x in sl.library_suggestions(d, r) if x["parameter"] == "SO2")
+        self.assertEqual(so2["state"], "missing")
+        self.assertIn("limestone_pyritic_sulphur_pct", so2["missing_attributes"])
 
-    def test_missing_answer_blocks_only_while_ticked(self):
-        d, kiln = cement_draft(pys=None)
-        r, rows, _ = self.sync(d)
-        msgs = [i.message for i in validate_step6(d, r, CAT) if i.severity == "error"]
-        self.assertEqual(len(msgs), 1)
-        self.assertIn("Pyritic sulphur in limestone", msgs[0])
-        set_monitored(d, kiln, "SO2", False)
-        r, _, _ = self.sync(d)
-        self.assertEqual([i for i in validate_step6(d, r, CAT) if i.severity == "error"], [])
-
-    def test_several_limits_need_a_choice(self):
+    def test_several_library_limits_need_a_choice(self):
         cat = load_catalogue()
         cat.rules["STATE-KILN-PM"] = {**cat.rules["CEM-KILN-PM-NEW"], "rule_code": "STATE-KILN-PM",
                                       "authority_level": "state_specific"}
         d, kiln = cement_draft(pys=0.3)
         r = evaluate_applicability(cat, d, AS_OF)
-        rows = sync_selection(d, r)
-        pm = next(x for x in rows if x["parameter"] == "PM")
-        self.assertEqual(pm["state"], "choose")
-        self.assertNotIn("PM", self.params(build_assignments(d, r)))
-        self.assertTrue(any("Choose which limit" in m for _, m in selection_issues(d, rows)))
-        d["limit_choice"] = {f"{kiln}|PM": "STATE-KILN-PM"}
-        sync_selection(d, r)
-        pm_asg = [a for a in build_assignments(d, r) if a["parameter"] == "PM"]
-        self.assertEqual([a["rule_code"] for a in pm_asg], ["STATE-KILN-PM"])
+        sl.prepare(d, r)
+        sl.fill_from_library(d, r)
+        self.assertNotIn("PM", self.limits(d))                  # never picked automatically
+        pm = next(x for x in sl.library_suggestions(d, r) if x["parameter"] == "PM")
+        self.assertEqual((pm["state"], len(pm["options"])), ("choose", 2))
+        sl.add_row(d, next(o for o in pm["options"] if o["rule_code"] == "STATE-KILN-PM"))
+        self.assertEqual([a["rule_code"] for a in sl.prepare(d, r) if a["parameter"] == "PM"], ["STATE-KILN-PM"])
 
-    def test_nothing_ticked_is_an_error(self):
-        d, kiln = cement_draft(pys=0.3)
-        for p in ("PM", "SO2", "NOx"):
-            set_monitored(d, kiln, p, False)
-        _, rows, asg = self.sync(d)
+    def test_checks_catch_typing_mistakes(self):
+        d, kiln = cement_draft()
+        base = {"monitoring_point_id": kiln, "source": "Permit X"}
+        d["site_limits"] = [
+            {**base, "parameter": "pH", "limit_type": "range", "min": 6.5, "max": 85, "unit": "pH"},
+            {**base, "parameter": "PM", "limit_type": "range", "min": 50, "max": 30, "unit": "mg/Nm3"},
+            {**base, "parameter": "SO2", "limit_type": "max", "max": -5, "unit": "mg/Nm3"},
+            {**base, "parameter": "NOx", "limit_type": "max", "max": 600, "unit": "mg/Nm3", "source": ""},
+            {**base, "parameter": "NOx", "limit_type": "max", "max": 500, "unit": "mg/Nm3"},
+            {**base, "parameter": "CO", "limit_type": "max", "unit": "mg/Nm3"},
+        ]
+        text = " | ".join(self.errors(d))
+        for expected in ("impossible for pH", "minimum must be below maximum", "cannot be negative",
+                         "already has a limit for NOx", "enter the maximum value"):
+            self.assertIn(expected, text)
+
+    def test_custom_industry_with_typed_limits_round_trip(self):
+        d = new_draft()
+        d["company"].update(company_id="eu_co", name="EU Co")
+        d["site"].update(site_id="incin_1", name="Incinerator", state_rules="CPCB_MPCB",
+                         geographic_state="Maharashtra", timezone="Europe/London")
+        d["industry"].update(industry_code=sl.CUSTOM_INDUSTRY, industry_name="Waste incinerator")
+        d["process_units"] = [{"process_unit_id": "LINE1", "name": "Line 1 boiler", "process_category": "OTHER",
+                               "capacity": None, "capacity_unit": "", "attributes": {}}]
+        d["monitoring_points"] = [{"monitoring_point_id": "STACK1", "name": "Line 1 stack", "medium": "AIR",
+                                   "point_type": "stack", "process_unit_id": "LINE1", "location": "",
+                                   "discharge_destination": "", "monitoring_method": "CEMS", "attributes": {}}]
+        self.assertEqual(sl.add_custom_parameter(CAT, d, "HCL", "Hydrogen chloride", "mg/Nm3"), [])
+        self.assertTrue(sl.add_custom_parameter(CAT, d, "HCL", "again", "mg/Nm3"))     # no duplicates
+        d["site_limits"] = [
+            {"monitoring_point_id": "STACK1", "parameter": "PM", "limit_type": "max", "max": 10, "unit": "mg/Nm3",
+             "averaging": "daily average", "source": "Permit EPR/AB1234, Table S3.1"},
+            {"monitoring_point_id": "STACK1", "parameter": "HCL", "limit_type": "max", "max": 10,
+             "unit": "mg/Nm3", "averaging": "daily average", "source": "Permit EPR/AB1234, Table S3.1"}]
+        r = evaluate_applicability(CAT, d, AS_OF)
+        asg = sl.prepare(d, r)
         self.assertEqual(asg, [])
-        self.assertIn(("error", "Tick at least one parameter."), selection_issues(d, rows))
+        dev = blank_device()
+        dev["simulated"] = True
+        d["devices"] = [dev]
+        add_channels_for_targets(d, dev["device_id"], measured_targets(d, asg, CAT), synthetic=True)
+        issues = validate_all(d, CAT, r, required_attributes(CAT, d, AS_OF), missing_builtin_attributes(CAT, d, AS_OF),
+                              asg, ["CPCB_MPCB"])
+        self.assertEqual([i.message for i in issues if i.severity == "error"], [])
+        name, device_dict, site_dict, _ = export_legacy_files(d, CAT, asg)
+        self.assertEqual(site_dict["site"]["industry_name"], "Waste incinerator")
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, f"{name}.yaml").write_text(yaml.safe_dump(device_dict), encoding="utf-8")
+            Path(tmp, "site.yaml").write_text(yaml.safe_dump(site_dict, sort_keys=False), encoding="utf-8")
+            profile = load_site_profile(Path(tmp, "site.yaml"))
+            limits = site_channel_limits(Path(tmp, "site.yaml"), profile=profile, catalogue=CAT)
+            from onboarding.drafts import draft_from_site
+            back = draft_from_site(Path(tmp, "site.yaml"), CAT)
+        hcl = limits[("STACK1", "HCL")]
+        self.assertEqual((hcl.max, hcl.unit, hcl.source, hcl.averaging_period), (10.0, "mg/Nm3", SOURCE_SITE,
+                                                                                  "daily average"))
+        self.assertIn("Permit EPR/AB1234", hcl.source_label)
+        self.assertEqual(len(back["site_limits"]), 2)
+        self.assertEqual(back["custom_parameters"][0]["code"], "HCL")
 
-    def test_older_draft_ticks_follow_existing_channels(self):
+    def test_custom_industry_needs_a_name(self):
+        d = new_draft()
+        d["industry"]["industry_code"] = sl.CUSTOM_INDUSTRY
+        from onboarding.validation import validate_step2
+        self.assertEqual([i.message for i in validate_step2(d, CAT)], ["Enter the industry name"])
+
+    def test_older_draft_keeps_what_it_had_confirmed(self):
         d, kiln = cement_draft(pys=0.3)
-        d["mappings"] = [{"device_id": "D", "channel_id": "C1", "monitoring_point_id": kiln,
-                          "parameter": "PM", "unit": ""}]
-        d.pop("not_monitored")
+        d.pop("site_limits")
         d = normalize_draft(d)
-        self.assertIsNone(d["not_monitored"])
-        _, rows, asg = self.sync(d)
-        self.assertEqual({r["parameter"] for r in rows if r["monitored"]}, {"PM"})
-        self.assertEqual(set(self.params(asg)), {"PM"})
+        self.assertIsNone(d["site_limits"])
+        sl.prepare(d, evaluate_applicability(CAT, d, AS_OF))
+        self.assertEqual(self.limits(d), {"PM": (None, 30.0), "SO2": (None, 700.0), "NOx": (None, 600.0)})
 
-    def test_unticked_list_is_saved_in_the_site_file(self):
-        d, kiln = cement_draft(pys=0.3)
-        set_monitored(d, kiln, "NOx", False)
-        _, _, asg = self.sync(d)
-        self.assertEqual(onboarding_section(d, asg)["not_monitored"], {kiln: ["NOx"]})
+    def test_unticked_parameter_keeps_its_limit_but_gets_no_channel_or_report(self):
+        d, kiln, r = self.filled()
+        sl.rows_for(d, kiln, "NOx")[0]["monitored"] = False
+        asg = sl.prepare(d, r)
+        self.assertEqual(sl.rows_for(d, kiln, "NOx")[0]["max"], 600.0)         # limit kept
+        self.assertNotIn("NOx", {a["parameter"] for a in asg})
+        self.assertEqual({t["parameter"] for t in measured_targets(d, asg, CAT)}, {"PM", "SO2"})
+        dev = blank_device()
+        dev["simulated"] = True
+        d["devices"] = [dev]
+        add_channels_for_targets(d, dev["device_id"], measured_targets(d, asg, CAT), synthetic=True)
+        self.assertEqual(sorted(m["parameter"] for m in d["mappings"]), ["PM", "SO2"])
+        self.assertFalse(any("NOx" in i.message for i in validate_step7(d, CAT, asg)))
+        # a channel mapped by hand for the unticked parameter: warned in Step 7, left out of reports
+        add_channels_for_targets(d, dev["device_id"], [{"monitoring_point_id": kiln, "parameter": "NOx",
+                                                         "unit": "mg/Nm3"}], synthetic=True)
+        self.assertTrue(any("not monitored" in i.message for i in validate_step7(d, CAT, asg)))
+        from tools.dashboard_data import reported_profile
+        name, device_dict, site_dict, _ = export_legacy_files(d, CAT, asg)
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, f"{name}.yaml").write_text(yaml.safe_dump(device_dict), encoding="utf-8")
+            Path(tmp, "site.yaml").write_text(yaml.safe_dump(site_dict, sort_keys=False), encoding="utf-8")
+            profile = load_site_profile(Path(tmp, "site.yaml"))
+            limits = site_channel_limits(Path(tmp, "site.yaml"), profile=profile, catalogue=CAT)
+        self.assertFalse(limits[(kiln, "NOx")].monitored)
+        self.assertTrue(limits[(kiln, "PM")].monitored)
+        self.assertEqual(sorted(ch.parameter for ch in reported_profile(profile, limits).channels), ["PM", "SO2"])
+        self.assertEqual(len(profile.channels), 3)                                # collector still has all
+        from onboarding.device_mapping import remove_mappings, unmonitored_mappings, unmonitored_targets
+        self.assertEqual([t["parameter"] for t in unmonitored_targets(d, CAT)], ["NOx"])
+        stale = unmonitored_mappings(d, CAT)
+        self.assertEqual([m["parameter"] for m in stale], ["NOx"])
+        self.assertEqual(remove_mappings(d, stale), 1)
+        self.assertEqual(sorted(m["parameter"] for m in d["mappings"]), ["PM", "SO2"])
+        self.assertEqual(len(d["channels"]), 2)
+        self.assertEqual(unmonitored_mappings(d, CAT), [])
+        self.assertFalse(any("not monitored" in i.message for i in validate_step7(d, CAT, asg)))
+
+    def test_rows_without_the_tick_count_as_monitored(self):
+        self.assertTrue(sl.is_monitored({"parameter": "PM"}))
+        self.assertTrue(sl.clean_row({"parameter": "PM"})["monitored"])
+        self.assertFalse(sl.clean_row({"parameter": "PM", "monitored": False})["monitored"])
+        self.assertFalse(sl.is_monitored({"monitored": "false"}))
+
+    def test_site_limits_are_saved_in_the_site_file(self):
+        d, kiln, r = self.filled()
+        section = onboarding_section(d, sl.prepare(d, r))
+        self.assertEqual({x["parameter"] for x in section["site_limits"]}, {"PM", "SO2", "NOx"})
 
 
 def legacy_sugar_site(tmp: Path, discharge: str = "Disposal in Surface Water") -> Path:

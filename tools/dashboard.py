@@ -33,6 +33,7 @@ from common.device_profile import list_site_paths, load_site_profile, resolve_si
 from gateway.settings import Settings
 from regulatory.limits import site_channel_limits
 from tools.dashboard_data import (MASS_DISPLAY, MEDIUM_AIR, MEDIUM_WATER, daily_table, dashboard_channels,
+                                  reported_profile,
                                   fetch_daily, fy_bounds, fy_label, fy_start_year, low_days, media, month_bounds,
                                   monthly_table, most_polluted, of_medium, period_summary, plant_mass,
                                   plant_volume, top_days, value_status, yearly_table, yoy_table)
@@ -265,6 +266,7 @@ def _site_and_channels(key: str):
     path = resolve_site_path(choice)
     profile = load_site_profile(path)
     limits = site_channel_limits(path, profile=profile)
+    profile = reported_profile(profile, limits)
     return profile, dashboard_channels(profile, limits)
 
 
@@ -328,30 +330,51 @@ def _headline_cards(summary: pd.DataFrame, channels) -> None:
                     unsafe_allow_html=True)
 
 
-def _styled_summary(summary: pd.DataFrame):
+STATUS_COLS = {"Period average": "Average status", "Peak": "Peak status", "Lowest": "Lowest status"}
+
+
+def _summary_view(summary: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(table shown, the status of each coloured value). The status columns are kept apart: the
+    Streamlit table does not honour hidden Styler columns."""
     s = summary[~summary["is_flow"]].copy()
     s["Peak time"] = [_fmt_time(t) for t in s["Peak time"]]
     s["Lowest time"] = [_fmt_time(t) for t in s["Lowest time"]]
+    # The lowest value only matters for a lower limit (min / range); the peak colour only for an
+    # upper limit (max / range). A parameter with no limit keeps both values, uncoloured.
+    lower = s["has_lower"].astype(bool) if "has_lower" in s else pd.Series(True, index=s.index)
+    upper = s["has_upper"].astype(bool) if "has_upper" in s else pd.Series(True, index=s.index)
+    no_upper_but_lower = lower & ~upper
+    upper_only = upper & ~lower
+    s["Lowest"] = s["Lowest"].astype(object)
+    s.loc[upper_only, ["Lowest", "Lowest time", "Lowest status"]] = None
+    s.loc[no_upper_but_lower, "Peak status"] = None
     cols = ["Station", "Parameter", "Unit", "Limit", "Period average", "Lowest", "Lowest time", "Peak",
             "Peak time", "Days normal", "Days exceeded", "Days no valid data", "15-min values above limit",
             "Share above limit %"]
-    if s["Lowest status"].isna().all():          # no range limits: lowest time adds nothing
+    if not lower.any():                          # no lower limit on this page: lowest adds nothing
+        cols.remove("Lowest")
         cols.remove("Lowest time")
-    view = s[cols + ["Average status", "Peak status", "Lowest status"]].reset_index(drop=True)
+    elif s["Lowest status"].isna().all():
+        cols.remove("Lowest time")
+    view = s[cols].reset_index(drop=True)
     view = view.rename(columns={"15-min values above limit": "15-min values outside limit",
                                 "Share above limit %": "Share outside limit %"})
+    statuses = s[list(STATUS_COLS.values())].reset_index(drop=True)
+    return view, statuses
+
+
+def _styled_summary(summary: pd.DataFrame):
+    view, statuses = _summary_view(summary)
 
     def colour_row(row):
         out = [""] * len(row)
-        for col, status_col in (("Period average", "Average status"), ("Peak", "Peak status"),
-                                ("Lowest", "Lowest status")):
-            if row[status_col]:
-                out[list(row.index).index(col)] = f"color: {_colour(row[status_col])}; font-weight: 600"
+        for col, status_col in STATUS_COLS.items():
+            status = statuses.at[row.name, status_col]
+            if col in row.index and isinstance(status, str) and status:
+                out[list(row.index).index(col)] = f"color: {_colour(status)}; font-weight: 600"
         return out
 
-    styler = view.style.apply(colour_row, axis=1).hide(["Average status", "Peak status", "Lowest status"],
-                                                        axis="columns")
-    return styler.format({"Period average": "{:,.3f}", "Lowest": "{:,.3f}", "Peak": "{:,.3f}",
+    return view.style.apply(colour_row, axis=1).format({"Period average": "{:,.3f}", "Lowest": "{:,.3f}", "Peak": "{:,.3f}",
                           "15-min values outside limit": "{:,.0f}", "Share outside limit %": "{:.1f}"},
                          na_rep="-")
 

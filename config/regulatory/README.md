@@ -1,11 +1,14 @@
 # Regulatory master data
 
-**This folder is the one and only place compliance limits are defined.** Factories never
-type limits: onboarding collects factory characteristics, the applicability engine
-(`regulatory/rule_matcher.py`) decides which rules apply, and a reviewer confirms them.
-Reports and the General simulator read limits from here
-through `regulatory/limits.py`. Site and device channel files never hold a limit (a
-channel only carries `limit_ref`, the confirmed assignment ids).
+**This folder is the standards library (India: CPCB / E(P) Rules).** Since env-19 a site's
+limits are entered in onboarding Step 6 ("Limits"): point, parameter, limit type, value(s)
+and unit. The library is an optional helper: the applicability engine
+(`regulatory/rule_matcher.py`) finds the rules that fit and "Fill from the standards library"
+copies them in; the rule code, source and averaging are kept in the site file (not shown in
+Step 6). Editing a library value turns the row into the site's
+own limit. Limits are saved in the site file's `onboarding.site_limits`
+and read by reports and the General simulator through `regulatory/limits.py`. Device channel
+config never holds a limit. Sites made before env-19 still use their confirmed assignments.
 
 To add or change a limit, edit `rules/*.yaml` (add a new version when a limit changes, so old
 reports keep the old value) and run `python -m regulatory.rule_validator`.

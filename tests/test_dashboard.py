@@ -275,3 +275,42 @@ class AirAndWaterTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SummaryLowestTests(unittest.TestCase):
+    """'Summary by parameter': the lowest value only for parameters with a lower limit."""
+
+    def summary(self, limits):
+        chans = dashboard_channels(profile(*[ch("E", p, "mg/L", "EFFLUENT") for p in limits]),
+                                   {("E", p): lim for p, lim in limits.items()})
+        d1 = date(2026, 5, 1)
+        now = datetime(2026, 5, 3, tzinfo=ZoneInfo(TZ))
+        raw = pd.DataFrame([{**raw_row(d1, "E", p, 96, 96 * 7.0, low=4.9,
+                                       low_at=datetime(2026, 5, 1, 3, tzinfo=ZoneInfo(TZ)), peak=9.0,
+                                       peak_at=datetime(2026, 5, 1, 9, tzinfo=ZoneInfo(TZ))), "value_min": 4.9}
+                            for p in limits])
+        d = daily_table(raw, chans, d1, d1, TZ, now)
+        from tools.dashboard import _styled_summary, _summary_view
+        summary = period_summary(d, chans)
+        shown = _styled_summary(summary).data
+        self.assertFalse({"Average status", "Peak status", "Lowest status"} & set(shown.columns))
+        view, statuses = _summary_view(summary)
+        return pd.concat([view, statuses], axis=1).set_index("Parameter")
+
+    def test_lowest_only_where_a_lower_limit_exists(self):
+        v = self.summary({"pH": ChannelLimit(min=5.5, max=8.5), "BOD": ChannelLimit(max=30.0),
+                          "DO": ChannelLimit(min=4.0)})
+        self.assertEqual(v.loc["pH", "Lowest"], 4.9)
+        self.assertEqual(v.loc["pH", "Lowest status"], "Below limit")
+        self.assertTrue(pd.isna(v.loc["BOD", "Lowest"]))            # upper limit only: shown as "-"
+        self.assertTrue(pd.isna(v.loc["BOD", "Lowest status"]))
+        self.assertEqual(v.loc["BOD", "Peak"], 9.0)
+        self.assertEqual(v.loc["DO", "Lowest"], 4.9)
+        self.assertTrue(pd.isna(v.loc["DO", "Peak status"]))         # lower limit only: peak not coloured
+        self.assertEqual(v.loc["DO", "Peak"], 9.0)
+
+    def test_lowest_columns_hidden_without_any_lower_limit(self):
+        v = self.summary({"BOD": ChannelLimit(max=30.0), "TSS": ChannelLimit(max=30.0)})
+        self.assertNotIn("Lowest", v.columns.drop("Lowest status", errors="ignore"))
+        self.assertNotIn("Lowest time", v.columns)
+        self.assertIn("Peak", v.columns)

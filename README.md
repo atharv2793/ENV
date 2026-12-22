@@ -39,7 +39,7 @@ No Python changes are needed for a standard DAS or state.
     ├── requirements.txt
     ├── config/
     │   ├── plant_config.yaml        simulator plant (stations, templates, simulation)
-    │   ├── regulatory/              THE ONLY place compliance limits are defined (rules/*.yaml)
+    │   ├── regulatory/              standards library (India) used by "Fill from library" (rules/*.yaml)
     │   ├── states/cpcb_mpcb.yaml    flags, 75% rules, 15-min block, grace, O2 limit
     │   └── sites/<factory>/...      onboarded factory site + device YAML (no demo site)
     ├── common/
@@ -131,7 +131,7 @@ regulatory master data (`config/regulatory/`, see its README), device configurat
 | 3 Processes | process units (`process_unit_id`, category, capacity); industry templates are only suggestions |
 | 4 Monitoring points | stacks / outlets with a stable `monitoring_point_id`, process unit, discharge |
 | 5 Applicability info | only the attributes that candidate rules reference (e.g. location category, pyritic sulphur %) |
-| 6 Applicable standards | per process → monitoring point, one row per parameter with its limit, all ticked by default; untick the parameters this factory does not emit / monitor (saved as `not_monitored`, a factory setting, not a decision on the rule). Ticked parameters are confirmed; a missing Step 5 answer or several different limits for a ticked parameter block until answered / chosen. Source and conditions are under *Details* |
+| 6 Limits | one row per monitoring point + parameter: **monitor** tick, limit type (max / min / range), value(s), unit. An unticked row keeps its limit but gets no channel in Step 7 and is left out of reports, analytics and Live Monitor (flow channels are always kept for mass / load). *Fill from the standards library* (India) adds library limits (their rule code and source are kept in the site file, not shown); editing one makes it the site's own limit. A parameter that is not in the list (e.g. HCL) can be added here. Step 2 also offers *Other industry* with a typed name |
 | 7 Devices & mappings | devices, channels (addresses from vendor document or register scan; synthetic layout only on simulated devices), channel → monitoring point + parameter |
 | 8 Test, review & activate | all checks, offline validation with the collector's loader, optional read-only DAS / temporary simulator test, approval, activation |
 

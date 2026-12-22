@@ -4,7 +4,8 @@ Four responsibilities stay separate and are connected only by stable IDs:
 
     factory configuration   company, site, industry, process_units, monitoring_points,
                             site_attributes / entity attributes
-    regulatory decisions    decisions (per applicability candidate) -> assignments
+    site limits             site_limits: the limits this factory must meet, each with its
+                            source (typed, or filled from the standards library)
     device configuration    devices, channels (register details only, no limits)
     mappings                device channel -> monitoring point + parameter
 
@@ -37,7 +38,7 @@ def new_draft() -> dict:
             "file_name": "", "factory_folder": True,
         },
         "industry": {
-            "industry_code": "", "plant_category": "", "production_capacity": None,
+            "industry_code": "", "industry_name": "", "plant_category": "", "production_capacity": None,
             "production_capacity_unit": "", "commissioning_date": None, "operating_notes": "",
         },
         "site_attributes": {},
@@ -50,6 +51,8 @@ def new_draft() -> dict:
         "confirmed_limits": {},    # {"MP|PARAM": limit text} last confirmed (to show changes)
         "limit_changes": {},       # {"MP|PARAM": {"from": text, "to": text}}
         "assignments": [],
+        "site_limits": [],         # the site's limits (Step 6), see onboarding.site_limits
+        "custom_parameters": [],   # parameters added in onboarding: [{code, name, unit}]
         "devices": [],
         "channels": [],
         "mappings": [],
@@ -64,6 +67,7 @@ def normalize_draft(draft: dict | None) -> dict:
     if not draft:
         return base
     legacy_selection = "not_monitored" not in draft     # made before Step 6 had ticks
+    legacy_limits = draft.get("site_limits") is None    # made before limits were entered per site
     out = copy.deepcopy(draft)
     for key, default in base.items():
         if key not in out or out[key] is None:
@@ -77,6 +81,8 @@ def normalize_draft(draft: dict | None) -> dict:
         mp.setdefault("attributes", {})
     if legacy_selection:
         out["not_monitored"] = None    # sync_selection derives the ticks from existing channels
+    if legacy_limits:
+        out["site_limits"] = None      # site_limits.prepare fills them from the confirmed limits
     return out
 
 

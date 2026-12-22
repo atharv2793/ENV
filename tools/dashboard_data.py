@@ -168,6 +168,18 @@ def dashboard_channels(profile, limits: dict) -> list[DashChannel]:
     return chans
 
 
+def reported_profile(profile, limits: dict):
+    """The site profile without the channels unticked in onboarding Step 6 ("not monitored").
+
+    Flow channels are always kept: mass emissions and effluent load are calculated from them.
+    Older sites (no Step 6 ticks) keep every channel.
+    """
+    from dataclasses import replace
+    keep = tuple(ch for ch in profile.channels
+                 if _is_flow(ch) or getattr(limits.get((ch.station_id, ch.parameter)), "monitored", True))
+    return profile if len(keep) == len(profile.channels) else replace(profile, channels=keep)
+
+
 def _is_flow(ch) -> bool:
     return any(str(x or "").strip().upper() in FLOW_PARAMETERS for x in (ch.parameter, ch.pollutant))
 
@@ -436,6 +448,8 @@ def period_summary(daily: pd.DataFrame, channels: list[DashChannel]) -> pd.DataF
             "Mass coverage %": (round(100.0 * paired / expected, 1)
                                 if c.mass_factor is not None and expected else None),
             "is_flow": c.is_flow,
+            "has_lower": c.limit.min is not None,     # min / range limit: the lowest value matters
+            "has_upper": c.limit.max is not None,     # max / range limit: the peak value matters
         })
     return pd.DataFrame(rows)
 

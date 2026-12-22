@@ -325,8 +325,11 @@ def _render_database(profile: SiteProfile) -> None:
 
 
 def render_page(site_path: str) -> None:
+    from regulatory.limits import site_channel_limits
+    from tools.dashboard_data import reported_profile
     site_path = resolve_site_path(site_path)
     profile = load_site_profile(site_path)
+    profile = reported_profile(profile, site_channel_limits(site_path, profile=profile))
     rules = load_state(profile.state)
 
     st.subheader(profile.name)

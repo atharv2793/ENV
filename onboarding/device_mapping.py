@@ -12,8 +12,8 @@ Addresses are never inferred from parameter order for a real device.
 `export_legacy_files` turns a reviewed draft into the existing site.yaml + device
 YAML format, so the collector, DAS simulator, register scanner, live monitor and
 reports keep working unchanged. Limits are never written to the device or site
-channels: a channel only carries `limit_ref` (the confirmed assignment ids), and the
-limit itself is read from the regulatory catalogue (regulatory.limits).
+channels: the site's limits are stored once in the site file's onboarding section
+(``site_limits``) and read through regulatory.limits.
 """
 from __future__ import annotations
 
@@ -43,11 +43,20 @@ def blank_channel(device_id: str, channel_id: str, address_source: str = "vendor
 def measured_targets(draft: dict, assignments: list[dict], catalogue) -> list[dict]:
     """Monitoring point parameters that are candidates for a CEMS/OCEMS channel.
 
-    From confirmed assignments of *measured* parameters (physical requirements excluded).
-    A regulation listing a parameter does not mean it is installed: the user decides
-    which of these get a channel.
+    From the site's limits (Step 6), or for older drafts from confirmed assignments of
+    *measured* parameters. The user decides which of these get a channel.
     """
     seen, out = set(), []
+    if isinstance(draft.get("site_limits"), list):
+        from onboarding.site_limits import monitored_rows, parameter_unit
+        for r in monitored_rows(draft):
+            key = (r.get("monitoring_point_id"), r.get("parameter"))
+            if not all(key) or key in seen:
+                continue
+            seen.add(key)
+            out.append({"monitoring_point_id": key[0], "parameter": key[1],
+                        "unit": r.get("unit") or parameter_unit(catalogue, draft, key[1])})
+        return out
     for a in assignments or []:
         req = a.get("requirement") or {}
         if req.get("parameter_kind", "measured") != "measured":
@@ -91,6 +100,46 @@ def add_channels_for_targets(draft: dict, device_id: str, targets: list[dict],
     if synthetic:
         apply_synthetic_layout(draft, device_id)
     return added
+
+
+def unmonitored_targets(draft: dict, catalogue) -> list[dict]:
+    """Step 6 rows unticked as "not monitored" (no monitored row for the same point + parameter)."""
+    from onboarding.site_limits import is_monitored, resolve_parameter
+    if not isinstance(draft.get("site_limits"), list):
+        return []
+    def key(mp, p):
+        return mp, resolve_parameter(catalogue, draft, p) or p
+    on = {key(r.get("monitoring_point_id"), r.get("parameter")) for r in draft["site_limits"] if is_monitored(r)}
+    out, seen = [], set()
+    for r in draft["site_limits"]:
+        k = key(r.get("monitoring_point_id"), r.get("parameter"))
+        if is_monitored(r) or k in on or k in seen or not all(k):
+            continue
+        seen.add(k)
+        out.append({"monitoring_point_id": k[0], "parameter": k[1], "unit": r.get("unit") or ""})
+    return out
+
+
+def unmonitored_mappings(draft: dict, catalogue) -> list[dict]:
+    """Mappings of parameters that are unticked in Step 6 (they still have a channel)."""
+    from onboarding.site_limits import resolve_parameter
+    off = {(t["monitoring_point_id"], t["parameter"]) for t in unmonitored_targets(draft, catalogue)}
+    return [m for m in draft.get("mappings") or []
+            if (m.get("monitoring_point_id"), resolve_parameter(catalogue, draft, m.get("parameter"))
+                or m.get("parameter")) in off]
+
+
+def remove_mappings(draft: dict, mappings: list[dict]) -> int:
+    """Remove these mappings and their channels (a channel still used by another mapping is kept)."""
+    gone = {(m.get("device_id"), m.get("channel_id"), m.get("monitoring_point_id"), m.get("parameter"))
+            for m in mappings}
+    draft["mappings"] = [m for m in draft.get("mappings") or []
+                         if (m.get("device_id"), m.get("channel_id"), m.get("monitoring_point_id"),
+                             m.get("parameter")) not in gone]
+    used = {(m.get("device_id"), m.get("channel_id")) for m in draft["mappings"]}
+    drop = {(g[0], g[1]) for g in gone} - used
+    draft["channels"] = [c for c in draft.get("channels") or [] if (c.get("device_id"), c.get("channel_id")) not in drop]
+    return len(gone)
 
 
 def apply_synthetic_layout(draft: dict, device_id: str) -> None:
@@ -139,7 +188,7 @@ def export_legacy_files(draft: dict, catalogue, assignments: list[dict], device_
                              "channel or monitoring point")
         pu = pus.get(mp.get("process_unit_id")) or {}
         param = catalogue.resolve_parameter(m["parameter"]) or m["parameter"]
-        unit = m.get("unit") or catalogue.parameter_unit(param)
+        unit = m.get("unit") or catalogue.parameter_unit(param) or _site_unit(draft, mp["monitoring_point_id"], param)
         row = {
             "station": mp["monitoring_point_id"],
             "type": "STACK" if mp.get("medium") == "AIR" else "EFFLUENT",
@@ -171,7 +220,8 @@ def export_legacy_files(draft: dict, catalogue, assignments: list[dict], device_
         "site_id": site.get("site_id"), "name": site.get("name"), "state": site.get("state_rules"),
         "timezone": site.get("timezone"), "device_label": device.get("name") or device["device_id"],
         "industries": ind.get("industry_code") or "",
-        "industry_name": catalogue.industry_name(ind.get("industry_code")) if ind.get("industry_code") else "",
+        "industry_name": (ind.get("industry_name") or "").strip()
+        or (catalogue.industry_name(ind.get("industry_code")) if ind.get("industry_code") else ""),
         "attributes": "", "address": site.get("address"), "city": site.get("city"),
         "district": site.get("district"), "state_name": site.get("geographic_state"),
     }
@@ -185,6 +235,23 @@ def export_legacy_files(draft: dict, catalogue, assignments: list[dict], device_
     device_dict.setdefault("device", {})["simulated"] = bool(device.get("simulated"))
     site_dict["onboarding"] = onboarding_section(draft, assignments)
     return device_name, device_dict, site_dict, warnings
+
+
+def _site_unit(draft: dict, mp_id: str, param: str) -> str:
+    """Unit of the site limit (or added parameter) when the catalogue does not know the parameter."""
+    row = next((r for r in draft.get("site_limits") or []
+                if r.get("monitoring_point_id") == mp_id and r.get("parameter") == param), None)
+    if row and row.get("unit"):
+        return row["unit"]
+    custom = next((p for p in draft.get("custom_parameters") or [] if p.get("code") == param), None)
+    return (custom or {}).get("unit") or ""
+
+
+def _limits_for_export(draft: dict, assignments: list[dict]) -> list[dict]:
+    """The site's limits; a draft without any (older flow) exports its confirmed limits."""
+    from onboarding.site_limits import clean_row, from_assignments
+    rows = [clean_row(r) for r in draft.get("site_limits") or []]
+    return rows or from_assignments(assignments)
 
 
 def onboarding_section(draft: dict, assignments: list[dict]) -> dict:
@@ -203,6 +270,8 @@ def onboarding_section(draft: dict, assignments: list[dict]) -> dict:
         "channels": [{k: c.get(k) for k in ("device_id", "channel_id", "address_source")}
                      for c in draft.get("channels") or []],
         "not_monitored": {k: list(v) for k, v in (draft.get("not_monitored") or {}).items() if v},
+        "site_limits": _limits_for_export(draft, assignments),
+        "custom_parameters": list(draft.get("custom_parameters") or []),
         "compliance_assignments": [{
             "assignment_id": a["assignment_id"], "monitoring_point_id": a["monitoring_point_id"],
             "parameter": a["parameter"], "rule_code": a["rule_code"], "version_no": a["version_no"],

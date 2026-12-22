@@ -23,7 +23,7 @@ import yaml
 from common.compliance import format_conditions
 from common.device_profile import SiteProfile, list_site_paths, load_site_profile, resolve_site_path, site_label
 from gateway.settings import Settings
-from regulatory.limits import (SOURCE_CANDIDATE, SOURCE_CONFIRMED, SOURCE_NONE, ChannelLimit,
+from regulatory.limits import (SOURCE_CANDIDATE, SOURCE_CONFIRMED, SOURCE_NONE, SOURCE_SITE, ChannelLimit,
                                is_exceedance, site_channel_limits)
 
 STATUS_TEXT = {
@@ -97,11 +97,13 @@ def station_summary_rows(profile: SiteProfile) -> list[dict]:
 
 
 def _limit_source_label(source: str, industry_code: str = "") -> str:
+    if source == SOURCE_SITE:
+        return "Site limit (entered in onboarding)"
     if source == LIMIT_SOURCE_CONFIRMED:
         return "Confirmed rule (regulatory catalogue)"
     if source == LIMIT_SOURCE_CANDIDATE:
         return "Catalogue rule (not yet confirmed)"
-    return "No compliance limit in the regulatory catalogue"
+    return "No limit set for this parameter"
 
 
 def _site_path_for(profile: SiteProfile, site_path=None) -> Path | None:
@@ -118,7 +120,7 @@ def _site_path_for(profile: SiteProfile, site_path=None) -> Path | None:
 
 def resolve_channel_limit_details(profile: SiteProfile, site_meta: dict,
                                   site_path=None) -> dict[tuple[str, str], dict]:
-    """Per-channel limits, read ONLY from the regulatory catalogue (regulatory.limits).
+    """Per-channel limits, read ONLY through regulatory.limits (site limits / catalogue).
 
     Returns {(station_id, parameter): {min, max, min_inclusive, max_inclusive, source,
     source_label, rule_code, version_no, verification_status, note, industry_code}}.
@@ -304,7 +306,7 @@ def _format_conditions(site_meta: dict) -> str:
 def page_reports() -> None:
     """Compliance Report: readings, period report and year-on-year for one site (one page)."""
     from tools.dashboard import MEDIUM_LABEL, render_period, render_yoy
-    from tools.dashboard_data import dashboard_channels, media, of_medium
+    from tools.dashboard_data import dashboard_channels, media, of_medium, reported_profile
 
     site_paths = list_site_paths()
     if not site_paths:
@@ -313,11 +315,12 @@ def page_reports() -> None:
 
     choice = st.selectbox("Site", site_paths, format_func=site_label, key="rep_site")
     path = resolve_site_path(choice)
-    profile = load_site_profile(path)
+    limits = site_channel_limits(path)
+    profile = reported_profile(load_site_profile(path), limits)    # without "not monitored" parameters
     site_meta = _site_yaml_meta(path)
     _factory_card(profile, site_meta)
 
-    channels = dashboard_channels(profile, site_channel_limits(path, profile=profile))
+    channels = dashboard_channels(profile, limits)
     present = media(channels)
     medium = None
     if len(present) > 1:
@@ -394,6 +397,11 @@ def _render_readings(profile: SiteProfile, site_meta: dict, site_path: Path, db_
     except Exception as exc:
         st.error(f"Could not read database: {exc}")
         return
+    if not readings_df.empty:      # only the site's reported channels (not monitored ones are left out)
+        keep = {(ch.station_id, ch.parameter) for ch in profile.channels}
+        readings_df = readings_df[[(s, p) in keep for s, p in zip(readings_df["station_id"],
+                                                                  readings_df["parameter_code"])]]
+        readings_df = readings_df.reset_index(drop=True)
     if medium and not readings_df.empty:
         readings_df = readings_df[readings_df["station_type"].map(medium_of) == medium].reset_index(drop=True)
 
