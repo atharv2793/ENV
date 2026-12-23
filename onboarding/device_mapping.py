@@ -218,6 +218,7 @@ def export_legacy_files(draft: dict, catalogue, assignments: list[dict], device_
         # Kind of DAS (blank = today's DAS averages, status codes, Unix time)
         "das_type": device.get("das_type"), "status_type": device.get("status_type"),
         "status_bits": device.get("status_bits"), "ts_format": device.get("ts_format"),
+        "period_minutes": device.get("period_minutes"),
     }
     site_cfg = {
         "site_id": site.get("site_id"), "name": site.get("name"),
@@ -227,6 +228,7 @@ def export_legacy_files(draft: dict, catalogue, assignments: list[dict], device_
         or (catalogue.industry_name(ind.get("industry_code")) if ind.get("industry_code") else ""),
         "attributes": "", "address": site.get("address"), "city": site.get("city"),
         "district": site.get("district"), "state_name": site.get("geographic_state"),
+        "standard": site.get("standard"),
     }
     device_name = device["device_id"]
     device_dict, site_dict = build_configs(rows, device_name, site_cfg, conn_cfg)

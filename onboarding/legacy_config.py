@@ -87,12 +87,13 @@ def _float(row: dict, key: str, default=None):
 # Device options for other kinds of DAS (common/device_profile.py). Blank = default, and
 # with every option at its default the files are written exactly as before.
 DAS_OPTION_DEFAULTS = {"das_type": "das_averages", "status_type": "code", "status_bits": "",
-                       "ts_format": "unix"}
+                       "ts_format": "unix", "period_minutes": ""}
 DAS_TYPE_LABELS = {
     "das_averages": "DAS sends 1-min (+15-min) averages",
     "instant": "DAS sends live values only (collector averages)",
     "period_15m": "DAS sends 15-min values only",
     "period_1h": "DAS sends 1-hour values only",
+    "period_n": "DAS sends averages every N minutes (enter N in 'every N min')",
 }
 TS_FORMAT_LABELS = {"unix": "Unix seconds", "unix_ms": "Unix milliseconds",
                     "datetime6": "6 registers Y M D h m s", "none": "no time register (collector clock)"}
@@ -124,13 +125,18 @@ def _option_text(value, default: str) -> str:
 
 
 def das_options(cfg: dict) -> dict:
-    """The device's DAS options (das_type, status_type, status_bits, ts_format), checked."""
+    """The device's DAS options (das_type, status_type, status_bits, ts_format,
+    period_minutes), checked. period_minutes is an int for period_n, else 0."""
     out = {k: _option_text((cfg or {}).get(k), d) for k, d in DAS_OPTION_DEFAULTS.items()}
-    for key, valid in (("das_type", dp.VALID_DAS_TYPES), ("status_type", dp.VALID_STATUS_TYPES),
+    for key, valid in (("das_type", tuple(DAS_TYPE_LABELS)), ("status_type", dp.VALID_STATUS_TYPES),
                        ("ts_format", dp.VALID_TS_FORMATS)):
         out[key] = out[key].lower()
         if out[key] not in valid:
             raise ValueError(f"{key} must be one of {list(valid)}, got {out[key]!r}")
+    n = out["period_minutes"]
+    if isinstance(n, str) and n.replace(".", "", 1).isdigit() and float(n) == int(float(n)):
+        n = int(float(n))                      # a number column may come back as "10.0"
+    out["period_minutes"] = dp._period_minutes_option(out["das_type"], n or None)
     out["status_bits"] = parse_status_bits(out["status_bits"]) if out["status_type"] == "bits" else []
     if out["status_type"] == "bits" and not out["status_bits"]:
         raise ValueError("status_type bits needs status_bits, e.g. 3:F,5:C,6:M,0:U")
@@ -146,7 +152,8 @@ def required_addresses(das_type: str, ts_format: str) -> tuple:
     For period_1h the block_* columns hold the 1-hour registers."""
     value, ts = {"das_averages": ("minute_addr", "minute_ts_addr"), "instant": ("minute_addr", None),
                  "period_15m": ("block_addr", "block_ts_addr"),
-                 "period_1h": ("block_addr", "block_ts_addr")}[das_type]
+                 "period_1h": ("block_addr", "block_ts_addr"),
+                 "period_n": ("block_addr", "block_ts_addr")}[das_type]
     return value, (None if ts_format == "none" else ts)
 
 
@@ -226,6 +233,11 @@ def build_configs(rows: list, device_name: str, site_cfg: dict, conn_cfg: dict) 
         ZoneInfo(tz)
     except Exception:
         raise ValueError(f"unknown timezone '{tz}'")
+
+    standard = str(site_cfg.get("standard") or "").strip()
+    if standard:
+        from common.standards import load_standard
+        load_standard(standard)            # unknown code: ValueError naming the files
 
     opts = das_options(conn_cfg)
     value_col, ts_col = required_addresses(opts["das_type"], opts["ts_format"])
@@ -328,6 +340,9 @@ def build_configs(rows: list, device_name: str, site_cfg: dict, conn_cfg: dict) 
         value = str(site_cfg.get(key) or "").strip()
         if value:
             site_meta[key] = value
+    # Monitoring standard; omitted for India (the default), so India files stay as before.
+    if standard and standard != "india_cpcb":
+        site_meta["standard"] = standard
     conditions = site_cfg.get("conditions")
     if isinstance(conditions, dict) and conditions:
         site_meta["conditions"] = conditions
@@ -425,7 +440,7 @@ def _option_configs(parsed: list, opts: dict, site: dict, connection: dict, poll
     das_type, status_type, ts_format = opts["das_type"], opts["status_type"], opts["ts_format"]
     ts_datatype, ts_count = TS_REGS.get(ts_format, (None, 0))
     used = {"das_averages": ("minute", "block"), "instant": ("minute",),
-            "period_15m": ("block",), "period_1h": ("block",)}[das_type]
+            "period_15m": ("block",), "period_1h": ("block",), "period_n": ("block",)}[das_type]
     ref_name = {"minute": "minute", "block": "hour" if das_type == "period_1h" else "block"}
     tags = []
     for n, p in enumerate(parsed, start=1):
@@ -460,6 +475,8 @@ def _option_configs(parsed: list, opts: dict, site: dict, connection: dict, poll
               "tags": tags}
     if das_type != "das_averages":
         device["device"]["das_type"] = das_type
+    if das_type == "period_n":
+        device["device"]["period_minutes"] = opts["period_minutes"]
     return device, site
 
 

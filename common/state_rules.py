@@ -10,7 +10,7 @@ Older site files still carry ``state: CPCB_MPCB``; that value is no longer used.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
@@ -19,6 +19,16 @@ DATA_RULES_FILE = Path(__file__).resolve().parent.parent / "config" / "data_rule
 RULES_NAME = "UNIVERSAL"
 REQUIRED_FLAGS = ("valid", "calibration_span", "calibration_zero", "maintenance", "drift", "fault")
 DB_FLAG_CODES = frozenset("UCZMDF")   # the database check constraints are built on these
+
+# Longer periods the collector builds (and month / year worked out in reports). Each is valid
+# when this share of its pieces is valid. Defaults: 75 %, like the 15-minute block.
+#   1h  only when made from N-minute DAS values (from 15-min blocks: hour.min_valid_blocks)
+#   30m from 1-min, 15-min or N-minute values
+#   8h  from 1-hour values, fixed windows 00-08, 08-16, 16-24 (site time)
+#   1d  from 1-hour values
+#   1mo / 1y from daily values (calendar month / year)
+BUILT_PERIODS = ("30m", "1h", "8h", "1d", "1mo", "1y")
+DEFAULT_PERIOD_FRACTION = 0.75
 
 
 @dataclass(frozen=True)
@@ -31,6 +41,14 @@ class DataRules:
     block_min_valid_fraction: float
     block_grace_minutes: int
     hour_min_valid_blocks: int = 3
+    period_fractions: dict = field(default_factory=dict)   # code -> min valid fraction
+
+    def period_fraction(self, code: str) -> float:
+        return float(self.period_fractions.get(code, DEFAULT_PERIOD_FRACTION))
+
+    def period_min_valid(self, code: str, expected: int) -> int:
+        """Valid pieces a period needs: fraction x expected, rounded up (0.75 x 24 = 18)."""
+        return max(1, math.ceil(round(self.period_fraction(code) * expected, 9)))
 
     @property
     def blocks_per_hour(self) -> int:
@@ -90,6 +108,16 @@ def rules_from_dict(raw: dict, timezone: str = "UTC", name: str = RULES_NAME, wh
     if not 1 <= hour_blocks <= 60 // minutes:
         raise ValueError(f"{where}: hour.min_valid_blocks must be 1-{60 // minutes}")
 
+    fractions = {}
+    for code, opts in ((raw.get("periods") or {})).items():
+        code = str(code)
+        if code not in BUILT_PERIODS:
+            raise ValueError(f"{where}: periods.{code} is not one of {list(BUILT_PERIODS)}")
+        frac = float((opts or {}).get("min_valid_fraction", DEFAULT_PERIOD_FRACTION))
+        if not 0 < frac <= 1:
+            raise ValueError(f"{where}: periods.{code}.min_valid_fraction must be in (0, 1]")
+        fractions[code] = frac
+
     return DataRules(
         name=name,
         timezone=str(timezone or "UTC"),
@@ -99,6 +127,7 @@ def rules_from_dict(raw: dict, timezone: str = "UTC", name: str = RULES_NAME, wh
         block_min_valid_fraction=block_frac,
         block_grace_minutes=int(block.get("grace_minutes", 2)),
         hour_min_valid_blocks=hour_blocks,
+        period_fractions=fractions,
     )
 
 

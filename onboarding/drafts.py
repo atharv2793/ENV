@@ -86,7 +86,7 @@ def draft_from_site(site_path, catalogue) -> dict:
     draft["site"].update({
         "site_id": profile.site_id, "name": profile.name, "address": profile.address,
         "city": profile.city, "district": profile.district, "geographic_state": profile.state_name,
-        "timezone": profile.timezone,
+        "timezone": profile.timezone, "standard": profile.standard,
         "file_name": path.parent.name if path.name == "site.yaml" else path.stem,
         "factory_folder": path.name == "site.yaml",
     })
@@ -206,7 +206,8 @@ def _das_options_of(profile) -> dict:
     return {"das_type": getattr(profile, "das_type", "das_averages"),
             "status_type": value.status_type if value.status_address is not None else "code",
             "status_bits": ",".join(f"{b}:{f}" for b, f in value.status_bits),
-            "ts_format": "none" if ch.clock == "collector" else (ts.ts_format if ts else "unix")}
+            "ts_format": "none" if ch.clock == "collector" else (ts.ts_format if ts else "unix"),
+            "period_minutes": getattr(profile, "period_minutes", 0) or ""}
 
 
 def _device_text(site_path: Path, device_name: str) -> str:

@@ -14,15 +14,20 @@ from gateway.contract import PERIOD_1HOUR, PERIOD_1MIN, PERIOD_15MIN, SOURCE_DAS
 from gateway.modbus_source import ChannelReading, ModbusSource
 
 
-def readings_from_channel(r: ChannelReading, received_at: Optional[datetime] = None) -> list:
-    """The 1-minute, 15-minute and 1-hour Readings in one channel reading (none when not current)."""
+def readings_from_channel(r: ChannelReading, received_at: Optional[datetime] = None,
+                          block_period: str = PERIOD_15MIN) -> list:
+    """The 1-minute, block and 1-hour Readings in one channel reading (none when not current).
+
+    block_period is the code of what the block registers hold: "15m" normally; "<N>m" (or
+    "1h") for a DAS that publishes averages every N minutes (das_type period_n).
+    """
     out = []
     base = {"station_id": r.station_id, "station_type": r.station_type,
             "parameter": r.parameter, "unit": r.unit, "source": SOURCE_DAS, "error": r.error,
             "received_at": received_at}
     for period, start, value, flag, raw in (
             (PERIOD_1MIN, r.minute_start, r.minute_value, r.minute_status, r.minute_raw_status),
-            (PERIOD_15MIN, r.block_start, r.block_value, r.block_status, r.block_raw_status),
+            (block_period, r.block_start, r.block_value, r.block_status, r.block_raw_status),
             (PERIOD_1HOUR, r.hour_start, r.hour_value, r.hour_status, r.hour_raw_status)):
         if start is not None:
             out.append(Reading(period=period, start=start, value=value, flag=flag or "F",
@@ -30,19 +35,24 @@ def readings_from_channel(r: ChannelReading, received_at: Optional[datetime] = N
     return out
 
 
-def channel_faulty(r: ChannelReading, main: str = PERIOD_1MIN) -> bool:
-    """Faulty for health: the main period's status (what this DAS type publishes) is F."""
-    status = {PERIOD_1MIN: r.minute_status, PERIOD_15MIN: r.block_status,
-              PERIOD_1HOUR: r.hour_status}[main]
+def channel_faulty(r: ChannelReading, main: str = PERIOD_1MIN, field: str = "") -> bool:
+    """Faulty for health: the main period's status (what this DAS type publishes) is F.
+
+    field names the registers that hold it (minute / block / hour); by default it follows
+    main (1m -> minute, 1h -> hour, anything else -> block).
+    """
+    field = field or {PERIOD_1MIN: "minute", PERIOD_1HOUR: "hour"}.get(main, "block")
+    status = {"minute": r.minute_status, "block": r.block_status, "hour": r.hour_status}[field]
     return status in ("F", "")
 
 
 def snapshot_from_channels(channel_readings: list, received_at: Optional[datetime] = None,
-                           main: str = PERIOD_1MIN) -> Snapshot:
+                           main: str = PERIOD_1MIN, block_period: str = PERIOD_15MIN,
+                           main_field: str = "") -> Snapshot:
     snap = Snapshot(channels=len(channel_readings))
     for r in channel_readings:
-        snap.readings.extend(readings_from_channel(r, received_at))
-        if channel_faulty(r, main):
+        snap.readings.extend(readings_from_channel(r, received_at, block_period))
+        if channel_faulty(r, main, main_field):
             snap.faulty_channels += 1
         if r.error:
             snap.errors.append(f"{r.station_id} {r.parameter}: {r.error}")

@@ -34,7 +34,7 @@ def new_draft() -> dict:
         "site": {
             "site_id": "", "name": "", "address": "", "city": "", "district": "",
             "geographic_state": "",
-            "timezone": "Asia/Kolkata", "identifiers": {}, "consents": [],
+            "timezone": "Asia/Kolkata", "standard": "india_cpcb", "identifiers": {}, "consents": [],
             "file_name": "", "factory_folder": True,
         },
         "industry": {
@@ -167,4 +167,5 @@ def blank_device(existing=()) -> dict:
             "serial_port": "COM1", "baudrate": 9600, "parity": "N", "stopbits": 1,
             "unit_id": 1, "timeout_s": 3.0, "register": "holding", "address_base": 0,
             "interval_s": 10.0, "retries": 3, "backoff_s": 1.0,
-            "das_type": "das_averages", "status_type": "code", "status_bits": "", "ts_format": "unix"}
+            "das_type": "das_averages", "status_type": "code", "status_bits": "", "ts_format": "unix",
+            "period_minutes": ""}

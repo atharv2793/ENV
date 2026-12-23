@@ -25,3 +25,14 @@ hour:
   min_valid_blocks: 3          # a 1-hour value is valid with >= 3 of its 4 valid 15-minute blocks
                                # (used when the collector makes hourly values; a DAS that
                                # publishes 1-hour values is taken as sent)
+
+# Longer periods: valid when this share of their pieces is valid (rounded up).
+# A period is built only when it is a whole multiple of what the DAS sends; otherwise
+# reports show it as not available. A value the DAS sent itself is always taken as sent.
+periods:
+  1h:  {min_valid_fraction: 0.75}   # only when made from N-minute DAS values (10-min: 5 of 6)
+  30m: {min_valid_fraction: 0.75}   # from 1-min (23 of 30), 15-min (2 of 2) or N-min values
+  8h:  {min_valid_fraction: 0.75}   # 6 of 8 hours; fixed windows 00-08, 08-16, 16-24 site time
+  1d:  {min_valid_fraction: 0.75}   # 18 of 24 hours
+  1mo: {min_valid_fraction: 0.75}   # valid days in the calendar month (worked out in reports)
+  1y:  {min_valid_fraction: 0.75}   # valid days in the calendar year (worked out in reports)

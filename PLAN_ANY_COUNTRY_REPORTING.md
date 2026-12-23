@@ -1,8 +1,36 @@
 # Plan: reporting for any country (any averaging period)
 
-**Status: plan only, not started.** Written 2026-12-23 on branch `env-20`. Nothing in this file
-is built yet. Start only when the owner says go, and re-check the code first, because it may
-have changed since this was written.
+## Part 1 (priority, in progress on branch `env-21`): every DAS → proper reports
+
+Take whatever the DAS sends (1 s, 1 min, 2–30 min, 1 hr), store it as sent, and build the
+report periods 15m, 30m, 1h, 8h, 1d, 1mo, 1y. A report period is shown only when it equals,
+or is a whole multiple of, what the DAS sends. Otherwise it is hidden, with the reason.
+
+Decisions (owner, 2026-12-23):
+1. A period that isn't a whole multiple (10-min DAS → 15-min report) is **hidden**, not estimated.
+2. Validity is 75 %, as today (15m: 12 of 15; 1h: 3 of 4; 8h: 6 of 8; 1d: 18 of 24; month and year: 75 % of days).
+3. 8-hour windows are **fixed**: 00–08, 08–16, 16–24, site time.
+4. Month and year are **calendar** months and years.
+
+| Phase | Steps | Status |
+|---|---|---|
+| A: input | `period_n` DAS type with `period_minutes` (2 3 4 5 6 10 12 15 20 30 60); readings with any `<N>m` code; migration 004 (`das_period_values`, `period_values`); ingester stores N-min values (kept in the buffer until 004 is applied); gaps; "not updating / DAS clock behind" warning | **done** (`common/periods.py`, tests in `tests/test_any_period.py`) |
+| B: build | 30m, 1h, 8h, 1d into `period_values`; 1mo and 1y worked out from daily values | **done** |
+| C: show | reports and dashboard periods with "not available" reasons; onboarding "every N min" field; live test warns when the DAS time does not fit N | **done** |
+| D: proof | simulator N-minute mode, live Modbus check, README and HANDOFF | **done** (live collector run waits for migration 004) |
+
+Keep validity rules in settings (data_rules.yaml), one line per period, so Part 2 can
+replace them per country without rework.
+
+**Part 2 progress (2026-12-23):** the dashboard and reports now follow the site's monitoring
+standard, for India, EU, US and China (done on env-21; see README "Monitoring standard").
+Still open from Part 2: limits matched to their own period, US 30-day rolling average,
+"plant not operating" flag, more countries.
+
+## Part 2 (later): rules for each country
+
+**Status: plan only, not started.** Written 2026-12-23. Start only when the owner says go,
+and re-check the code first, because it may have changed since this was written.
 
 ## Why
 

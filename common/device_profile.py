@@ -28,11 +28,13 @@ registers apart is it read in several requests (Channel.spans).
 Options for other DAS types (all optional; leaving them out means today's behaviour):
 
     device:
-      das_type: das_averages | instant | period_15m | period_1h
+      das_type: das_averages | instant | period_15m | period_1h | period_n
           das_averages  1-min values (+ optional 15-min, 1-hour) published by the DAS
           instant       a live value; the collector makes the 1-min average
           period_15m    only 15-min values (block_* fields)
           period_1h     only 1-hour values (hour_* fields)
+          period_n      only averages every N minutes (block_* fields hold them)
+      period_minutes: N                        period_n only: 2 3 4 5 6 10 12 15 20 30 60
       layout:
         status_type: code | bits | none        code = status_map; bits = status_bits
         status_bits: [{bit: 3, flag: F}, {bit: 5, flag: C}, {bit: 0, flag: U}]
@@ -81,9 +83,9 @@ VALID_FLAG_CODES = set("UCZMDF")
 MAX_SPAN = 125          # Modbus limit for one read
 CHANNEL_TAG_FIELDS = ("minute", "minute_ts", "block", "block_ts", "hour", "hour_ts")
 
-DAS_AVERAGES, DAS_INSTANT, DAS_PERIOD_15M, DAS_PERIOD_1H = (
-    "das_averages", "instant", "period_15m", "period_1h")
-VALID_DAS_TYPES = (DAS_AVERAGES, DAS_INSTANT, DAS_PERIOD_15M, DAS_PERIOD_1H)
+DAS_AVERAGES, DAS_INSTANT, DAS_PERIOD_15M, DAS_PERIOD_1H, DAS_PERIOD_N = (
+    "das_averages", "instant", "period_15m", "period_1h", "period_n")
+VALID_DAS_TYPES = (DAS_AVERAGES, DAS_INSTANT, DAS_PERIOD_15M, DAS_PERIOD_1H, DAS_PERIOD_N)
 VALID_STATUS_TYPES = ("code", "bits", "none")
 VALID_TS_FORMATS = ("unix", "unix_ms", "datetime6", "none")
 DATETIME6_REGS = 6
@@ -94,6 +96,7 @@ REQUIRED_FIELDS = {
     DAS_INSTANT: ("minute", None),
     DAS_PERIOD_15M: ("block", "block_ts"),
     DAS_PERIOD_1H: ("hour", "hour_ts"),
+    DAS_PERIOD_N: ("block", "block_ts"),
 }
 
 
@@ -185,6 +188,34 @@ class SiteProfile:
     state_name: str = ""
     conditions: dict = field(default_factory=dict)
     das_type: str = DAS_AVERAGES
+    period_minutes: int = 0         # period_n only: the DAS publishes averages every N minutes
+    standard: str = "india_cpcb"    # monitoring standard (config/standards/<code>.yaml)
+
+
+def das_period_minutes(profile) -> int:
+    """Length in minutes of the main period the DAS publishes (1, 15, 60 or N)."""
+    das_type = getattr(profile, "das_type", DAS_AVERAGES)
+    if das_type == DAS_PERIOD_N:
+        return int(profile.period_minutes)
+    return {DAS_PERIOD_15M: 15, DAS_PERIOD_1H: 60}.get(das_type, 1)
+
+
+def _period_minutes_option(das_type: str, raw) -> int:
+    """device.period_minutes: required for period_n (2-60, divides 60); 0 otherwise."""
+    from common.periods import DAS_PERIOD_CHOICES
+    if das_type != DAS_PERIOD_N:
+        return 0
+    if raw in (None, ""):
+        raise ValueError("das_type period_n needs period_minutes "
+                         f"(one of {', '.join(map(str, DAS_PERIOD_CHOICES))})")
+    try:
+        minutes = int(raw)
+    except (TypeError, ValueError):
+        raise ValueError(f"period_minutes must be a whole number, got {raw!r}") from None
+    if minutes not in DAS_PERIOD_CHOICES:
+        raise ValueError(f"period_minutes {minutes} is not supported: it must divide one hour "
+                         f"evenly ({', '.join(map(str, DAS_PERIOD_CHOICES))})")
+    return minutes
 
 
 # ---- small parsing helpers -------------------------------------------------
@@ -668,6 +699,7 @@ def load_site_profile(site_path) -> SiteProfile:
 
     version = int(device_raw.get("profile_version", 1))
     das_type = _choice(d.get("das_type"), VALID_DAS_TYPES, DAS_AVERAGES, "das_type")
+    period_minutes = _period_minutes_option(das_type, d.get("period_minutes"))
     if "layout" in d:
         channels = _channels_from_layout(site_raw, device_raw, conn, das_type)
         version = max(version, 2)
@@ -698,4 +730,14 @@ def load_site_profile(site_path) -> SiteProfile:
         state_name=str(s.get("state_name", "") or ""),
         conditions=dict(s.get("conditions") or {}) if isinstance(s.get("conditions"), dict) else {},
         das_type=das_type,
+        period_minutes=period_minutes,
+        standard=_standard_code(s.get("standard")),
     )
+
+
+def _standard_code(raw) -> str:
+    """site.standard: a file in config/standards (blank = india_cpcb, as before)."""
+    from common.standards import DEFAULT_STANDARD, load_standard
+    code = str(raw or "").strip() or DEFAULT_STANDARD
+    load_standard(code)            # unknown code: a clear error naming the files
+    return code

@@ -37,10 +37,11 @@ class MemorySource(ModbusSource):
 class Rig:
     """One simulated DAS of the given type, plus the collector's adapter for it."""
 
-    def __init__(self, folder, mode, encoding="code", value=lambda t: 10.0):
+    def __init__(self, folder, mode, encoding="code", value=lambda t: 10.0, period_minutes=0):
         plant_channels = [{"index": 0, "station": "STACK_1", "type": "STACK", "name": "PM",
                            "pollutant": "PM", "unit": "mg/Nm3", "pub_min": 0, "pub_max": 500}]
-        device, channels = build_device(plant_channels, 1502, das_type=mode, status_encoding=encoding)
+        device, channels = build_device(plant_channels, 1502, das_type=mode, status_encoding=encoding,
+                                        period_minutes=period_minutes)
         Path(folder, "SIM.yaml").write_text(yaml.safe_dump(device), encoding="utf-8")
         Path(folder, "site.yaml").write_text(yaml.safe_dump(
             {"site": {"site_id": "SIM1", "name": "Sim", "device": "SIM", "timezone": "Asia/Kolkata"},
@@ -52,7 +53,8 @@ class Rig:
             for i, v in enumerate(values):
                 self.regs[addr + i] = v
         plant = SimpleNamespace(channels=[SimpleNamespace(index=0, param=SimpleNamespace(unit="mg"))])
-        self.das = DasEngine(plant, RULES, write, mode=mode, status_encoding=encoding)
+        self.das = DasEngine(plant, RULES, write, mode=mode, status_encoding=encoding,
+                             period_minutes=period_minutes)
         self.adapter = make_adapter(self.profile, RULES)
         self.adapter.source = MemorySource(self.profile, self.regs, self.clock)
 

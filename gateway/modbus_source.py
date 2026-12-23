@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 
 from pymodbus.client import ModbusSerialClient, ModbusTcpClient
 
-from common.device_profile import Channel, DeviceTag, SiteProfile
+from common.device_profile import DAS_PERIOD_N, Channel, DeviceTag, SiteProfile
 
 log = logging.getLogger("modbus_source")
 
@@ -299,7 +299,10 @@ class ModbusSource:
                 error="; ".join(errors),
             )
 
-        block_minutes = 15
+        # period_n: the block registers hold the DAS's N-minute average
+        n_minutes = (self.profile.period_minutes
+                     if getattr(self.profile, "das_type", "") == DAS_PERIOD_N else 0)
+        block_minutes = n_minutes or 15
         m_start, m_val, m_status, m_raw = self._period(ch, ch.minute, ch.minute_ts, regs,
                                                        errors, "minute", 1, now)
         if ch.minute is None:
@@ -312,6 +315,14 @@ class ModbusSource:
         if m_status == "U" and m_val is not None and not _in_range(ch.minute, m_val):
             errors.append(f"minute value {m_val:.2f} outside plausible range")
             m_status = "F"
+
+        # period_n: a value older than two periods means the DAS stopped publishing or its
+        # clock is wrong. Kept (the ingester stores each period once), but reported.
+        if n_minutes and b_start is not None and ch.clock == "das":
+            behind = now - b_start
+            if behind > timedelta(minutes=2 * n_minutes + 2):
+                errors.append(f"{n_minutes}-minute value not updating or DAS clock behind "
+                              f"(last start {b_start:%H:%M}, {int(behind.total_seconds() // 60)} min ago)")
 
         # A minute value that has stopped updating is not current: do not store it
         if m_start is not None and now - m_start > MINUTE_STALE:

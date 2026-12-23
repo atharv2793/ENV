@@ -59,7 +59,8 @@ async def main() -> None:
 
     datastore = ModbusDatastore(rm.register_count(n))
     das = DasEngine(plant, rules, datastore.write, mode=plant.simulation.das_mode,
-                    status_encoding=plant.simulation.status_encoding)
+                    status_encoding=plant.simulation.status_encoding,
+                    period_minutes=plant.simulation.das_period_minutes)
     sim = PlantSimulator(plant)
 
     log.info("Site simulator: %s (%s) | %d stations | %d channels | state %s | port %d | "

@@ -35,6 +35,8 @@ from onboarding.device_mapping import (CHANNEL_FIELDS, add_channels_for_targets,
                                        export_legacy_files, measured_targets, remove_mappings,
                                        unmonitored_mappings, unmonitored_targets)
 from onboarding.drafts import DRAFTS_DIR, draft_from_site, list_drafts, load_draft, save_draft
+from common.periods import DAS_PERIOD_CHOICES, period_label
+from common.standards import list_standards, load_standard
 from onboarding.legacy_config import (DAS_TYPE_LABELS, DEFAULT_STATUS_MAP, TS_FORMAT_LABELS,
                                       VALID_WORD_ORDERS)
 from onboarding.models import (ADDRESS_SOURCES, MEDIA, MONITORING_METHODS, POINT_TYPES,
@@ -211,6 +213,14 @@ def _draft_bar(draft: dict) -> None:
 
 # ---- steps ---------------------------------------------------------------------------------------
 
+def _standard_caption(std) -> str:
+    """Official rules and our own settings (marked editable) of a monitoring standard."""
+    parts = [f"Official: {k} - {v}" for k, v in std.official.items()]
+    parts += [f"Our setting (editable in config/standards/{std.code}.yaml): {k} - {v}"
+              for k, v in std.our_settings.items()]
+    return "  \n".join(parts)
+
+
 def step1_company(draft: dict) -> None:
     company, site = draft["company"], draft["site"]
     st.subheader("Company")
@@ -233,6 +243,18 @@ def step1_company(draft: dict) -> None:
     c1, c2 = st.columns(2)
     site["geographic_state"] = c1.text_input("State / region", site.get("geographic_state", ""),
                                              key=_k("geo"), help="e.g. Maharashtra, Bavaria, Texas")
+    standards = [load_standard(code) for code in list_standards()]      # India first
+    codes = [s.code for s in standards]
+    names = {s.code: f"{s.name} - judged on {period_label(s.compliance_period)} values" for s in standards}
+    current = site.get("standard") or "india_cpcb"
+    site["standard"] = c2.selectbox(
+        "Monitoring standard", codes, index=codes.index(current) if current in codes else 0,
+        format_func=lambda c: names[c], key=_k("standard"),
+        help="Sets the period the dashboard and reports judge on (India 15-min, EU 30-min, "
+             "US / China 1-hour) and when an hour or day counts as valid. Files: config/standards.")
+    chosen = next((s for s in standards if s.code == site["standard"]), None)
+    if chosen is not None:
+        c2.caption(_standard_caption(chosen))
     c1, c2 = st.columns(2)
     site["file_name"] = c1.text_input("Site file / folder name (config/sites)",
                                       site.get("file_name") or site.get("site_id") or "", key=_k("file_name"))
@@ -558,7 +580,8 @@ def step7_devices(draft: dict, cat, assignments) -> None:
                   "host": "text", "port": "int", "serial_port": "text", "baudrate": "int", "parity": "text",
                   "stopbits": "int", "unit_id": "int", "timeout_s": "num", "register": "text",
                   "address_base": "int", "interval_s": "num", "retries": "int", "backoff_s": "num",
-                  "das_type": "text", "status_type": "text", "status_bits": "text", "ts_format": "text"}
+                  "das_type": "text", "period_minutes": "text", "status_type": "text", "status_bits": "text",
+                  "ts_format": "text"}
     if not draft["devices"] and st.button("Add a device"):
         draft["devices"] = [blank_device()]
         _reset_editor("devices")
@@ -576,7 +599,13 @@ def step7_devices(draft: dict, cat, assignments) -> None:
         "das_type": st.column_config.SelectboxColumn(
             "DAS sends", options=list(DAS_TYPE_LABELS),
             help="; ".join(f"{k} = {v}" for k, v in DAS_TYPE_LABELS.items())
-            + ". For period_1h enter the 1-hour registers in the block_* columns. Blank = das_averages."),
+            + ". For period_1h and period_n enter the period's registers in the block_* columns. "
+            "Blank = das_averages."),
+        "period_minutes": st.column_config.SelectboxColumn(
+            "every N min", options=[""] + [str(n) for n in DAS_PERIOD_CHOICES],
+            help="Only for period_n: how often the DAS publishes an average (minutes). It must fit "
+                 "evenly into one hour. Reports then show only periods that are whole multiples "
+                 "of it (e.g. 30-min DAS: no 15-minute report)."),
         "status_type": st.column_config.SelectboxColumn(
             "status", options=["code", "bits", "none"],
             help="code = a number per flag (status_map per channel); bits = one bit per condition "

@@ -1,0 +1,14 @@
+# United States: EPA 40 CFR Part 60 (New Source Performance Standards) CEMS data reduction.
+name: US (EPA 40 CFR Part 60)
+region: United States
+compliance_period: 1h             # 1-hour averages
+hour: {rule: each_quarter}        # official: a valid value in each 15-minute quarter of the hour
+day: {rule: min_fraction, value: 0.75, from: 1h}    # OUR SETTING: 18 of 24 hours
+official:
+  compliance_period: "40 CFR 60.13(h): 1-hour averages"
+  hour: "40 CFR 60.13(h)(2): at least one valid data point in each 15-minute quadrant"
+our_settings:
+  day: "18 of 24 valid hours; editable"
+not_yet: "30-day rolling averages (power plants, MATS / NSPS Da) are not built yet"
+sources:
+  - https://www.ecfr.gov/current/title-40/chapter-I/subchapter-C/part-60/subpart-A/section-60.13

@@ -186,7 +186,7 @@ class AggregatorTests(unittest.TestCase):
                          (datetime(2026, 12, 23, 10, 45, tzinfo=TZ), 12, ["S|PM"]))
         self.assertEqual((hp["end"], hp["min_valid"], hp["per_hour"]),
                          (datetime(2026, 12, 23, 10, 0, tzinfo=TZ), 3, 4))
-        self.assertEqual(made, {"blocks": 2, "hours": 2})
+        self.assertEqual(made, {"blocks": 2, "hours": 2, "periods": 0})
 
 
 if __name__ == "__main__":

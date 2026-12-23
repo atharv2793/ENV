@@ -1,0 +1,11 @@
+# India: CPCB online continuous emission / effluent monitoring.
+# The site default: a site file without `standard:` uses this one, exactly as before.
+name: India (CPCB)
+region: India
+compliance_period: 15m            # CPCB: 15-minute averages are compared with the standards
+hour: {from: 15m, rule: min_count, value: 3}        # 3 of 4 blocks (as before; config/data_rules.yaml)
+day: {rule: any}                  # dashboard day average from every valid 15-min value (as before)
+official:
+  compliance_period: "CPCB OCEMS data submission: 15-minute averages, exceedance alerts on them"
+sources:
+  - https://cpcb.nic.in/upload/thrust-area/ocems_data_submission.pdf

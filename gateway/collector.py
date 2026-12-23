@@ -31,7 +31,8 @@ from gateway.adapters.das_averages import readings_from_channel
 from gateway.aggregator import aggregate, block_keys, hour_keys
 from gateway.buffer import ReadingBuffer, buffer_path
 from gateway.ingester import (BLOCK_SQL, LAST_BLOCK_SQL, LAST_MINUTE_SQL,  # noqa: F401 (re-exported)
-                              MAX_GAP_FILL_MINUTES, MINUTE_SQL, SCHEMA_ENV20, SCHEMA_LEGACY,
+                              MAX_GAP_FILL_MINUTES, MINUTE_SQL, SCHEMA_ENV20, SCHEMA_ENV21, SCHEMA_LEGACY,
+                              has_env20,
                               SeenValues, load_seen, missing_minute_rows, schema_level,
                               store_readings, usable)
 from gateway.metadata_reader import read_station_labels, store_labels
@@ -195,11 +196,15 @@ class CollectorLoop:
             self.conn = self.connect()
             schema = schema_level(self.conn)
             log.info("database schema: %s%s", schema,
-                     "" if schema == SCHEMA_ENV20 else
+                     "" if has_env20(schema) else
                      " (apply sql/migrations/003_env20_collector.sql for hourly values, "
                      "gap causes and raw DAS values)")
             self.schema = schema
-            if schema != SCHEMA_ENV20 and (block_keys(self.site) or hour_keys(self.site)) \
+            if self.site.das_type == "period_n" and self.site.period_minutes not in (15, 60) \
+                    and schema != SCHEMA_ENV21:
+                log.error("das_type period_n (%d min): apply sql/migrations/004_env21_any_period.sql; "
+                          "readings wait in the disk buffer until then", self.site.period_minutes)
+            if not has_env20(schema) and (block_keys(self.site) or hour_keys(self.site)) \
                     and self.site.das_type != "das_averages":
                 log.warning("das_type %s: 15-minute / 1-hour values are made only with "
                             "migration 003 applied", self.site.das_type)
@@ -262,17 +267,20 @@ class CollectorLoop:
             if result["minutes"]:
                 computed = refresh_blocks(conn, self.rules, datetime.now(self.tz), self.lookback,
                                           site.site_id)
-            if self.schema == SCHEMA_ENV20 and (result["minutes"] or result["blocks"]):
-                made = aggregate(conn, site, self.rules, datetime.now(self.tz), self.lookback)
+            if has_env20(self.schema) and (result["minutes"] or result["blocks"]
+                                           or result["hours"] or result.get("periods")):
+                made = aggregate(conn, site, self.rules, datetime.now(self.tz), self.lookback,
+                                 with_periods=self.schema == SCHEMA_ENV21)
                 out["made"] = made
             if snapshot is not None:
                 health.update(ok=True, heartbeat=das.get("heartbeat"), minute_seq=seq,
                               missed_minutes=missed)
             store_health(conn, site, **health)
-            log.info("new: %d minute (%d gap-fill), %d block, %d hour | gaps: %d | refused: %d | "
+            log.info("new: %d minute (%d gap-fill), %d block, %d hour, %d N-min | gaps: %d | refused: %d | "
                      "faulty channels: %d | our blocks updated: %d | from buffer: %d",
                      result["minutes"] - result["gap_minutes"], result["gap_minutes"],
-                     result["blocks"], result["hours"], result["gaps"] + missed,
+                     result["blocks"], result["hours"], result.get("periods", 0),
+                     result["gaps"] + missed,
                      result["rejected"], health["faulty_channels"], computed, len(waiting))
         except Exception as exc:
             log.error("database step failed (%d reading(s) kept in the buffer): %s",

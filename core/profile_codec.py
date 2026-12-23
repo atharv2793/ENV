@@ -101,6 +101,8 @@ def profile_to_snapshot(profile: SiteProfile) -> dict:
         },
         "registers": dict(profile.registers),
         "das_type": profile.das_type,
+        "period_minutes": getattr(profile, "period_minutes", 0),
+        "standard": getattr(profile, "standard", "india_cpcb"),
         "channels": [{
             "station_id": ch.station_id,
             "station_type": ch.station_type,
@@ -191,4 +193,6 @@ def profile_from_snapshot(data: dict) -> SiteProfile:
         state_name=str(data.get("state_name", "")),
         conditions=dict(data.get("conditions") or {}),
         das_type=str(data.get("das_type", "das_averages")),
+        period_minutes=int(data.get("period_minutes") or 0),
+        standard=str(data.get("standard") or "india_cpcb"),
     )

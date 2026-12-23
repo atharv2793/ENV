@@ -1,0 +1,13 @@
+# European Union: Industrial Emissions Directive 2010/75/EU (Annex VI, waste incineration).
+name: EU (Industrial Emissions Directive)
+region: European Union
+compliance_period: 30m            # half-hourly average values
+half_hour: {rule: min_fraction, value: 0.75}        # OUR SETTING (no number found in the directive)
+day: {rule: max_missing, value: 5, from: 30m}       # official: at most 5 of 48 half-hours discarded
+official:
+  compliance_period: "IED Annex VI Part 8: half-hourly and daily average values"
+  day: "IED Annex VI Part 8: no more than five half-hourly averages in a day discarded"
+our_settings:
+  half_hour: "75 % of the half-hour's minutes valid (same as our 15-minute rule); editable"
+sources:
+  - https://legislation.gov.uk/eudr/2010/75/annex/VI/part/8/adopted/data.xht

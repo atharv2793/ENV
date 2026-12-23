@@ -21,7 +21,11 @@ import streamlit as st
 import yaml
 
 from common.compliance import format_conditions
-from common.device_profile import SiteProfile, list_site_paths, load_site_profile, resolve_site_path, site_label
+from common.device_profile import (SiteProfile, das_period_minutes, list_site_paths, load_site_profile,
+                                   resolve_site_path, site_label)
+from common.periods import (period_code, period_label, period_minutes, report_available, report_periods,
+                            unavailable_reason)
+from common.state_rules import load_data_rules
 from gateway.settings import Settings
 from regulatory.limits import (SOURCE_CANDIDATE, SOURCE_CONFIRMED, SOURCE_NONE, SOURCE_SITE, ChannelLimit,
                                is_exceedance, site_channel_limits)
@@ -169,57 +173,146 @@ def classify_compliance(value, status_code: str, limit_min: float | None, limit_
     return "OK"
 
 
-GRANULARITIES = ["15-minute (DAS blocks)", "1-minute values", "1-hour values"]
-_DAS_SENDS = {"period_15m": ("15-minute", 15), "period_1h": ("1-hour", 60)}
+# ---- report periods (common.periods) ---------------------------------------
+# A period is offered only when it equals, or is a whole multiple of, what the DAS sends;
+# the others are listed with the reason they are not available (never estimated).
+
+def site_das_minutes(profile: SiteProfile) -> int:
+    return das_period_minutes(profile)
 
 
-def _granularity_minutes(granularity: str) -> int:
-    return 15 if granularity.startswith("15-minute") else 60 if granularity.startswith("1-hour") else 1
+def report_choices(profile: SiteProfile) -> list[str]:
+    """Period codes for the report selector, finest first (available or not)."""
+    return report_periods(site_das_minutes(profile))
 
 
-def not_available_reason(profile: SiteProfile, granularity: str) -> str | None:
-    """Why this view cannot be shown for the site's DAS (finer than what it sends), or None."""
-    sends = _DAS_SENDS.get(getattr(profile, "das_type", "das_averages"))
-    if sends and _granularity_minutes(granularity) < sends[1]:
-        return (f"Not available: this site's DAS sends only {sends[0]} values, so "
-                f"{granularity.split(' ')[0]} views cannot be made. Choose "
-                f"'{GRANULARITIES[0] if sends[1] == 15 else GRANULARITIES[2]}'.")
-    return None
+def _compliance_period(profile: SiteProfile) -> str:
+    """The period the site's monitoring standard judges on (India 15m, EU 30m, US / China 1h)."""
+    from common.standards import site_standard
+    try:
+        return site_standard(profile).compliance_period
+    except ValueError:
+        return "15m"
+
+
+def default_report_period(profile: SiteProfile) -> str:
+    """The standard's compliance period when this DAS allows it, else 15-minute, else the
+    DAS's own period."""
+    das = site_das_minutes(profile)
+    for code in (_compliance_period(profile), "15m"):
+        if report_available(code, das):
+            return code
+    return period_code(das)
+
+
+def not_available_reason(profile: SiteProfile, code: str) -> str | None:
+    """Why this period cannot be shown for the site's DAS, or None."""
+    return unavailable_reason(code, site_das_minutes(profile))
+
+
+def choice_label(profile: SiteProfile, code: str) -> str:
+    das = site_das_minutes(profile)
+    label = f"{period_label(code)} values"
+    if code == period_code(das) and das != 1:
+        label += " (as sent by the DAS)"
+    if code == _compliance_period(profile) and report_available(code, das):
+        label += " (compliance period)"
+    if not report_available(code, das):
+        label += " (not available)"
+    return label
+
+
+_COLS = ("station_id, station_type, parameter_code, unit, value, status_code")
+
+
+def period_query(code: str, das_minutes: int) -> tuple[str, str, str, str]:
+    """(select sql, table, time column, extra WHERE) for one report period.
+
+    The select returns ts, block_end, station_id, station_type, parameter_code, unit, value,
+    status_code, valid_count, expected_count. Table names come only from this function.
+    """
+    if code == "1m":
+        return (f"SELECT minute_ts AS ts, NULL::timestamptz AS block_end, {_COLS}, "
+                "NULL::int AS valid_count, NULL::int AS expected_count FROM minute_values",
+                "minute_values", "minute_ts", "")
+    if code == "15m":
+        return (f"SELECT block_start AS ts, block_end, {_COLS}, NULL::int AS valid_count, "
+                "NULL::int AS expected_count FROM das_block_values",
+                "das_block_values", "block_start", "")
+    if code == "1h":
+        return (f"SELECT hour_start AS ts, hour_end AS block_end, {_COLS}, "
+                "valid_blocks::int AS valid_count, total_blocks::int AS expected_count FROM hourly_values",
+                "hourly_values", "hour_start", "")
+    if code in ("8h", "1d") or (code == "30m" and das_minutes != 30):
+        return (f"SELECT period_start AS ts, period_end AS block_end, {_COLS}, valid_count, "
+                "expected_count FROM period_values",
+                "period_values", "period_start", f"AND period_code = '{code}'")
+    # the DAS's own N-minute values (also 30-minute when the DAS sends 30-minute values)
+    n = period_minutes(code)
+    return (f"SELECT period_start AS ts, period_end AS block_end, {_COLS}, NULL::int AS valid_count, "
+            "NULL::int AS expected_count FROM das_period_values",
+            "das_period_values", "period_start", f"AND period_minutes = {int(n)}")
+
+
+# Month / year from the daily values: valid when the share of valid days reaches
+# periods.1mo / periods.1y.min_valid_fraction (75 %) of the days in that month / year.
+CALENDAR_SQL = """
+SELECT (d.p_local AT TIME ZONE %(tz)s) AS ts,
+       ((d.p_local + %(step)s::interval) AT TIME ZONE %(tz)s) AS block_end,
+       d.station_id, MAX(d.station_type) AS station_type, d.parameter_code, MAX(d.unit) AS unit,
+       CASE WHEN COUNT(*) FILTER (WHERE d.status_code = 'U' AND d.value IS NOT NULL)
+                 >= CEIL(%(fraction)s * d.days - 1e-9)
+            THEN AVG(d.value) FILTER (WHERE d.status_code = 'U' AND d.value IS NOT NULL) END AS value,
+       CASE WHEN COUNT(*) FILTER (WHERE d.status_code = 'U' AND d.value IS NOT NULL)
+                 >= CEIL(%(fraction)s * d.days - 1e-9) THEN 'U'
+            ELSE COALESCE(mode() WITHIN GROUP (ORDER BY d.status_code)
+                          FILTER (WHERE d.status_code <> 'U'), 'F') END AS status_code,
+       COUNT(*) FILTER (WHERE d.status_code = 'U' AND d.value IS NOT NULL)::int AS valid_count,
+       d.days::int AS expected_count
+FROM (
+    SELECT v.*, date_trunc(%(unit)s, v.period_start AT TIME ZONE %(tz)s) AS p_local,
+           ((date_trunc(%(unit)s, v.period_start AT TIME ZONE %(tz)s) + %(step)s::interval)::date
+            - date_trunc(%(unit)s, v.period_start AT TIME ZONE %(tz)s)::date) AS days
+    FROM period_values v
+    WHERE v.site_id = %(site_id)s AND v.period_code = '1d'
+      AND v.period_start >= %(start)s AND v.period_start < %(end)s
+) d
+GROUP BY d.station_id, d.parameter_code, d.p_local, d.days
+ORDER BY ts ASC, d.station_id, d.parameter_code
+"""
+
+
+def _calendar_bounds(code: str, start_day: date, end_day: date) -> tuple[date, date]:
+    """Whole months / years that cover the chosen dates (end exclusive)."""
+    if code == "1y":
+        return date(start_day.year, 1, 1), date(end_day.year + 1, 1, 1)
+    nxt = date(end_day.year + (end_day.month == 12), end_day.month % 12 + 1, 1)
+    return date(start_day.year, start_day.month, 1), nxt
 
 
 def fetch_report_data(db_dsn: str, profile: SiteProfile, start_day: date, end_day: date,
-                      granularity: str = "15-minute (DAS blocks)") -> tuple[pd.DataFrame, dict]:
-    """Query readings and station labels from PostgreSQL."""
+                      code: str = "15m") -> tuple[pd.DataFrame, dict]:
+    """Query one report period's values and the station labels from PostgreSQL."""
     import psycopg
 
     tz = ZoneInfo(profile.timezone)
-    start_dt = datetime.combine(start_day, time.min, tzinfo=tz)
-    end_dt = datetime.combine(end_day + timedelta(days=1), time.min, tzinfo=tz)
-
-    if granularity.startswith("15-minute"):
-        sql = """
-        SELECT block_start AS ts, block_end, station_id, station_type,
-               parameter_code, unit, value, status_code
-        FROM das_block_values
-        WHERE site_id = %(site_id)s AND block_start >= %(start)s AND block_start < %(end)s
-        ORDER BY block_start ASC, station_id, parameter_code
-        """
-    elif granularity.startswith("1-hour"):
-        sql = """
-        SELECT hour_start AS ts, hour_end AS block_end, station_id, station_type,
-               parameter_code, unit, value, status_code
-        FROM hourly_values
-        WHERE site_id = %(site_id)s AND hour_start >= %(start)s AND hour_start < %(end)s
-        ORDER BY hour_start ASC, station_id, parameter_code
-        """
+    if code in ("1mo", "1y"):
+        first, after = _calendar_bounds(code, start_day, end_day)
+        start_dt = datetime.combine(first, time.min, tzinfo=tz)
+        end_dt = datetime.combine(after, time.min, tzinfo=tz)
+        rules = load_data_rules(profile.timezone)
+        sql = CALENDAR_SQL
+        params = {"site_id": profile.site_id, "start": start_dt, "end": end_dt, "tz": profile.timezone,
+                  "unit": "year" if code == "1y" else "month",
+                  "step": "1 year" if code == "1y" else "1 month",
+                  "fraction": rules.period_fraction(code)}
     else:
-        sql = """
-        SELECT minute_ts AS ts, NULL::timestamptz AS block_end, station_id, station_type,
-               parameter_code, unit, value, status_code
-        FROM minute_values
-        WHERE site_id = %(site_id)s AND minute_ts >= %(start)s AND minute_ts < %(end)s
-        ORDER BY minute_ts ASC, station_id, parameter_code
-        """
+        start_dt = datetime.combine(start_day, time.min, tzinfo=tz)
+        end_dt = datetime.combine(end_day + timedelta(days=1), time.min, tzinfo=tz)
+        select, _, ts, extra = period_query(code, site_das_minutes(profile))
+        sql = (f"{select} WHERE site_id = %(site_id)s AND {ts} >= %(start)s AND {ts} < %(end)s {extra} "
+               f"ORDER BY {ts} ASC, station_id, parameter_code")
+        params = {"site_id": profile.site_id, "start": start_dt, "end": end_dt}
 
     meta_sql = """
     SELECT station_id, industry_name, station_type, process_name
@@ -230,7 +323,7 @@ def fetch_report_data(db_dsn: str, profile: SiteProfile, start_day: date, end_da
 
     with psycopg.connect(db_dsn, connect_timeout=4) as conn:
         with conn.cursor() as cur:
-            cur.execute(sql, {"site_id": profile.site_id, "start": start_dt, "end": end_dt})
+            cur.execute(sql, params)
             readings_df = pd.DataFrame(cur.fetchall(), columns=[d.name for d in cur.description])
 
             cur.execute(meta_sql, {"site_id": profile.site_id})
@@ -240,24 +333,31 @@ def fetch_report_data(db_dsn: str, profile: SiteProfile, start_day: date, end_da
 
     if not readings_df.empty:
         readings_df["ts_local"] = pd.to_datetime(readings_df["ts"], utc=True).dt.tz_convert(tz)
-        readings_df["timestamp"] = readings_df["ts_local"].dt.strftime("%Y-%m-%d %H:%M")
+        fmt = {"1d": "%Y-%m-%d", "1mo": "%Y-%m", "1y": "%Y"}.get(code, "%Y-%m-%d %H:%M")
+        readings_df["timestamp"] = readings_df["ts_local"].dt.strftime(fmt)
 
     return readings_df, station_labels
 
 
-def available_data_range(db_dsn: str, profile: SiteProfile, granularity: str) -> tuple[date, date] | None:
-    """First and last local date that has values for this site (for the 'no data' hint)."""
+def available_data_range(db_dsn: str, profile: SiteProfile, code: str) -> tuple[date, date] | None:
+    """First and last local date that has values of this period (for the 'no data' hint)."""
     import psycopg
 
-    table, ts = (("das_block_values", "block_start") if granularity.startswith("15-minute")
-                 else ("hourly_values", "hour_start") if granularity.startswith("1-hour")
-                 else ("minute_values", "minute_ts"))
+    _, table, ts, extra = period_query("1d" if code in ("1mo", "1y") else code, site_das_minutes(profile))
     sql = (f"SELECT MIN(({ts} AT TIME ZONE %(tz)s)::date), MAX(({ts} AT TIME ZONE %(tz)s)::date) "
-           f"FROM {table} WHERE site_id = %(site_id)s")
+           f"FROM {table} WHERE site_id = %(site_id)s {extra}")
     with psycopg.connect(db_dsn, connect_timeout=4) as conn, conn.cursor() as cur:
         cur.execute(sql, {"tz": profile.timezone, "site_id": profile.site_id})
         first, last = cur.fetchone()
     return None if first is None else (first, last)
+
+
+def _valid_pieces(r) -> str:
+    """'20 of 24' for a built period (how much of it had valid data), else ''."""
+    valid, expected = r.get("valid_count"), r.get("expected_count")
+    if valid is None or expected is None or pd.isna(valid) or pd.isna(expected):
+        return ""
+    return f"{int(valid)} of {int(expected)}"
 
 
 def build_report_tables(readings_df: pd.DataFrame, profile: SiteProfile, site_meta: dict,
@@ -297,10 +397,13 @@ def build_report_tables(readings_df: pd.DataFrame, profile: SiteProfile, site_me
             "Limit": detail.get("limit_text") or "-",
             "Limit Source": detail["source_label"],
             "Flag": status,
+            "Valid pieces": _valid_pieces(r),
             "Compliance": compliance,
         })
 
     detail_df = pd.DataFrame(rows)
+    if not detail_df["Valid pieces"].astype(bool).any():
+        detail_df = detail_df.drop(columns=["Valid pieces"])
 
     summary_rows = []
     for (st_id, stype, param, unit), grp in detail_df.groupby(
@@ -405,7 +508,7 @@ def _factory_card(profile: SiteProfile, site_meta: dict) -> None:
 
 def _render_readings(profile: SiteProfile, site_meta: dict, site_path: Path, db_dsn: str,
                      medium: str | None) -> None:
-    """The 'Readings' tab: every 15-minute / 1-minute value with its compliance."""
+    """The 'Readings' tab: every value of the chosen period with its compliance."""
     from tools.dashboard_data import medium_of
 
     tz = ZoneInfo(profile.timezone)
@@ -416,10 +519,13 @@ def _render_readings(profile: SiteProfile, site_meta: dict, site_path: Path, db_
     with c2:
         end_day = st.date_input("To date", value=today, key="rep_end")
     with c3:
+        choices = report_choices(profile)
         granularity = st.selectbox(
-            "Granularity",
-            GRANULARITIES,
-            key="rep_granularity",
+            "Period",
+            choices,
+            index=choices.index(default_report_period(profile)),
+            format_func=lambda c: choice_label(profile, c),
+            key=f"rep_period_{profile.site_id}",
         )
 
     if start_day > end_day:
@@ -434,9 +540,13 @@ def _render_readings(profile: SiteProfile, site_meta: dict, site_path: Path, db_
         readings_df, station_labels = fetch_report_data(
             db_dsn, profile, start_day, end_day, granularity)
     except Exception as exc:
-        if granularity.startswith("1-hour") and "hourly_values" in str(exc):
+        text = str(exc)
+        if "hourly_values" in text:
             st.info("1-hour values need the database addition "
                     "`sql/migrations/003_env20_collector.sql` (python -m tools.migrate_db).")
+        elif "period_values" in text:
+            st.info(f"{period_label(granularity)} values need the database addition "
+                    "`sql/migrations/004_env21_any_period.sql` (python -m tools.migrate_db).")
         else:
             st.error(f"Could not read database: {exc}")
         return
@@ -455,14 +565,13 @@ def _render_readings(profile: SiteProfile, site_meta: dict, site_path: Path, db_
             available = available_data_range(db_dsn, profile, granularity)
         except Exception:
             available = None
-        kind = granularity.split(" ")[0]
+        kind = period_label(granularity)
         if available:
             st.info(f"No {kind} values between {start_day} and {end_day}. This site has {kind} values "
                     f"from **{available[0]}** to **{available[1]}**: change 'From date' / 'To date'.")
         else:
-            st.info(f"No {kind} values recorded for this site yet. "
-                    "(15-minute blocks appear after the first 15-min boundary; try '1-minute values' "
-                    "if the collector just started.)")
+            st.info(f"No {kind} values recorded for this site yet. Each value appears once its "
+                    "period has ended (a day's value after midnight, a month's after the month).")
         return
 
     stations_filter = ["All"] + sorted(detail_df["Station"].unique().tolist())

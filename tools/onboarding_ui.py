@@ -137,10 +137,11 @@ def show_readings(profile, live=None, temporary: bool = False):
                         f"{first} flag": r.minute_status})
             if das_type == "das_averages":
                 row["1-min time"] = fmt_t(r.minute_start)
-        if das_type in ("das_averages", "period_15m"):
-            row.update({"15-min value": None if r.block_value is None else round(r.block_value, 3),
-                        "15-min flag": "not yet" if no_block_yet(r) else r.block_status,
-                        "15-min time": fmt_t(r.block_start)})
+        if das_type in ("das_averages", "period_15m", "period_n"):
+            blk = "15-min" if das_type != "period_n" else f"{profile.period_minutes}-min"
+            row.update({f"{blk} value": None if r.block_value is None else round(r.block_value, 3),
+                        f"{blk} flag": "not yet" if no_block_yet(r) else r.block_status,
+                        f"{blk} time": fmt_t(r.block_start)})
         if das_type == "period_1h":
             hour_yet = temporary and r.hour_start is None
             row.update({"1-h value": None if r.hour_value is None else round(r.hour_value, 3),
@@ -153,7 +154,24 @@ def show_readings(profile, live=None, temporary: bool = False):
     st.write(f"Read at {datetime.now(ZoneInfo(profile.timezone)):%Y-%m-%d %H:%M:%S}. "
              f"{usable}/{len(df)} channels have a usable {label_main}.")
     st.dataframe(df, width="stretch", hide_index=True)
+    st.caption(report_periods_text(profile))
     return live
+
+
+def report_periods_text(profile) -> str:
+    """Which report periods this DAS allows (whole multiples of what it sends)."""
+    from common.device_profile import das_period_minutes
+    from common.periods import period_label, report_available, report_periods
+
+    das = das_period_minutes(profile)
+    codes = report_periods(das)
+    yes = [period_label(c) for c in codes if report_available(c, das)]
+    no = [period_label(c) for c in codes if not report_available(c, das)]
+    text = "Reports for this DAS: " + ", ".join(yes) + "."
+    if no:
+        text += " Not available (shorter than, or not a whole multiple of, what the DAS sends): " \
+                + ", ".join(no) + "."
+    return text
 
 
 def _check_with_temp_general_simulator(site_text: str, device_text: str) -> tuple:

@@ -247,6 +247,46 @@ samples not stored; database changes are additions only.
 - Still open: the temporary simulator test waits for a minute boundary even for an
   instant DAS (about 1 minute).
 
+### I. Every DAS → proper reports (branch env-21)
+
+Plan and owner decisions: `PLAN_ANY_COUNTRY_REPORTING.md` Part 1 (Part 2, rules per
+country, is for later and not started). Owner decisions 2026-12-23: a period that isn't a
+whole multiple of what the DAS sends is hidden (never estimated); 75 % validity; fixed 8-hour
+windows; calendar month and year.
+
+- **Input:** `das_type: period_n` + `period_minutes` (2 3 4 5 6 10 12 15 20 30 60), registers
+  in the block fields. `common/periods.py` has the period codes ("1m", "<N>m", "1h") and
+  report availability. Readings carry any code; the ingester stores N-minute values in
+  `das_period_values` (15 → das_block_values, 60 → hourly_values as before); gaps and refused
+  readings as for other periods. Without migration 004 the store step raises
+  `MigrationNeeded` before touching anything, so readings stay in the disk buffer. Reader
+  warns "not updating or DAS clock behind" after two periods.
+- **Build:** `gateway/aggregator.py` `build_plan` / `build_sql`: 15m and 1h from N-minute
+  values, 30m, 8h, 1d into `period_values` (only with schema `env21`). SQL checked on the
+  real database in rolled-back transactions (10-min day: hours 5/6 → U, 4/6 → M; 8h; 1d).
+- **Show:** Reports "Period" selector from `report_periods`; not-available reasons; month /
+  year from daily values (`CALENDAR_SQL`, checked in a rolled-back transaction). Dashboard
+  tabs say "not available" when the DAS gives no 15-minute values. Onboarding Step 7 "every
+  N min" column; Step 8 shows which report periods the DAS allows and warns when the DAS time
+  does not fit N.
+- **Simulator:** `das_mode: period_n` + `das_period_minutes`; the general simulator copies it.
+  Live check over Modbus TCP with a 2-minute copy of zz_sugar_two_stacks: 7 channels "2m", U.
+- **Tests:** `tests/test_any_period.py` (30). Full suite 200 OK.
+- **Country rules (monitoring standard):** owner decisions 2026-12-23: India, EU, US, China;
+  where a rule gives no number use 75 % marked "our setting, editable"; India day average
+  unchanged. `config/standards/*.yaml` + `common/standards.py`; `site.standard` (onboarding
+  Step 1 dropdown, written to site.yaml only when not India). `build_plan` follows the
+  standard (US each-quarter hour SQL, China hour from minutes, EU day from half-hours);
+  dashboard `dashboard_basis` picks the table (15m das_block_values, 30m das_period_values /
+  period_values, 1h hourly_values), `_t()` relabels text (India unchanged; India SQL is
+  byte-identical); Reports default to the compliance period. Checked in a rolled-back
+  transaction (EU 42/48 → M, 43/48 → U; US hour missing a quarter → M) and with AppTest of
+  both dashboard tabs per standard. Tests: `tests/test_standards.py` (16). Full suite 216 OK.
+- **Migration 004 applied** to the `ocems` database on 2026-12-23 (owner's request), with
+  `python -m tools.migrate_db` (recorded in `schema_migrations`); the collector detects
+  schema `env21`. A running collector picks this up only after a restart.
+- **Not done yet:** a live collector run storing N-minute values and building 30m / 8h / 1d.
+
 ## 3. Important invariants / constraints
 
 When extending, preserve these:

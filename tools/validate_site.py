@@ -33,7 +33,20 @@ MAIN_PERIOD = {"das_averages": ("1-minute value", "minute"), "instant": ("live v
 
 
 def main_period(profile) -> tuple:
+    if getattr(profile, "das_type", "") == "period_n":
+        return (f"{profile.period_minutes}-minute value", "block")
     return MAIN_PERIOD.get(getattr(profile, "das_type", "das_averages"), MAIN_PERIOD["das_averages"])
+
+
+def period_fit_warning(profile, start) -> str | None:
+    """period_n: a DAS time that is not on an N-minute slot means N is set wrong."""
+    n = getattr(profile, "period_minutes", 0) if getattr(profile, "das_type", "") == "period_n" else 0
+    if not n or start is None:
+        return None
+    if start.second or (start.hour * 60 + start.minute) % n:
+        return (f"DAS time {start:%H:%M} does not fit {n}-minute periods: check 'every N min' "
+                "against the DAS vendor document (the collector would refuse these values)")
+    return None
 
 
 def main_value(r: ChannelReading, prefix: str) -> tuple:
@@ -135,7 +148,7 @@ def validate_live(profile: SiteProfile, fresh_simulator: bool = False) -> LiveCh
     if not readings:
         return LiveCheck(False, ["read returned no channels"])
 
-    waiting = fresh_simulator and prefix in ("block", "hour")
+    waiting = fresh_simulator and prefix in ("block", "hour")   # period_n uses block too
     for r, ch in zip(readings, profile.channels):
         label = f"{ch.station_id} {ch.parameter}"
         value, flag, start = main_value(r, prefix)
@@ -147,6 +160,9 @@ def validate_live(profile: SiteProfile, fresh_simulator: bool = False) -> LiveCh
             warnings.append(f"{label}: no usable {label_main} ({r.error or 'status F'})")
         elif flag != "U":
             warnings.append(f"{label}: current {label_main} flag is {flag}")
+        fit = period_fit_warning(profile, start) if ch.clock == "das" else None
+        if fit:
+            warnings.append(f"{label}: {fit}")
 
     usable = sum(1 for r in readings if main_value(r, prefix)[1] == "U")
     if waiting and not errors and all(main_value(r, prefix)[2] is None for r in readings):

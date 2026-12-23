@@ -65,6 +65,12 @@ def validate_step1(draft: dict, state_names: list[str] | None = None) -> list[Is
         ZoneInfo(str(site.get("timezone") or ""))
     except Exception:
         out.append(Issue(1, "error", f"Unknown timezone '{site.get('timezone')}'"))
+    if not _blank(site.get("standard")):
+        from common.standards import load_standard
+        try:
+            load_standard(str(site["standard"]))
+        except ValueError as exc:
+            out.append(Issue(1, "error", f"Monitoring standard: {exc}"))
     for i, c in enumerate(site.get("consents") or []):
         if _blank(c.get("reference")):
             out.append(Issue(1, "error", f"Consent row {i + 1}: reference number is required"))

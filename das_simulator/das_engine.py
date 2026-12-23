@@ -6,8 +6,9 @@
 - publishes one 15-minute value per channel at each block boundary,
   computed from its own 1-minute values with the state's block rule
 Only the 1-minute and 15-minute values are exposed over Modbus (default mode).
-Other modes (common/register_map.py): instant, period_15m, period_1h; status as codes
-or bits.
+Other modes (common/register_map.py): instant, period_15m, period_1h, period_n (averages
+every N minutes, valid with 75 % of their minutes, in the 15-minute registers); status as
+codes or bits.
 The averaging rules are shared with the collector (common/averaging.py).
 
 If minutes are skipped (the computer slept, the process paused) and the next minute is
@@ -16,6 +17,7 @@ it has, and the next block starts empty: minutes are never carried into another 
 from __future__ import annotations
 
 import logging
+import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Callable, Optional
@@ -35,14 +37,20 @@ class _Sample:
     status: str
 
 
-MODES = ("das_averages", "instant", "period_15m", "period_1h")
+MODES = ("das_averages", "instant", "period_15m", "period_1h", "period_n")
 
 
 class DasEngine:
     def __init__(self, plant: PlantConfig, rules: StateRules, write: Callable[[int, list], None],
-                 mode: str = "das_averages", status_encoding: str = "code"):
+                 mode: str = "das_averages", status_encoding: str = "code",
+                 period_minutes: int = 0):
         if mode not in MODES:
             raise ValueError(f"das mode must be one of {MODES}, got {mode!r}")
+        if mode == "period_n" and (period_minutes <= 0 or 60 % period_minutes):
+            raise ValueError(f"period_n needs period_minutes that divides 60, got {period_minutes!r}")
+        self.period_minutes = int(period_minutes) if mode == "period_n" else 0
+        self.period_hist = {ch.index: [] for ch in plant.channels}   # period_n: minutes this period
+        self.hist_period: Optional[datetime] = None
         if status_encoding not in ("code", "bits"):
             raise ValueError(f"status encoding must be code or bits, got {status_encoding!r}")
         self.plant = plant
@@ -153,6 +161,10 @@ class DasEngine:
                 self._publish(ch, rm.MIN_VAL, rm.MIN_STATUS, rm.MIN_TS, avg.value, avg.status,
                               minute_ts)
             self.minute_hist[ch.index].append(avg)
+            if self.period_minutes:
+                self.period_hist[ch.index].append(avg)
+        if self.period_minutes:
+            self._period_minute_done(minute_ts)
 
         self.minute_seq = (self.minute_seq + 1) & 0xFFFF
         self._write(rm.MINUTE_SEQ_REG, [self.minute_seq])
@@ -163,6 +175,39 @@ class DasEngine:
             block_start = minute_ts - timedelta(minutes=self.rules.block_minutes - 1)
             self._publish_blocks(block_start)
             log.info("15-min values published: block starting %s", block_start.strftime("%H:%M"))
+
+    # ---- period_n: averages every N minutes -------------------------------------
+
+    def _period_of(self, minute_ts: datetime) -> datetime:
+        n = self.period_minutes
+        day = minute_ts.replace(hour=0, minute=0, second=0, microsecond=0)
+        elapsed = (minute_ts.hour * 60 + minute_ts.minute) // n * n
+        return day + timedelta(minutes=elapsed)
+
+    def _period_minute_done(self, minute_ts: datetime) -> None:
+        """After a minute is added: publish the period when it was its last minute. A period
+        left unfinished by skipped minutes is published under its own start, then reset."""
+        n = self.period_minutes
+        start = self._period_of(minute_ts)
+        if self.hist_period is not None and self.hist_period != start:
+            for ch in self.channels:           # the last minute belongs to the new period
+                last = self.period_hist[ch.index].pop()
+                self._publish_period(ch, self.hist_period)
+                self.period_hist[ch.index] = [last]
+            log.warning("%d-min values published early: period starting %s was unfinished",
+                        n, self.hist_period.strftime("%H:%M"))
+        self.hist_period = start
+        if (minute_ts.hour * 60 + minute_ts.minute + 1) % n == 0:
+            for ch in self.channels:
+                self._publish_period(ch, start)
+                self.period_hist[ch.index] = []
+            self.hist_period = None
+            log.info("%d-min values published: period starting %s", n, start.strftime("%H:%M"))
+
+    def _publish_period(self, ch, start: datetime) -> None:
+        need = math.ceil(round(self.rules.block_min_valid_fraction * self.period_minutes, 9))
+        value, status = block_average([(s.value, s.status) for s in self.period_hist[ch.index]], need)
+        self._publish(ch, rm.BLK_VAL, rm.BLK_STATUS, rm.BLK_TS, value, status, start)
 
     # ---- 15-minute values --------------------------------------------------------
 

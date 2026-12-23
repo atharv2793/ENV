@@ -11,11 +11,14 @@ Period report: any range of months (one month = a monthly report). Headline card
 summary, year-wise and month-wise tables, charts per parameter, where the high values
 are, data capture and (where flow is monitored) mass and volume.
 Year-on-year: the selected Indian financial year (April-March) next to the previous one.
-All numbers come from the DAS 15-minute values; limits only from the regulatory catalogue.
+All numbers come from the values of the site's compliance period, set by its monitoring standard
+(India 15-minute, EU 30-minute, US / China 1-hour); limits only from the regulatory catalogue.
+The text below says "15-minute"; _t() puts the site's period in its place (India: unchanged).
 See tools/dashboard_data.py for the rules.
 """
 from __future__ import annotations
 
+import contextvars
 import sys
 from datetime import date, datetime
 from pathlib import Path
@@ -32,8 +35,8 @@ import streamlit as st
 from common.device_profile import list_site_paths, load_site_profile, resolve_site_path, site_label
 from gateway.settings import Settings
 from regulatory.limits import site_channel_limits
-from tools.dashboard_data import (MASS_DISPLAY, MEDIUM_AIR, MEDIUM_WATER, daily_table, dashboard_channels,
-                                  reported_profile,
+from tools.dashboard_data import (INDIA_BASIS, MASS_DISPLAY, MEDIUM_AIR, MEDIUM_WATER, daily_table,
+                                  dashboard_basis, dashboard_channels, reported_profile,
                                   fetch_daily, fy_bounds, fy_label, fy_start_year, low_days, media, month_bounds,
                                   monthly_table, most_polluted, of_medium, period_summary, plant_mass,
                                   plant_volume, top_days, value_status, yearly_table, yoy_table)
@@ -51,6 +54,35 @@ WORDS = {
     MEDIUM_AIR: {"what": "Emissions", "avg": "Average concentration", "worst": "Most polluted"},
     MEDIUM_WATER: {"what": "Effluent discharge quality", "avg": "Average value", "worst": "Worst"},
 }
+
+
+# ---- the site's period (set on each page run; a context variable keeps sessions apart) ---------
+
+_BASIS = contextvars.ContextVar("dashboard_basis", default=INDIA_BASIS)
+
+
+def _t(text: str) -> str:
+    """Wording for the site's period. India (15-minute) text comes back unchanged."""
+    b = _BASIS.get()
+    if b.code == "15m":
+        return text
+    return (text.replace("DAS 15-minute values", "15-minute values")      # may be built, not sent
+            .replace("15-minute block", f"{b.long} value").replace("15 minutes", f"{b.minutes} minutes")
+            .replace("15-minute", b.long).replace("15-min", b.short).replace("of the blocks", "of the values"))
+
+
+def _tdf(df: pd.DataFrame) -> pd.DataFrame:
+    """Same, for column names."""
+    return df.rename(columns={c: _t(c) for c in df.columns if isinstance(c, str)})
+
+
+def _standard_note() -> str:
+    """' | Standard: EU ... (30-minute values; a day counts with ...)'; India adds nothing."""
+    b = _BASIS.get()
+    if b.code == "15m" and b.day_rule is None:
+        return ""
+    day = f"; a day counts with {b.day_rule.text}" if b.day_rule is not None else ""
+    return f" | Standard: {b.standard} ({b.long} values{day})"
 
 
 # ---- formatting -----------------------------------------------------------------------------
@@ -106,14 +138,14 @@ def chart_daily(d: pd.DataFrame, c, period_avg) -> alt.Chart:
     data = data.drop(columns=["peak_at", "low_at"])
     x = alt.X("day:T", title=None, axis=alt.Axis(format="%d %b"))
     tooltip = [alt.Tooltip("day:T", title="Day", format="%d %b %Y"),
-               alt.Tooltip("peak_value:Q", title="Peak 15-min", format=",.2f"),
+               alt.Tooltip("peak_value:Q", title=_t("Peak 15-min"), format=",.2f"),
                alt.Tooltip("peak_time:N", title="Peak at"),
                alt.Tooltip("daily_avg:Q", title="Daily average", format=",.2f"),
-               alt.Tooltip("over_blocks:Q", title="15-min values above limit"),
+               alt.Tooltip("over_blocks:Q", title=_t("15-min values above limit")),
                alt.Tooltip("status:N", title="Day (daily average)")]
     bars = alt.Chart(data).mark_bar(opacity=0.85).encode(
         x=x, y=alt.Y("peak_value:Q", title=f"{c.parameter} ({c.unit})"),
-        color=alt.Color("peak_status:N", title="15-min peak", scale=STATUS_SCALE), tooltip=tooltip)
+        color=alt.Color("peak_status:N", title=_t("15-min peak"), scale=STATUS_SCALE), tooltip=tooltip)
     line = alt.Chart(data).mark_line(color=NAVY, point=alt.OverlayMarkDef(size=18, color=NAVY)).encode(
         x=x, y="daily_avg:Q", tooltip=tooltip)
     layers = [bars, line]
@@ -128,7 +160,7 @@ def chart_daily(d: pd.DataFrame, c, period_avg) -> alt.Chart:
                   .mark_text(align="left", dx=6, dy=-8, fontSize=11, color="#333")
                   .encode(x="day:T", y="y:Q", text="t:N"))
     return alt.layer(*layers).properties(
-        title=f"{_channel_title(c)}: daily peak (bars) and daily average (line) of 15-minute values",
+        title=_t(f"{_channel_title(c)}: daily peak (bars) and daily average (line) of 15-minute values"),
         height=300)
 
 
@@ -145,17 +177,17 @@ def _chart_daily_range(data: pd.DataFrame, c, period_avg) -> alt.Chart:
     data = data.drop(columns=["peak_at", "low_at"])
     x = alt.X("day:T", title=None, axis=alt.Axis(format="%d %b"))
     tooltip = [alt.Tooltip("day:T", title="Day", format="%d %b %Y"),
-               alt.Tooltip("low_value:Q", title="Lowest 15-min", format=",.2f"),
+               alt.Tooltip("low_value:Q", title=_t("Lowest 15-min"), format=",.2f"),
                alt.Tooltip("low_time:N", title="Lowest at"),
-               alt.Tooltip("peak_value:Q", title="Highest 15-min", format=",.2f"),
+               alt.Tooltip("peak_value:Q", title=_t("Highest 15-min"), format=",.2f"),
                alt.Tooltip("peak_time:N", title="Highest at"),
                alt.Tooltip("daily_avg:Q", title="Daily average", format=",.2f"),
-               alt.Tooltip("over_blocks:Q", title="15-min values outside limit"),
+               alt.Tooltip("over_blocks:Q", title=_t("15-min values outside limit")),
                alt.Tooltip("status:N", title="Day (daily average)")]
     scale = alt.Scale(domain=[WITHIN, "Outside range", "No limit"], range=[GREEN, RED, GREY])
     band = alt.Chart(data).mark_bar(opacity=0.8, size=6).encode(
         x=x, y=alt.Y("low_value:Q", title=f"{c.parameter} ({c.unit})", scale=alt.Scale(zero=False)),
-        y2="peak_value:Q", color=alt.Color("band_status:N", title="Lowest-highest 15-min", scale=scale),
+        y2="peak_value:Q", color=alt.Color("band_status:N", title=_t("Lowest-highest 15-min"), scale=scale),
         tooltip=tooltip)
     line = alt.Chart(data).mark_line(color=NAVY, point=alt.OverlayMarkDef(size=18, color=NAVY)).encode(
         x=x, y="daily_avg:Q", tooltip=tooltip)
@@ -166,7 +198,7 @@ def _chart_daily_range(data: pd.DataFrame, c, period_avg) -> alt.Chart:
                       .encode(y="y:Q", tooltip=[alt.Tooltip("n:N", title="")]))
     layers += _limit_layers(c)
     return alt.layer(*layers).properties(
-        title=f"{_channel_title(c)}: daily lowest-highest (bars) and daily average (line) of 15-minute values",
+        title=_t(f"{_channel_title(c)}: daily lowest-highest (bars) and daily average (line) of 15-minute values"),
         height=300)
 
 
@@ -224,11 +256,11 @@ def chart_over_per_month(m: pd.DataFrame, c) -> alt.Chart:
     order = list(data["Month"])
     base = alt.Chart(data).encode(x=alt.X("Month:N", sort=order, title=None, axis=alt.Axis(labelAngle=-40)))
     bars = base.mark_bar(color=RED, size=26).encode(
-        y=alt.Y("over_blocks:Q", title="15-min values above limit"),
+        y=alt.Y("over_blocks:Q", title=_t("15-min values above limit")),
         tooltip=["Month:N", "over_blocks:Q", alt.Tooltip("days_exceeded:Q", title="Exceedance days")])
     text = base.mark_text(dy=-6, fontSize=10).encode(y="over_blocks:Q", text="over_blocks:Q")
     return alt.layer(bars, text).properties(
-        title=f"{_channel_title(c)}: 15-minute values above limit per month", height=240)
+        title=_t(f"{_channel_title(c)}: 15-minute values above limit per month"), height=240)
 
 
 def fy_bars(df: pd.DataFrame, value_col: str, title: str, fmt: str = ",.2f") -> alt.Chart:
@@ -275,16 +307,18 @@ def _signature(channels) -> tuple:
                   c.limit.max_inclusive, c.flow_parameter, c.mass_factor) for c in channels)
 
 
-@st.cache_data(ttl=60, show_spinner="Reading 15-minute values...")
+@st.cache_data(ttl=60, show_spinner="Reading values...")
 def _cached_raw(db_dsn: str, site_id: str, timezone: str, signature: tuple, start_day: date, end_day: date,
-                _channels: list) -> pd.DataFrame:
-    return fetch_daily(db_dsn, site_id, timezone, _channels, start_day, end_day)
+                _channels: list, basis_key: tuple = (), _basis=None) -> pd.DataFrame:
+    return fetch_daily(db_dsn, site_id, timezone, _channels, start_day, end_day, _basis)
 
 
 def _load_daily(profile, channels, start_day, end_day, db_dsn):
+    basis = _BASIS.get()
+    key = (basis.code, basis.table, basis.extra, str(basis.day_rule))   # cache per period and rule
     raw = _cached_raw(db_dsn, profile.site_id, profile.timezone, _signature(channels),
-                      start_day, end_day, channels)
-    return daily_table(raw, channels, start_day, end_day, profile.timezone)
+                      start_day, end_day, channels, key, basis)
+    return daily_table(raw, channels, start_day, end_day, profile.timezone, basis=basis)
 
 
 # ---- period report tab -----------------------------------------------------------------------
@@ -325,7 +359,7 @@ def _headline_cards(summary: pd.DataFrame, channels) -> None:
                     f"<span style='color:{colour}'>period average: {status.lower()}</span>  \n"
                     f"{low}<small>{high} <b style='color:{_colour(r['Peak status'])}'>{_fmt(r['Peak'])}</b> "
                     f"at {_fmt_time(r['Peak time'])}</small>  \n"
-                    f"<small>15-min values {word} limit: {share}</small>  \n"
+                    f"<small>{_t('15-min')} values {word} limit: {share}</small>  \n"
                     f"<small>exceedance days (daily average): {r['Days exceeded']}</small>",
                     unsafe_allow_html=True)
 
@@ -356,9 +390,11 @@ def _summary_view(summary: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
         cols.remove("Lowest time")
     elif s["Lowest status"].isna().all():
         cols.remove("Lowest time")
+    if _BASIS.get().day_rule is not None and "Days not valid" in s:   # the standard has a day rule
+        cols.insert(cols.index("Days no valid data") + 1, "Days not valid")
     view = s[cols].reset_index(drop=True)
-    view = view.rename(columns={"15-min values above limit": "15-min values outside limit",
-                                "Share above limit %": "Share outside limit %"})
+    view = _tdf(view.rename(columns={"15-min values above limit": "15-min values outside limit",
+                                     "Share above limit %": "Share outside limit %"}))
     statuses = s[list(STATUS_COLS.values())].reset_index(drop=True)
     return view, statuses
 
@@ -375,18 +411,19 @@ def _styled_summary(summary: pd.DataFrame):
         return out
 
     return view.style.apply(colour_row, axis=1).format({"Period average": "{:,.3f}", "Lowest": "{:,.3f}", "Peak": "{:,.3f}",
-                          "15-min values outside limit": "{:,.0f}", "Share outside limit %": "{:.1f}"},
+                          _t("15-min values outside limit"): "{:,.0f}", "Share outside limit %": "{:.1f}"},
                          na_rep="-")
 
 
 def _hour_only(profile) -> bool:
-    """A DAS that sends only 1-hour values has no 15-minute values for these tabs."""
-    if getattr(profile, "das_type", "das_averages") != "period_1h":
-        return False
-    st.info("Not available: this site's DAS sends only 1-hour values, and the Period report and "
-            "Year-on-year are built from 15-minute values. See the Readings tab with "
-            "'1-hour values'.")
-    return True
+    """Set the site's period for this page run (its monitoring standard's compliance period).
+    True, with a note, when the DAS cannot give that period (e.g. an EU site with a 1-hour DAS)."""
+    basis, reason = dashboard_basis(profile)
+    if basis is None:
+        st.info(reason)
+        return True
+    _BASIS.set(basis)
+    return False
 
 
 def render_period(profile, channels, db_dsn: str, medium: str = MEDIUM_AIR) -> None:
@@ -409,7 +446,7 @@ def render_period(profile, channels, db_dsn: str, medium: str = MEDIUM_AIR) -> N
         st.error(f"Could not read database: {exc}")
         return
     if daily.empty or int(daily["blocks"].sum()) == 0:
-        st.info(f"No 15-minute values stored for {MEDIUM_LABEL[medium]} between {start_day} and {end_day}.")
+        st.info(_t(f"No 15-minute values stored for {MEDIUM_LABEL[medium]} between {start_day} and {end_day}."))
         return
 
     words = WORDS[medium]
@@ -425,9 +462,9 @@ def render_period(profile, channels, db_dsn: str, medium: str = MEDIUM_AIR) -> N
     yearly = yearly_table(daily)
 
     st.header(f"{words['what']}: {period}")
-    st.caption(f"{MEDIUM_LABEL[medium]} | {start_day} to {end_day} | DAS 15-minute values, valid (U) only, "
-               f"{profile.timezone} | green = within the catalogue limit, red = outside it | exceedance day = "
-               "daily average outside the limit")
+    st.caption(_t(f"{MEDIUM_LABEL[medium]} | {start_day} to {end_day} | DAS 15-minute values, valid (U) only, "
+                  f"{profile.timezone} | green = within the catalogue limit, red = outside it | exceedance day = "
+                  "daily average outside the limit") + _standard_note())
     _headline_cards(summary, channels)
 
     st.subheader("1. Summary by parameter")
@@ -439,7 +476,7 @@ def render_period(profile, channels, db_dsn: str, medium: str = MEDIUM_AIR) -> N
         st.dataframe(pd.DataFrame({
             "Financial year": y["fy_label"], "Station": y["station_id"], "Parameter": y["parameter"],
             "Average": y["avg"].round(3), "Change vs previous year %": y["change_pct"],
-            "Peak": y["peak"].round(3), "15-min values above limit": y["over_blocks"],
+            "Peak": y["peak"].round(3), _t("15-min values above limit"): y["over_blocks"],
             "Exceedance days": y["days_exceeded"], mass_col: _mass(y["tonnes"], medium)}),
             width="stretch", hide_index=True)
 
@@ -449,7 +486,7 @@ def render_period(profile, channels, db_dsn: str, medium: str = MEDIUM_AIR) -> N
         st.dataframe(pd.DataFrame({
             "Month": mm["month"].dt.strftime("%b %Y"), "Station": mm["station_id"], "Parameter": mm["parameter"],
             "Average": mm["avg"].round(3), "Peak": mm["peak"].round(3),
-            "15-min values above limit": mm["over_blocks"], "Exceedance days": mm["days_exceeded"],
+            _t("15-min values above limit"): mm["over_blocks"], "Exceedance days": mm["days_exceeded"],
             mass_col: _mass(mm["tonnes"], medium)}), width="stretch", hide_index=True)
 
     st.subheader("Graphs")
@@ -483,18 +520,18 @@ def render_period(profile, channels, db_dsn: str, medium: str = MEDIUM_AIR) -> N
                      f"{_fmt_time(worst['peak_at'])}.")
         if c.is_range:
             left, right = st.columns(2)
-            left.caption("Highest daily 15-minute values")
-            left.dataframe(top_days(daily, c), width="stretch", hide_index=True)
-            right.caption("Lowest daily 15-minute values")
-            right.dataframe(low_days(daily, c), width="stretch", hide_index=True)
+            left.caption(_t("Highest daily 15-minute values"))
+            left.dataframe(_tdf(top_days(daily, c)), width="stretch", hide_index=True)
+            right.caption(_t("Lowest daily 15-minute values"))
+            right.dataframe(_tdf(low_days(daily, c)), width="stretch", hide_index=True)
         else:
-            st.caption("Highest daily 15-minute peaks")
-            st.dataframe(top_days(daily, c), width="stretch", hide_index=True)
+            st.caption(_t("Highest daily 15-minute peaks"))
+            st.dataframe(_tdf(top_days(daily, c)), width="stretch", hide_index=True)
 
     st.subheader("Data capture (monitor reliability)")
-    st.caption("Valid 15-minute values as a % of the blocks in the period, excluding calibration (C/Z) and "
-               "maintenance (M) time. No target is applied.")
-    st.dataframe(summary[["Station", "Parameter", "Valid 15-min values", "Data capture %"]],
+    st.caption(_t("Valid 15-minute values as a % of the blocks in the period, excluding calibration (C/Z) and "
+                  "maintenance (M) time. No target is applied."))
+    st.dataframe(_tdf(summary[["Station", "Parameter", "Valid 15-min values", "Data capture %"]]),
                  width="stretch", hide_index=True)
 
     _mass_section(summary, medium)
@@ -527,16 +564,16 @@ def _mass_section(summary: pd.DataFrame, medium: str) -> None:
                     "pollution load (kg) are not calculated. Map a FLOW channel in onboarding Step 7.")
         else:
             flows = summary[summary["is_flow"]]
-            st.metric("Effluent discharged (valid 15-minute flow values)", f"{volume:,.0f} m3")
-            st.caption("Sum of flow x 15 minutes over valid flow values only; data capture of the flow "
-                       "meter: " + ", ".join(f"{r['Station']} {_fmt(r['Data capture %'], 1)}%"
+            st.metric(_t("Effluent discharged (valid 15-minute flow values)"), f"{volume:,.0f} m3")
+            st.caption(_t("Sum of flow x 15 minutes over valid flow values only; data capture of the flow "
+                          "meter: ") + ", ".join(f"{r['Station']} {_fmt(r['Data capture %'], 1)}%"
                                              for r in flows.to_dict("records")))
-        st.caption(f"{label} = concentration x flow for each 15-minute block where both are valid "
-                   "(1 mg/L x 1 m3 = 1 g). pH and other non-concentration parameters have no load.")
+        st.caption(_t(f"{label} = concentration x flow for each 15-minute block where both are valid "
+                      "(1 mg/L x 1 m3 = 1 g). pH and other non-concentration parameters have no load."))
     else:
         st.subheader("Mass emissions (tonnes)")
-        st.caption("Concentration x flow for each 15-minute block where both are valid. "
-                   "Not calculated where the station has no flow channel or the units cannot be converted.")
+        st.caption(_t("Concentration x flow for each 15-minute block where both are valid. "
+                      "Not calculated where the station has no flow channel or the units cannot be converted."))
     view = summary[~summary["is_flow"]][["Station", "Parameter", "Mass", "Mass coverage %"]]
     st.dataframe(view.rename(columns={"Mass": f"{label} ({unit})"}), width="stretch", hide_index=True)
 
@@ -560,13 +597,14 @@ def render_yoy(profile, channels, db_dsn: str, medium: str = MEDIUM_AIR) -> None
         st.error(f"Could not read database: {exc}")
         return
     if daily.empty or int(daily["blocks"].sum()) == 0:
-        st.info(f"No 15-minute values stored for {MEDIUM_LABEL[medium]} in {prev_label} or {cur_label}.")
+        st.info(_t(f"No 15-minute values stored for {MEDIUM_LABEL[medium]} in {prev_label} or {cur_label}."))
         return
     in_cur = (pd.to_datetime(daily["day"]) >= pd.Timestamp(cur_start))
     cur_sum = period_summary(daily[in_cur], channels)
     prev_sum = period_summary(daily[~in_cur], channels)
     partial = " (so far)" if fy == current_fy else ""
-    st.caption(f"{cur_label}{partial}: {cur_start} to {cur_end} | {prev_label}: {prev_start} to {prev_end}")
+    st.caption(f"{cur_label}{partial}: {cur_start} to {cur_end} | {prev_label}: {prev_start} to {prev_end}"
+               + _standard_note())
 
     label, unit, _ = MASS_DISPLAY[medium]
     if medium == MEDIUM_WATER:
@@ -615,7 +653,8 @@ def render_yoy(profile, channels, db_dsn: str, medium: str = MEDIUM_AIR) -> None
 # ---- page -------------------------------------------------------------------------------------
 
 def page_dashboard() -> None:
-    st.caption("Period report and year-on-year comparison from the DAS 15-minute values. "
+    st.caption("Period report and year-on-year comparison from the values of each site's compliance "
+               "period (its monitoring standard). "
                "Limits come from the regulatory catalogue. Air (stack) and water (effluent) are "
                "reported separately.")
     picked = _site_and_channels("dash")

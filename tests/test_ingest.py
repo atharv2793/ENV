@@ -175,7 +175,7 @@ class StandardReadingTests(unittest.TestCase):
         self.assertEqual((snap.channels, snap.faulty_channels, len(snap.readings)), (3, 2, 2))
 
     def test_bad_readings_are_refused(self):
-        for bad in ({"period": "5m"}, {"flag": "X"}, {"source": "cloud"},
+        for bad in ({"period": "7m"}, {"period": "60m"}, {"flag": "X"}, {"source": "cloud"},
                     {"start": datetime(2026, 12, 23, 10, 0)}):
             args = {"station_id": "S", "station_type": "STACK", "parameter": "PM", "unit": "mg/Nm3",
                     "period": PERIOD_1MIN, "start": T0, "value": 1.0, "flag": "U", **bad}

@@ -10,10 +10,10 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Optional
 
-PERIOD_1MIN = "1m"
-PERIOD_15MIN = "15m"
-PERIOD_1HOUR = "1h"
-PERIODS = (PERIOD_1MIN, PERIOD_15MIN, PERIOD_1HOUR)
+from common.periods import (PERIOD_1HOUR, PERIOD_1MIN, PERIOD_15MIN, is_period,  # noqa: F401
+                            period_code, period_minutes)
+
+PERIODS = (PERIOD_1MIN, PERIOD_15MIN, PERIOD_1HOUR)   # the fixed ones; any "<N>m" is also valid
 
 SOURCE_DAS = "das"              # the DAS computed this value; it is stored as sent
 SOURCE_COLLECTOR = "collector"  # the collector computed it (DAS gives no value for this period)
@@ -29,7 +29,7 @@ class Reading:
     station_type: str
     parameter: str
     unit: str
-    period: str                      # PERIOD_1MIN / PERIOD_15MIN / PERIOD_1HOUR
+    period: str                      # "1m", "15m", "1h" or "<N>m" (common.periods)
     start: datetime                  # start of the period, timezone-aware
     value: Optional[float]           # what the device reported (None = no number)
     flag: str                        # U C Z M D F
@@ -40,7 +40,7 @@ class Reading:
     received_at: Optional[datetime] = None   # when the collector read (or computed) it
 
     def __post_init__(self):
-        if self.period not in PERIODS:
+        if not is_period(self.period):
             raise ValueError(f"unknown period {self.period!r}")
         if self.flag not in FLAGS:
             raise ValueError(f"unknown flag {self.flag!r}")

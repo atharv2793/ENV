@@ -344,7 +344,7 @@ behaviour (DAS 1-min + 15-min averages, status codes, Unix seconds).
 
 | Option | Values |
 |---|---|
-| `das_type` (device) | `das_averages` DAS publishes 1-min (+15-min, +1-hour) values · `instant` live values only, the collector averages polls per minute (75 % of the polls a minute should have) and does not store the polls · `period_15m` only 15-min values · `period_1h` only 1-hour values (onboarding: enter them in the block_* columns) |
+| `das_type` (device) | `das_averages` DAS publishes 1-min (+15-min, +1-hour) values · `instant` live values only, the collector averages polls per minute (75 % of the polls a minute should have) and does not store the polls · `period_15m` only 15-min values · `period_1h` only 1-hour values (onboarding: enter them in the block_* columns) · `period_n` only averages every N minutes, with `period_minutes` N = 2, 3, 4, 5, 6, 10, 12, 15, 20, 30 or 60 (onboarding: 'every N min'; registers in the block_* columns) |
 | `status_type` | `code` (status_map) · `bits` with `status_bits`, e.g. `3:F,5:C,6:M,0:U`: first set bit in this order wins; when the U bit is not set the value is F · `none` |
 | `ts_format` | `unix` · `unix_ms` · `datetime6` (6 registers Y M D h m s, local time) · `none` (no time register: the collector's clock dates the last completed period) |
 
@@ -357,6 +357,50 @@ sends. The general simulator copies the site's kind of DAS (`simulation.das_mode
 `simulation.status_encoding` in its plant file).
 - **Missing minutes:** gaps between observed minutes are filled with `F` rows (up to one
   day per gap) so capture percentages stay honest.
+
+### Report periods for every kind of DAS
+
+Reports offer 1-minute, 15-minute, 30-minute, 1-hour, 8-hour, 1-day, 1-month and 1-year
+values, plus the DAS's own period when it is another one (for example 10-minute). A period
+is shown only when it equals, or is a whole multiple of, what the DAS sends; the others are
+listed as "not available" with the reason. Nothing is estimated.
+
+| DAS sends | 15m | 30m | 1h | 8h | 1d | 1mo | 1y |
+|---|---|---|---|---|---|---|---|
+| 1 s – 1 min | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 10 min | – | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 15 min | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 30 min | – | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 1 hr | – | – | ✅ | ✅ | ✅ | ✅ | ✅ |
+
+The collector builds them from the finest values the DAS sent (gateway/aggregator.py),
+never over a value the DAS sent itself. Each is valid when 75 % of its pieces are valid
+(`periods:` in `config/data_rules.yaml`): 1-hour from N-minute values (10-min: 5 of 6),
+30-minute (23 of 30 minutes, 2 of 2 blocks), 8-hour (6 of 8 hours; fixed windows 00–08,
+08–16, 16–24 site time), 1-day (18 of 24 hours), and calendar month / year (75 % of the
+days; worked out in reports from the daily values). The 15-minute block and 1-hour rules
+(12 of 15, 3 of 4) are unchanged. Built values show "Valid pieces" (e.g. "20 of 24").
+
+### Monitoring standard (country rules)
+
+Each site has a monitoring standard (`site.standard` in site.yaml, chosen in onboarding
+Step 1; blank = `india_cpcb`). It sets the period the Period report, Year-on-year and the
+default Reports period judge on, and when an hour or a day counts as valid. The rules are in
+`config/standards/*.yaml` (`common/standards.py`); each file keeps official rules apart from
+our own settings (75 %, editable) where the rule gives no number.
+
+| Standard | Judged on | Hour valid | Day valid |
+|---|---|---|---|
+| India (CPCB), default | 15 min | 3 of 4 blocks (as before) | any valid value (as before) |
+| EU (IED) | 30 min (half-hour: 75 %, our setting) | 75 % (our setting) | at most 5 of 48 half-hours missing (official) |
+| US (EPA Part 60) | 1 hour | a valid value in each 15-min quarter (official) | 75 % of hours (our setting) |
+| China (HJ 75-2017) | 1 hour | 45 of 60 minutes (official) | 75 % of hours (our setting) |
+
+India output is unchanged (same queries, same wording). A day that fails the day rule shows
+"Day not valid" and has no average. When the DAS cannot give the standard's period (an EU
+site whose DAS sends only 1-hour values) the dashboard tabs say "not available" and why.
+Still to do: limits per period (e.g. EU daily limits next to half-hour limits) and the US
+30-day rolling average.
 
 ## Database
 
@@ -381,6 +425,14 @@ Added by `sql/migrations/003_env20_collector.sql` (additive; apply with
 - `ingestion_gaps` — each run of missing values with its cause (`collector_down` or
   `not_read`).
 - `rejected_readings` — readings refused, with the reason and the reading.
+
+Added by `sql/migrations/004_env21_any_period.sql` (additive; same command):
+
+- `das_period_values` — averages of a DAS that publishes every N minutes, as sent
+  (1-min, 15-min and 1-hour values stay in their own tables). Without 004 such readings
+  wait in the disk buffer and the collector says why.
+- `period_values` — 30-minute, 8-hour and 1-day values built by the collector, with
+  `valid_count` / `expected_count`.
 
 Views:
 

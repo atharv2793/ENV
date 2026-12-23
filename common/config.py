@@ -68,8 +68,9 @@ class SimulationConfig:
     outage_seconds: tuple
     calibration_events: tuple
     seed: Optional[int]
-    das_mode: str = "das_averages"      # das_averages | instant | period_15m | period_1h
+    das_mode: str = "das_averages"      # das_averages | instant | period_15m | period_1h | period_n
     status_encoding: str = "code"       # code | bits
+    das_period_minutes: int = 0         # period_n: publish averages every N minutes
 
 
 @dataclass(frozen=True)
@@ -138,6 +139,7 @@ def load_plant_config(path: str | Path) -> PlantConfig:
         seed=sim.get("seed"),
         das_mode=str(sim.get("das_mode", "das_averages")),
         status_encoding=str(sim.get("status_encoding", "code")),
+        das_period_minutes=int(sim.get("das_period_minutes") or 0),
     )
 
     return PlantConfig(

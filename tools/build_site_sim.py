@@ -52,6 +52,7 @@ MODE_FIELDS = {
     "instant": {"minute_value": rm.MIN_VAL, "minute_status": rm.MIN_STATUS},
     "period_15m": {"block_value": rm.BLK_VAL, "block_status": rm.BLK_STATUS, "block_ts": rm.BLK_TS},
     "period_1h": {"hour_value": rm.BLK_VAL, "hour_status": rm.BLK_STATUS, "hour_ts": rm.BLK_TS},
+    "period_n": {"block_value": rm.BLK_VAL, "block_status": rm.BLK_STATUS, "block_ts": rm.BLK_TS},
 }
 
 
@@ -63,7 +64,7 @@ def source_das_options(profile) -> tuple:
 
 
 def build_device(plant_channels: list, port: int = 5020, das_type: str = "das_averages",
-                 status_encoding: str = "code") -> tuple:
+                 status_encoding: str = "code", period_minutes: int = 0) -> tuple:
     """profile_version 2: one layout describes every channel's register block."""
     device = {
         "profile_version": 2,
@@ -91,6 +92,8 @@ def build_device(plant_channels: list, port: int = 5020, das_type: str = "das_av
     }
     if das_type != "das_averages":
         device["device"]["das_type"] = das_type
+    if das_type == "period_n":
+        device["device"]["period_minutes"] = int(period_minutes)
     if status_encoding == "bits":
         layout = device["device"]["layout"]
         del layout["status_map"]
@@ -276,6 +279,7 @@ def build_sim_configs(site_path, port: int = 5020) -> dict:
     site_id = profile.site_id
     device_name = f"{site_id}_sim"
     das_type, status_encoding = source_das_options(profile)
+    period_minutes = int(getattr(profile, "period_minutes", 0) or 0)
     noise_default = float(defaults.get("noise_fraction", 0.01))
     drift_default = float(defaults.get("drift_fraction", 0.004))
     reversion_default = float(defaults.get("reversion", 0.02))
@@ -365,13 +369,14 @@ def build_sim_configs(site_path, port: int = 5020) -> dict:
             "calibration_schedule": [],
             "das_mode": das_type,
             "status_encoding": status_encoding,
+            "das_period_minutes": period_minutes,
         },
         "templates": templates,
         "stations": stations_cfg,
     }
 
     device, channels = build_device(plant_channels, port=int(port), das_type=das_type,
-                                    status_encoding=status_encoding)
+                                    status_encoding=status_encoding, period_minutes=period_minutes)
     device["device"]["name"] = f"{site_meta.get('name') or profile.name} simulator"
     for site_ch, src in zip(channels, plant_channels):
         site_ch["process"] = src.get("process", "")

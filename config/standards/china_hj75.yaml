@@ -1,0 +1,14 @@
+# China: HJ 75-2017 (continuous monitoring of SO2, NOx and particulate from stationary sources).
+name: China (HJ 75-2017)
+region: China
+compliance_period: 1h             # 1-hour averages
+hour: {from: 1m, rule: min_fraction, value: 0.75}   # official: at least 45 valid minutes of 60
+day: {rule: min_fraction, value: 0.75, from: 1h}    # OUR SETTING: 18 of 24 hours
+official:
+  compliance_period: "HJ 75-2017: valid hourly average"
+  hour: "HJ 75-2017: arithmetic mean of not less than 45 minutes of valid data in the hour"
+our_settings:
+  day: "18 of 24 valid hours; editable"
+note: "A revision that would replace HJ 75-2017 is being prepared; check before relying on it."
+sources:
+  - https://codeofchina.com/standard/HJ75-2017.html

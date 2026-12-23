@@ -1,7 +1,9 @@
 """Data for the environmental dashboard: period report and year-on-year comparison.
 
-Built only from the DAS 15-minute values in das_block_values (the official values; the
-gateway never re-averages them). Limits come only from regulatory.limits (the regulatory
+Built from the values of the site's compliance period (its monitoring standard,
+common/standards.py): India 15-minute values in das_block_values (the official values; the
+gateway never re-averages them), EU 30-minute values, US / China 1-hour values. Below,
+"15-minute" stands for that period (Basis); India keeps exactly its earlier queries and rules. Limits come only from regulatory.limits (the regulatory
 catalogue). Nothing is estimated:
 
 * A day's average uses valid (U) 15-minute values only. A day with none is "No valid data".
@@ -32,6 +34,7 @@ STATUS_NORMAL = "Normal"
 STATUS_EXCEEDANCE = "Exceedance"
 STATUS_NO_DATA = "No valid data"
 STATUS_NO_LIMIT = "No limit"
+STATUS_DAY_NOT_VALID = "Day not valid"     # the standard's day rule is not met (e.g. EU: > 5 of 48 missing)
 
 MEDIUM_AIR = "Air"
 MEDIUM_WATER = "Water"
@@ -184,6 +187,58 @@ def _is_flow(ch) -> bool:
     return any(str(x or "").strip().upper() in FLOW_PARAMETERS for x in (ch.parameter, ch.pollutant))
 
 
+# ---- basis: the period the dashboard is built from ----------------------------------------
+
+@dataclass(frozen=True)
+class Basis:
+    code: str                 # 15m / 30m / 1h
+    minutes: int
+    short: str                # "15-min"
+    long: str                 # "15-minute"
+    table: str
+    ts: str
+    extra: str = ""           # extra WHERE, with {a} for the table alias
+    day_rule: object = None   # common.standards.Rule (None / any: every valid value counts)
+    standard: str = "India (CPCB)"
+
+    def where(self, alias: str) -> str:
+        return self.extra.format(a=alias) if self.extra else ""
+
+    @property
+    def per_day(self) -> int:
+        return 1440 // self.minutes
+
+
+INDIA_BASIS = Basis("15m", 15, "15-min", "15-minute", "das_block_values", "block_start")
+
+
+def dashboard_basis(profile):
+    """(Basis, None) for the site's standard, or (None, reason) when its DAS cannot give the
+    standard's compliance period (e.g. an EU site whose DAS sends only 1-hour values)."""
+    from common.device_profile import das_period_minutes
+    from common.periods import period_code, period_label, report_available
+    from common.standards import site_standard
+
+    std = site_standard(profile)
+    das = das_period_minutes(profile)
+    code = std.compliance_period
+    if not report_available(code, das):
+        return None, (f"Not available: {std.name} judges values on {period_label(code)} periods, and this "
+                      f"site's DAS sends {period_label(period_code(das))} values, so they cannot be made. "
+                      "See the Readings tab for the periods this DAS allows.")
+    rule = std.day if std.day.kind != "any" else None
+    if code == "15m":
+        return Basis("15m", 15, "15-min", "15-minute", "das_block_values", "block_start", "",
+                     rule, std.name), None
+    if code == "30m":
+        if das == 30:
+            return Basis("30m", 30, "30-min", "30-minute", "das_period_values", "period_start",
+                         "AND {a}.period_minutes = 30", rule, std.name), None
+        return Basis("30m", 30, "30-min", "30-minute", "period_values", "period_start",
+                     "AND {a}.period_code = '30m'", rule, std.name), None
+    return Basis("1h", 60, "1-hour", "1-hour", "hourly_values", "hour_start", "", rule, std.name), None
+
+
 # ---- database ---------------------------------------------------------------------------
 
 # Limits are numbers from the regulatory catalogue, passed as query parameters (no formulas).
@@ -193,7 +248,7 @@ WITH lim AS (
                          %(l_hi)s::float8[], %(l_lo_inc)s::bool[], %(l_hi_inc)s::bool[])
              AS l(station_id, parameter_code, lo, hi, lo_inc, hi_inc)
 )
-SELECT (b.block_start AT TIME ZONE %(tz)s)::date                     AS day,
+SELECT (b.{ts} AT TIME ZONE %(tz)s)::date                     AS day,
        b.station_id, b.parameter_code,
        COUNT(*)                                                       AS blocks,
        COUNT(*) FILTER (WHERE b.status_code = 'U')                    AS valid_blocks,
@@ -207,46 +262,46 @@ SELECT (b.block_start AT TIME ZONE %(tz)s)::date                     AS day,
              (l.hi IS NOT NULL AND (b.value > l.hi OR (NOT l.hi_inc AND b.value = l.hi)))
           OR (l.lo IS NOT NULL AND (b.value < l.lo OR (NOT l.lo_inc AND b.value = l.lo)))
        ))                                                             AS over_blocks
-FROM das_block_values b
+FROM {table} b
 LEFT JOIN lim l ON l.station_id = b.station_id AND l.parameter_code = b.parameter_code
-WHERE b.site_id = %(site_id)s AND b.block_start >= %(start)s AND b.block_start < %(end)s
+WHERE b.site_id = %(site_id)s AND b.{ts} >= %(start)s AND b.{ts} < %(end)s{extra_b}
 GROUP BY 1, 2, 3
 """
 
-# Highest valid 15-minute value of each day, with the time it occurred.
+# Highest valid value of each day, with the time it occurred.
 PEAK_SQL = """
 SELECT DISTINCT ON (1, 2, 3)
-       (block_start AT TIME ZONE %(tz)s)::date AS day, station_id, parameter_code,
-       value AS peak_value, block_start AS peak_at
-FROM das_block_values
-WHERE site_id = %(site_id)s AND block_start >= %(start)s AND block_start < %(end)s
+       ({ts} AT TIME ZONE %(tz)s)::date AS day, station_id, parameter_code,
+       value AS peak_value, {ts} AS peak_at
+FROM {table}
+WHERE site_id = %(site_id)s AND {ts} >= %(start)s AND {ts} < %(end)s{extra_x}
   AND status_code = 'U' AND value IS NOT NULL
-ORDER BY 1, 2, 3, value DESC, block_start
+ORDER BY 1, 2, 3, value DESC, {ts}
 """
 
-# Lowest valid 15-minute value of each day, with the time (matters for range limits such as pH).
+# Lowest valid value of each day, with the time (matters for range limits such as pH).
 LOW_SQL = """
 SELECT DISTINCT ON (1, 2, 3)
-       (block_start AT TIME ZONE %(tz)s)::date AS day, station_id, parameter_code,
-       value AS low_value, block_start AS low_at
-FROM das_block_values
-WHERE site_id = %(site_id)s AND block_start >= %(start)s AND block_start < %(end)s
+       ({ts} AT TIME ZONE %(tz)s)::date AS day, station_id, parameter_code,
+       value AS low_value, {ts} AS low_at
+FROM {table}
+WHERE site_id = %(site_id)s AND {ts} >= %(start)s AND {ts} < %(end)s{extra_x}
   AND status_code = 'U' AND value IS NOT NULL
-ORDER BY 1, 2, 3, value ASC, block_start
+ORDER BY 1, 2, 3, value ASC, {ts}
 """
 
 MASS_SQL = """
-SELECT (c.block_start AT TIME ZONE %(tz)s)::date AS day,
+SELECT (c.{ts} AT TIME ZONE %(tz)s)::date AS day,
        c.station_id, c.parameter_code,
        SUM(c.value * f.value)                    AS cq_sum,
        COUNT(*)                                  AS paired_blocks
-FROM das_block_values c
-JOIN das_block_values f
+FROM {table} c
+JOIN {table} f
   ON f.site_id = c.site_id AND f.station_id = c.station_id
- AND f.block_start = c.block_start AND f.parameter_code = %(flow)s AND f.status_code = 'U'
+ AND f.{ts} = c.{ts} AND f.parameter_code = %(flow)s AND f.status_code = 'U'{extra_f}
 WHERE c.site_id = %(site_id)s AND c.station_id = %(station)s
   AND c.parameter_code = ANY(%(params)s) AND c.status_code = 'U'
-  AND c.block_start >= %(start)s AND c.block_start < %(end)s
+  AND c.{ts} >= %(start)s AND c.{ts} < %(end)s{extra_c}
 GROUP BY 1, 2, 3
 """
 
@@ -256,9 +311,18 @@ def _period(tz: ZoneInfo, start_day: date, end_day: date) -> tuple[datetime, dat
             datetime.combine(end_day + timedelta(days=1), time.min, tzinfo=tz))
 
 
+def basis_sql(template: str, basis: Basis | None = None) -> str:
+    """A query above for this basis (India: exactly the earlier text). Names come only
+    from dashboard_basis, never from input."""
+    b = basis or INDIA_BASIS
+    aliases = {"b": "b", "x": b.table, "c": "c", "f": "f"}       # x: the table itself (no alias)
+    extra = {f"extra_{k}": (" " + b.where(a) if b.extra else "") for k, a in aliases.items()}
+    return template.format(table=b.table, ts=b.ts, **extra)
+
+
 def fetch_daily(db_dsn: str, site_id: str, timezone: str, channels: list[DashChannel],
-                start_day: date, end_day: date) -> pd.DataFrame:
-    """Raw per-day aggregates of the DAS 15-minute values (plus mass sums) from PostgreSQL."""
+                start_day: date, end_day: date, basis: Basis | None = None) -> pd.DataFrame:
+    """Raw per-day aggregates of the basis values (plus mass sums) from PostgreSQL."""
     import psycopg
 
     tz = ZoneInfo(timezone)
@@ -272,14 +336,14 @@ def fetch_daily(db_dsn: str, site_id: str, timezone: str, channels: list[DashCha
         "l_hi_inc": [bool(c.limit.max_inclusive) for c in lim],
     }
     with psycopg.connect(db_dsn, connect_timeout=4) as conn, conn.cursor() as cur:
-        cur.execute(DAILY_SQL, {**params, **limit_params})
+        cur.execute(basis_sql(DAILY_SQL, basis), {**params, **limit_params})
         daily = pd.DataFrame(cur.fetchall(), columns=[d.name for d in cur.description])
-        cur.execute(PEAK_SQL, params)
+        cur.execute(basis_sql(PEAK_SQL, basis), params)
         peaks = pd.DataFrame(cur.fetchall(), columns=[d.name for d in cur.description])
         if not daily.empty and not peaks.empty:
             daily = daily.merge(peaks, how="left", on=["day", "station_id", "parameter_code"])
         if any(c.is_range for c in channels):
-            cur.execute(LOW_SQL, params)
+            cur.execute(basis_sql(LOW_SQL, basis), params)
             lows = pd.DataFrame(cur.fetchall(), columns=[d.name for d in cur.description])
             if not daily.empty and not lows.empty:
                 daily = daily.merge(lows, how="left", on=["day", "station_id", "parameter_code"])
@@ -289,7 +353,8 @@ def fetch_daily(db_dsn: str, site_id: str, timezone: str, channels: list[DashCha
             if c.mass_factor is not None:
                 by_flow.setdefault((c.station_id, c.flow_parameter), []).append(c.parameter)
         for (station, flow), plist in by_flow.items():
-            cur.execute(MASS_SQL, {**params, "station": station, "flow": flow, "params": plist})
+            cur.execute(basis_sql(MASS_SQL, basis),
+                        {**params, "station": station, "flow": flow, "params": plist})
             mass_frames.append(pd.DataFrame(cur.fetchall(), columns=[d.name for d in cur.description]))
     mass = pd.concat(mass_frames, ignore_index=True) if mass_frames else pd.DataFrame(
         columns=["day", "station_id", "parameter_code", "cq_sum", "paired_blocks"])
@@ -307,20 +372,21 @@ def _merge_mass(daily: pd.DataFrame, mass: pd.DataFrame) -> pd.DataFrame:
 
 # ---- daily evaluation -------------------------------------------------------------------
 
-def expected_blocks(day: date, timezone: str, now: datetime | None = None) -> int:
-    """15-minute blocks of `day` that have already ended (96 for a past day)."""
+def expected_blocks(day: date, timezone: str, now: datetime | None = None, minutes: int = 15) -> int:
+    """Periods of `minutes` in `day` that have already ended (15-minute: 96 for a past day)."""
     tz = ZoneInfo(timezone)
     now = now or datetime.now(tz)
     start, end = _period(tz, day, day)
     end = min(end, now)
     if end <= start:
         return 0
-    return int((end - start) // BLOCK)
+    return int((end - start) // timedelta(minutes=minutes))
 
 
 def daily_table(raw: pd.DataFrame, channels: list[DashChannel], start_day: date, end_day: date,
-                timezone: str, now: datetime | None = None) -> pd.DataFrame:
+                timezone: str, now: datetime | None = None, basis: Basis | None = None) -> pd.DataFrame:
     """One row per channel per day of the period (days not yet started are left out)."""
+    basis = basis or INDIA_BASIS
     raw_idx = {}
     if raw is not None and not raw.empty:
         for r in raw.to_dict("records"):
@@ -328,11 +394,11 @@ def daily_table(raw: pd.DataFrame, channels: list[DashChannel], start_day: date,
     rows = []
     day = start_day
     while day <= end_day:
-        exp = expected_blocks(day, timezone, now)
+        exp = expected_blocks(day, timezone, now, basis.minutes)
         if exp > 0:
             for c in channels:
                 rows.append(_day_row(day, exp, c, raw_idx.get((day, c.station_id, c.parameter), {}),
-                                     timezone))
+                                     timezone, basis))
         day += timedelta(days=1)
     return pd.DataFrame(rows)
 
@@ -347,20 +413,26 @@ def _local(ts, timezone: str):
     return pd.Timestamp(ts).tz_convert(timezone).to_pydatetime()
 
 
-def _day_row(day: date, expected: int, c: DashChannel, r: dict, timezone: str = "UTC") -> dict:
+def _day_row(day: date, expected: int, c: DashChannel, r: dict, timezone: str = "UTC",
+             basis: Basis | None = None) -> dict:
+    basis = basis or INDIA_BASIS
+    hours = basis.minutes / 60.0
     valid = int(_num(r.get("valid_blocks")))
     value_sum = _num(r.get("value_sum"))
     avg = value_sum / valid if valid else None
+    day_ok = basis.day_rule is None or basis.day_rule.is_valid(valid, expected)
     if avg is None:
         status = STATUS_NO_DATA
+    elif not day_ok:
+        status, avg = STATUS_DAY_NOT_VALID, None
     elif not c.has_limit:
         status = STATUS_NO_LIMIT
     else:
         status = STATUS_EXCEEDANCE if is_exceedance(avg, c.limit) else STATUS_NORMAL
     tonnes = None
     if c.mass_factor is not None and int(_num(r.get("paired_blocks"))) > 0:
-        tonnes = _num(r.get("cq_sum")) * c.mass_factor * BLOCK_HOURS / 1000.0
-    volume = value_sum * c.volume_factor * BLOCK_HOURS if c.volume_factor is not None and valid else None
+        tonnes = _num(r.get("cq_sum")) * c.mass_factor * hours / 1000.0
+    volume = value_sum * c.volume_factor * hours if c.volume_factor is not None and valid else None
     return {
         "day": day, "station_id": c.station_id, "parameter": c.parameter, "unit": c.unit,
         "is_flow": c.is_flow,
@@ -426,6 +498,7 @@ def period_summary(daily: pd.DataFrame, channels: list[DashChannel]) -> pd.DataF
             "Days normal": int(status.get(STATUS_NORMAL, 0)),
             "Days exceeded": int(status.get(STATUS_EXCEEDANCE, 0)),
             "Days no valid data": int(status.get(STATUS_NO_DATA, 0)),
+            "Days not valid": int(status.get(STATUS_DAY_NOT_VALID, 0)),
             "Period average": avg,
             "Average status": value_status(avg, c),
             "Lowest": round(float(g["daily_min"].dropna().min()), 3) if not g.empty and g["daily_min"].notna().any() else None,

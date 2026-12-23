@@ -97,7 +97,7 @@ class ExportTests(unittest.TestCase):
                                                    "ts_format": "unix_ms"})
         self.assertEqual(_das_options_of(load(device, site)),
                          {"das_type": "period_1h", "status_type": "bits", "status_bits": "3:F,0:U",
-                          "ts_format": "unix_ms"})
+                          "ts_format": "unix_ms", "period_minutes": ""})
 
 
 class ValidationTests(unittest.TestCase):
