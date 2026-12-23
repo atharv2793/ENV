@@ -166,4 +166,5 @@ def blank_device(existing=()) -> dict:
             "model": "", "simulated": False, "protocol": "tcp", "host": "127.0.0.1", "port": 502,
             "serial_port": "COM1", "baudrate": 9600, "parity": "N", "stopbits": 1,
             "unit_id": 1, "timeout_s": 3.0, "register": "holding", "address_base": 0,
-            "interval_s": 10.0, "retries": 3, "backoff_s": 1.0}
+            "interval_s": 10.0, "retries": 3, "backoff_s": 1.0,
+            "das_type": "das_averages", "status_type": "code", "status_bits": "", "ts_format": "unix"}

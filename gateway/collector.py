@@ -1,14 +1,17 @@
-"""Collector for a DAS that publishes 1-minute and 15-minute values over Modbus (read-only).
+"""Collector: reads a site's DAS over Modbus (read-only) and stores its values.
 
-Each cycle: reads the DAS, stores each NEW 1-minute and 15-minute value once, fills
-unrecoverable minute gaps as faulty (F) rows so capture percentages stay honest,
-and rebuilds our 15-minute audit blocks when new minutes arrive. Every 5 minutes
-it refreshes station labels; every cycle it updates collector_health.
+Each cycle: the site's adapter (gateway/adapters) reads the DAS and returns standard
+Readings (gateway/contract.py); the ingester (gateway/ingester.py) stores each NEW
+1-minute and 15-minute value once and fills unrecoverable minute gaps as faulty (F)
+rows so capture percentages stay honest; our 15-minute audit blocks are rebuilt when
+new minutes arrive. Every 5 minutes it refreshes station labels; every cycle it
+updates collector_health.
 
     python -m gateway.collector config/sites/<site>.yaml [--once]
 
-Read-only towards the DAS. All averaging happens inside the DAS; the gateway only
-stores and audit-checks the completed values it publishes.
+Read-only towards the DAS. With the DAS-averages adapter (every current site) all
+averaging happens inside the DAS; the gateway only stores and audit-checks the
+completed values it publishes.
 """
 from __future__ import annotations
 
@@ -16,21 +19,28 @@ import json
 import logging
 import sys
 import time
-from datetime import datetime, timedelta
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import psycopg
 
 from common.device_profile import SiteProfile, load_site_profile
 from common.state_rules import load_data_rules
+from gateway.adapters import make_adapter
+from gateway.adapters.das_averages import readings_from_channel
+from gateway.aggregator import aggregate, block_keys, hour_keys
+from gateway.buffer import ReadingBuffer, buffer_path
+from gateway.ingester import (BLOCK_SQL, LAST_BLOCK_SQL, LAST_MINUTE_SQL,  # noqa: F401 (re-exported)
+                              MAX_GAP_FILL_MINUTES, MINUTE_SQL, SCHEMA_ENV20, SCHEMA_LEGACY,
+                              SeenValues, load_seen, missing_minute_rows, schema_level,
+                              store_readings, usable)
 from gateway.metadata_reader import read_station_labels, store_labels
-from gateway.modbus_source import ChannelReading, ModbusSource
+from gateway.modbus_source import ChannelReading
 from gateway.rollup import refresh_blocks
 from gateway.settings import Settings
 
 log = logging.getLogger("collector")
 LABELS_EVERY_S = 300
-MAX_GAP_FILL_MINUTES = 1440     # at most one day of F rows per gap between two observed minutes
 
 SITE_SQL = """
 INSERT INTO sites (site_id, name, state, timezone, industry_code, industry_name,
@@ -64,39 +74,6 @@ ON CONFLICT (site_id) DO UPDATE SET
     updated_at    = now();
 """
 
-MINUTE_SQL = """
-INSERT INTO minute_values
-    (site_id, station_id, station_type, parameter_code, unit, minute_ts, value,
-     valid_samples, expected_samples, status_code, computed_at)
-VALUES
-    (%(site_id)s, %(station_id)s, %(station_type)s, %(parameter)s, %(unit)s, %(minute_ts)s, %(value)s,
-     %(valid)s, 1, %(status)s, now())
-ON CONFLICT (site_id, station_id, parameter_code, minute_ts) DO UPDATE SET
-    station_type     = EXCLUDED.station_type,
-    unit             = EXCLUDED.unit,
-    value            = EXCLUDED.value,
-    valid_samples    = EXCLUDED.valid_samples,
-    expected_samples = EXCLUDED.expected_samples,
-    status_code      = EXCLUDED.status_code,
-    computed_at      = now();
-"""
-
-BLOCK_SQL = """
-INSERT INTO das_block_values
-    (site_id, station_id, station_type, parameter_code, unit, block_start, block_end,
-     value, status_code, computed_at)
-VALUES
-    (%(site_id)s, %(station_id)s, %(station_type)s, %(parameter)s, %(unit)s, %(block_start)s, %(block_end)s,
-     %(value)s, %(status)s, now())
-ON CONFLICT (site_id, station_id, parameter_code, block_start) DO UPDATE SET
-    station_type = EXCLUDED.station_type,
-    unit         = EXCLUDED.unit,
-    block_end    = EXCLUDED.block_end,
-    value        = EXCLUDED.value,
-    status_code  = EXCLUDED.status_code,
-    computed_at  = now();
-"""
-
 HEALTH_SQL = """
 INSERT INTO collector_health
     (site_id, device, last_cycle_at, last_ok_at, last_error,
@@ -114,47 +91,6 @@ ON CONFLICT (site_id, device) DO UPDATE SET
     missed_minutes  = collector_health.missed_minutes + EXCLUDED.missed_minutes,
     faulty_channels = EXCLUDED.faulty_channels;
 """
-
-LAST_MINUTE_SQL = """
-SELECT station_id, parameter_code, MAX(minute_ts)
-FROM minute_values
-WHERE site_id = %s
-GROUP BY station_id, parameter_code;
-"""
-
-LAST_BLOCK_SQL = """
-SELECT DISTINCT ON (station_id, parameter_code)
-       station_id, parameter_code, block_start, value, status_code
-FROM das_block_values
-WHERE site_id = %s
-ORDER BY station_id, parameter_code, block_start DESC;
-"""
-
-
-class SeenValues:
-    """Remembers what was already stored, so each DAS value is written once."""
-
-    def __init__(self):
-        self.minute: dict = {}   # (station, parameter) -> last minute_start stored
-        self.block: dict = {}    # (station, parameter) -> (block_start, value, status) last stored
-
-
-def _usable(value, code: str):
-    if code == "U" and value is not None:
-        return value, "U"
-    return None, ("F" if code == "U" else code)
-
-
-def load_seen(conn, site_id: str, seen: SeenValues) -> None:
-    """Prime SeenValues from the database so gaps across a restart are still detected."""
-    with conn.cursor() as cur:
-        cur.execute(LAST_MINUTE_SQL, (site_id,))
-        for station_id, parameter, minute_ts in cur.fetchall():
-            seen.minute[(station_id, parameter)] = minute_ts
-        cur.execute(LAST_BLOCK_SQL, (site_id,))
-        for station_id, parameter, block_start, value, status_code in cur.fetchall():
-            seen.block[(station_id, parameter)] = (block_start, value, status_code)
-
 
 def store_site(conn, site: SiteProfile) -> None:
     industry_code = site.industries[0][:20] if site.industries else None
@@ -194,57 +130,19 @@ def store_health(conn, site: SiteProfile, *, ok: bool, error: str | None,
     conn.commit()
 
 
+def _usable(value, code: str):
+    return usable(value, code)
+
+
 def _missing_minute_rows(base: dict, prev: datetime, current: datetime) -> list:
-    """Faulty (F) rows for minutes between two consecutive values that we never saw."""
-    gap = int((current - prev).total_seconds() // 60) - 1
-    if gap <= 0:
-        return []
-    gap = min(gap, MAX_GAP_FILL_MINUTES)
-    return [{
-        **base,
-        "minute_ts": prev + timedelta(minutes=i),
-        "value": None, "status": "F", "valid": 0,
-    } for i in range(1, gap + 1)]
+    return missing_minute_rows(base, prev, current)
 
 
 def store_new_values(conn, readings: list[ChannelReading], block_minutes: int,
                      seen: SeenValues, site_id: str) -> dict:
-    minutes, blocks, gap_events, gap_rows = [], [], 0, 0
-    for r in readings:
-        key = (r.station_id, r.parameter)
-        base = {"site_id": site_id, "station_id": r.station_id, "station_type": r.station_type,
-                "parameter": r.parameter, "unit": r.unit}
-
-        if r.minute_start is not None and seen.minute.get(key) != r.minute_start:
-            prev = seen.minute.get(key)
-            if prev is None or r.minute_start > prev:
-                if prev is not None and r.minute_start - prev > timedelta(minutes=1):
-                    gap_events += 1
-                    missing = _missing_minute_rows(base, prev, r.minute_start)
-                    gap_rows += len(missing)
-                    minutes.extend(missing)
-                value, status = _usable(r.minute_value, r.minute_status)
-                minutes.append({**base, "minute_ts": r.minute_start, "value": value,
-                                "status": status, "valid": 1 if status == "U" else 0})
-                seen.minute[key] = r.minute_start
-
-        if r.block_start is not None:
-            value, status = _usable(r.block_value, r.block_status)
-            signature = (r.block_start, value, status)
-            if seen.block.get(key) != signature:
-                blocks.append({**base, "block_start": r.block_start,
-                               "block_end": r.block_start + timedelta(minutes=block_minutes),
-                               "value": value, "status": status})
-                seen.block[key] = signature
-
-    with conn.cursor() as cur:
-        if minutes:
-            cur.executemany(MINUTE_SQL, minutes)
-        if blocks:
-            cur.executemany(BLOCK_SQL, blocks)
-    conn.commit()
-    return {"minutes": len(minutes), "blocks": len(blocks),
-            "gaps": gap_events, "gap_minutes": gap_rows}
+    """Store DAS channel readings: kept for callers of the old interface."""
+    standard = [x for r in readings for x in readings_from_channel(r)]
+    return store_readings(conn, standard, block_minutes, seen, site_id)
 
 
 def _missed_minutes(previous, current) -> int:
@@ -270,94 +168,158 @@ def _close(conn) -> None:
             pass
 
 
+class CollectorLoop:
+    """One site's collector: read the DAS, buffer, then store (testable without a database).
+
+    The DAS is read and buffered every cycle even when the database is down, so a database
+    outage or a collector restart in between loses nothing (gateway/buffer.py).
+    """
+
+    def __init__(self, site: SiteProfile, rules, adapter, buffer: ReadingBuffer, connect,
+                 block_lookback_hours: int = 2):
+        self.site = site
+        self.rules = rules
+        self.tz = ZoneInfo(site.timezone)
+        self.adapter = adapter
+        self.buffer = buffer
+        self.connect = connect
+        self.lookback = block_lookback_hours
+        self.seen = SeenValues()
+        self.conn = None
+        self.schema = SCHEMA_LEGACY
+        self.last_labels = None
+        self.last_seq = None
+
+    def _db(self):
+        if self.conn is None or self.conn.closed:
+            self.conn = self.connect()
+            schema = schema_level(self.conn)
+            log.info("database schema: %s%s", schema,
+                     "" if schema == SCHEMA_ENV20 else
+                     " (apply sql/migrations/003_env20_collector.sql for hourly values, "
+                     "gap causes and raw DAS values)")
+            self.schema = schema
+            if schema != SCHEMA_ENV20 and (block_keys(self.site) or hour_keys(self.site)) \
+                    and self.site.das_type != "das_averages":
+                log.warning("das_type %s: 15-minute / 1-hour values are made only with "
+                            "migration 003 applied", self.site.das_type)
+            self.seen = SeenValues()
+            load_seen(self.conn, self.site.site_id, self.seen, schema)
+            # Rebuild recent audit blocks in case the previous run stopped mid-block.
+            refresh_blocks(self.conn, self.rules, datetime.now(self.tz), self.lookback,
+                           self.site.site_id)
+        return self.conn
+
+    def cycle(self) -> dict:
+        site = self.site
+        health = {"ok": False, "error": None, "heartbeat": None, "minute_seq": None,
+                  "missed_minutes": 0, "faulty_channels": len(site.channels)}
+        out = {"buffered": 0, "waiting": len(self.buffer), "stored": None, "error": None}
+
+        # 1. Read the DAS and buffer what is new (independent of the database).
+        try:
+            snapshot = self.adapter.read()
+            out["buffered"] = self.buffer.add(snapshot.readings, now=datetime.now(self.tz))
+            health["faulty_channels"] = snapshot.faulty_channels
+            das = self.adapter.read_das_status()
+        except Exception as exc:
+            log.error("DAS read failed: %s", exc)
+            self.adapter.close()
+            snapshot, das = None, {}
+            health["error"] = f"DAS read failed: {exc}"
+        out["waiting"] = len(self.buffer)
+
+        seq = das.get("minute_seq")
+        missed = _missed_minutes(self.last_seq, seq)
+        if seq is not None:
+            self.last_seq = seq
+        if missed:
+            log.warning("DAS minute sequence jumped: %d minute(s) missed", missed)
+        if das.get("errors"):
+            log.warning("DAS status registers: %s", "; ".join(das["errors"]))
+
+        # 2. Store everything waiting in the buffer.
+        try:
+            conn = self._db()
+            # Cheap upsert every cycle: keeps sites correct if the schema is re-applied
+            # or a row is removed while the collector is running.
+            store_site(conn, site)
+            if self.last_labels is None or time.monotonic() - self.last_labels >= LABELS_EVERY_S:
+                try:
+                    n = store_labels(conn, read_station_labels(site))
+                    log.info("labels stored: %d stations", n)
+                except Exception as exc:
+                    log.warning("label read failed (values continue): %s", exc)
+                self.last_labels = time.monotonic()
+
+            waiting = self.buffer.pending()
+            result = store_readings(conn, waiting, self.rules.block_minutes, self.seen,
+                                    site.site_id, self.schema)
+            self.buffer.clear()
+            out["stored"] = result
+
+            computed = 0
+            if result["minutes"]:
+                computed = refresh_blocks(conn, self.rules, datetime.now(self.tz), self.lookback,
+                                          site.site_id)
+            if self.schema == SCHEMA_ENV20 and (result["minutes"] or result["blocks"]):
+                made = aggregate(conn, site, self.rules, datetime.now(self.tz), self.lookback)
+                out["made"] = made
+            if snapshot is not None:
+                health.update(ok=True, heartbeat=das.get("heartbeat"), minute_seq=seq,
+                              missed_minutes=missed)
+            store_health(conn, site, **health)
+            log.info("new: %d minute (%d gap-fill), %d block, %d hour | gaps: %d | refused: %d | "
+                     "faulty channels: %d | our blocks updated: %d | from buffer: %d",
+                     result["minutes"] - result["gap_minutes"], result["gap_minutes"],
+                     result["blocks"], result["hours"], result["gaps"] + missed,
+                     result["rejected"], health["faulty_channels"], computed, len(waiting))
+        except Exception as exc:
+            log.error("database step failed (%d reading(s) kept in the buffer): %s",
+                      len(self.buffer), exc)
+            out["error"] = str(exc)
+            health["error"] = health["error"] or str(exc)
+            if self.conn is not None and not self.conn.closed:
+                try:
+                    self.conn.rollback()
+                    store_health(self.conn, site, **health)
+                except Exception:
+                    pass
+            _close(self.conn)
+            self.conn = None
+        out["waiting"] = len(self.buffer)
+        return out
+
+    def close(self) -> None:
+        self.adapter.close()
+        _close(self.conn)
+
+
 def run(site_path: str, once: bool = False) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     cfg = Settings()
     site = load_site_profile(site_path)
     rules = load_data_rules(site.timezone)
-    tz = ZoneInfo(site.timezone)
-    source = ModbusSource(site)
+    adapter = make_adapter(site, rules)
+    buffer = ReadingBuffer(buffer_path(cfg.buffer_dir, site.site_id), cfg.buffer_max_days)
+    loop = CollectorLoop(site, rules, adapter, buffer, lambda: psycopg.connect(cfg.db_dsn),
+                         cfg.block_lookback_hours)
     interval = site.polling.interval_s
-    seen = SeenValues()
-    conn = None
-    last_labels = None
-    last_seq = None
 
-    log.info("Collector started: site %s (%s) | state %s | %d channels | poll every %ss",
-             site.site_id, site.name, rules.state, len(site.channels), interval)
-
+    log.info("Collector started: site %s (%s) | %d channels | %s adapter | poll every %ss | "
+             "buffer %s (%d waiting)", site.site_id, site.name, len(site.channels), adapter.kind,
+             interval, buffer.path, len(buffer))
     try:
         while True:
             started = time.monotonic()
-            health = {"ok": False, "error": None, "heartbeat": None,
-                      "minute_seq": None, "missed_minutes": 0,
-                      "faulty_channels": len(site.channels)}
-            try:
-                if conn is None or conn.closed:
-                    conn = psycopg.connect(cfg.db_dsn)
-                    load_seen(conn, site.site_id, seen)
-                    # Rebuild recent audit blocks in case the previous run stopped mid-block.
-                    refresh_blocks(conn, rules, datetime.now(tz),
-                                   cfg.block_lookback_hours, site.site_id)
-
-                # Cheap upsert every cycle: keeps sites correct if the schema is re-applied
-                # or a row is removed while the collector is running.
-                store_site(conn, site)
-
-                if last_labels is None or time.monotonic() - last_labels >= LABELS_EVERY_S:
-                    try:
-                        n = store_labels(conn, read_station_labels(site))
-                        log.info("labels stored: %d stations", n)
-                    except Exception as exc:
-                        log.warning("label read failed (values continue): %s", exc)
-                    last_labels = time.monotonic()
-
-                readings = source.read_snapshot()
-                result = store_new_values(conn, readings, rules.block_minutes, seen, site.site_id)
-                faulty = sum(1 for r in readings if r.minute_status == "F")
-
-                das = source.read_das_status()
-                seq = das.get("minute_seq")
-                missed = _missed_minutes(last_seq, seq)
-                if seq is not None:
-                    last_seq = seq
-                if missed:
-                    log.warning("DAS minute sequence jumped: %d minute(s) missed", missed)
-                if das.get("errors"):
-                    log.warning("DAS status registers: %s", "; ".join(das["errors"]))
-
-                computed = 0
-                if result["minutes"]:
-                    computed = refresh_blocks(
-                        conn, rules, datetime.now(tz), cfg.block_lookback_hours, site.site_id)
-
-                health.update(ok=True, heartbeat=das.get("heartbeat"), minute_seq=seq,
-                              missed_minutes=missed, faulty_channels=faulty)
-                store_health(conn, site, **health)
-                log.info("new: %d minute (%d gap-fill), %d block | gaps: %d | "
-                         "faulty channels: %d | our blocks updated: %d",
-                         result["minutes"] - result["gap_minutes"], result["blocks"],
-                         result["gap_minutes"], result["gaps"] + missed, faulty, computed)
-            except Exception as exc:
-                log.error("cycle failed: %s", exc)
-                health["error"] = str(exc)
-                if conn is not None and not conn.closed:
-                    try:
-                        store_health(conn, site, **health)
-                    except Exception:
-                        pass
-                _close(conn)
-                conn = None
-                source.close()
-
+            loop.cycle()
             if once:
                 break
             time.sleep(max(0.0, interval - (time.monotonic() - started)))
     except KeyboardInterrupt:
         log.info("Collector stopped")
     finally:
-        source.close()
-        _close(conn)
+        loop.close()
 
 
 if __name__ == "__main__":

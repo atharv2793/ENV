@@ -379,7 +379,19 @@ def _styled_summary(summary: pd.DataFrame):
                          na_rep="-")
 
 
+def _hour_only(profile) -> bool:
+    """A DAS that sends only 1-hour values has no 15-minute values for these tabs."""
+    if getattr(profile, "das_type", "das_averages") != "period_1h":
+        return False
+    st.info("Not available: this site's DAS sends only 1-hour values, and the Period report and "
+            "Year-on-year are built from 15-minute values. See the Readings tab with "
+            "'1-hour values'.")
+    return True
+
+
 def render_period(profile, channels, db_dsn: str, medium: str = MEDIUM_AIR) -> None:
+    if _hour_only(profile):
+        return
     today = datetime.now(ZoneInfo(profile.timezone)).date()
     (fy, fm), (ty, tm) = _period_picker(today)
     start_day, _ = month_bounds(fy, fm)
@@ -532,6 +544,8 @@ def _mass_section(summary: pd.DataFrame, medium: str) -> None:
 # ---- year-on-year tab ----------------------------------------------------------------------
 
 def render_yoy(profile, channels, db_dsn: str, medium: str = MEDIUM_AIR) -> None:
+    if _hour_only(profile):
+        return
     today = datetime.now(ZoneInfo(profile.timezone)).date()
     current_fy = fy_start_year(today)
     fy = st.selectbox("Financial year (April-March)", list(range(current_fy, current_fy - 6, -1)),

@@ -169,6 +169,24 @@ def classify_compliance(value, status_code: str, limit_min: float | None, limit_
     return "OK"
 
 
+GRANULARITIES = ["15-minute (DAS blocks)", "1-minute values", "1-hour values"]
+_DAS_SENDS = {"period_15m": ("15-minute", 15), "period_1h": ("1-hour", 60)}
+
+
+def _granularity_minutes(granularity: str) -> int:
+    return 15 if granularity.startswith("15-minute") else 60 if granularity.startswith("1-hour") else 1
+
+
+def not_available_reason(profile: SiteProfile, granularity: str) -> str | None:
+    """Why this view cannot be shown for the site's DAS (finer than what it sends), or None."""
+    sends = _DAS_SENDS.get(getattr(profile, "das_type", "das_averages"))
+    if sends and _granularity_minutes(granularity) < sends[1]:
+        return (f"Not available: this site's DAS sends only {sends[0]} values, so "
+                f"{granularity.split(' ')[0]} views cannot be made. Choose "
+                f"'{GRANULARITIES[0] if sends[1] == 15 else GRANULARITIES[2]}'.")
+    return None
+
+
 def fetch_report_data(db_dsn: str, profile: SiteProfile, start_day: date, end_day: date,
                       granularity: str = "15-minute (DAS blocks)") -> tuple[pd.DataFrame, dict]:
     """Query readings and station labels from PostgreSQL."""
@@ -185,6 +203,14 @@ def fetch_report_data(db_dsn: str, profile: SiteProfile, start_day: date, end_da
         FROM das_block_values
         WHERE site_id = %(site_id)s AND block_start >= %(start)s AND block_start < %(end)s
         ORDER BY block_start ASC, station_id, parameter_code
+        """
+    elif granularity.startswith("1-hour"):
+        sql = """
+        SELECT hour_start AS ts, hour_end AS block_end, station_id, station_type,
+               parameter_code, unit, value, status_code
+        FROM hourly_values
+        WHERE site_id = %(site_id)s AND hour_start >= %(start)s AND hour_start < %(end)s
+        ORDER BY hour_start ASC, station_id, parameter_code
         """
     else:
         sql = """
@@ -224,6 +250,7 @@ def available_data_range(db_dsn: str, profile: SiteProfile, granularity: str) ->
     import psycopg
 
     table, ts = (("das_block_values", "block_start") if granularity.startswith("15-minute")
+                 else ("hourly_values", "hour_start") if granularity.startswith("1-hour")
                  else ("minute_values", "minute_ts"))
     sql = (f"SELECT MIN(({ts} AT TIME ZONE %(tz)s)::date), MAX(({ts} AT TIME ZONE %(tz)s)::date) "
            f"FROM {table} WHERE site_id = %(site_id)s")
@@ -391,19 +418,27 @@ def _render_readings(profile: SiteProfile, site_meta: dict, site_path: Path, db_
     with c3:
         granularity = st.selectbox(
             "Granularity",
-            ["15-minute (DAS blocks)", "1-minute values"],
+            GRANULARITIES,
             key="rep_granularity",
         )
 
     if start_day > end_day:
         st.error("'From date' cannot be after 'To date'.")
         return
+    reason = not_available_reason(profile, granularity)
+    if reason:
+        st.info(reason)
+        return
 
     try:
         readings_df, station_labels = fetch_report_data(
             db_dsn, profile, start_day, end_day, granularity)
     except Exception as exc:
-        st.error(f"Could not read database: {exc}")
+        if granularity.startswith("1-hour") and "hourly_values" in str(exc):
+            st.info("1-hour values need the database addition "
+                    "`sql/migrations/003_env20_collector.sql` (python -m tools.migrate_db).")
+        else:
+            st.error(f"Could not read database: {exc}")
         return
     if not readings_df.empty:      # only the site's reported channels (not monitored ones are left out)
         keep = {(ch.station_id, ch.parameter) for ch in profile.channels}
@@ -420,7 +455,7 @@ def _render_readings(profile: SiteProfile, site_meta: dict, site_path: Path, db_
             available = available_data_range(db_dsn, profile, granularity)
         except Exception:
             available = None
-        kind = "15-minute" if granularity.startswith("15-minute") else "1-minute"
+        kind = granularity.split(" ")[0]
         if available:
             st.info(f"No {kind} values between {start_day} and {end_day}. This site has {kind} values "
                     f"from **{available[0]}** to **{available[1]}**: change 'From date' / 'To date'.")

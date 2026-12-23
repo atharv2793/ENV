@@ -46,7 +46,24 @@ FIELD_LAYOUT = {
 }
 
 
-def build_device(plant_channels: list, port: int = 5020) -> tuple:
+# Which registers each simulated DAS type exposes (common/register_map.py).
+MODE_FIELDS = {
+    "das_averages": dict(FIELD_LAYOUT),
+    "instant": {"minute_value": rm.MIN_VAL, "minute_status": rm.MIN_STATUS},
+    "period_15m": {"block_value": rm.BLK_VAL, "block_status": rm.BLK_STATUS, "block_ts": rm.BLK_TS},
+    "period_1h": {"hour_value": rm.BLK_VAL, "hour_status": rm.BLK_STATUS, "hour_ts": rm.BLK_TS},
+}
+
+
+def source_das_options(profile) -> tuple:
+    """(das_type, status encoding) of the onboarded site, so its simulator behaves alike."""
+    tag = next((t for c in profile.channels for t in (c.minute, c.block, c.hour) if t is not None), None)
+    encoding = "bits" if tag is not None and tag.status_type == "bits" else "code"
+    return getattr(profile, "das_type", "das_averages"), encoding
+
+
+def build_device(plant_channels: list, port: int = 5020, das_type: str = "das_averages",
+                 status_encoding: str = "code") -> tuple:
     """profile_version 2: one layout describes every channel's register block."""
     device = {
         "profile_version": 2,
@@ -63,7 +80,7 @@ def build_device(plant_channels: list, port: int = 5020) -> tuple:
                 "ts_datatype": "uint32",
                 "ts_word_order": "ABCD",
                 "status_map": dict(STATUS_MAP),
-                "fields": dict(FIELD_LAYOUT),
+                "fields": dict(MODE_FIELDS[das_type]),
             },
             "registers": {
                 "heartbeat": rm.HEARTBEAT_REG,
@@ -72,6 +89,13 @@ def build_device(plant_channels: list, port: int = 5020) -> tuple:
             },
         },
     }
+    if das_type != "das_averages":
+        device["device"]["das_type"] = das_type
+    if status_encoding == "bits":
+        layout = device["device"]["layout"]
+        del layout["status_map"]
+        layout["status_type"] = "bits"
+        layout["status_bits"] = [dict(x) for x in rm.SIM_STATUS_BITS_PRIORITY]
     channels = [{
         "index": ch["index"],
         "station": ch["station"],
@@ -251,6 +275,7 @@ def build_sim_configs(site_path, port: int = 5020) -> dict:
 
     site_id = profile.site_id
     device_name = f"{site_id}_sim"
+    das_type, status_encoding = source_das_options(profile)
     noise_default = float(defaults.get("noise_fraction", 0.01))
     drift_default = float(defaults.get("drift_fraction", 0.004))
     reversion_default = float(defaults.get("reversion", 0.02))
@@ -338,12 +363,15 @@ def build_sim_configs(site_path, port: int = 5020) -> dict:
             "outage_probability_per_minute": 0.0,
             "outage_seconds": [60, 120],
             "calibration_schedule": [],
+            "das_mode": das_type,
+            "status_encoding": status_encoding,
         },
         "templates": templates,
         "stations": stations_cfg,
     }
 
-    device, channels = build_device(plant_channels, port=int(port))
+    device, channels = build_device(plant_channels, port=int(port), das_type=das_type,
+                                    status_encoding=status_encoding)
     device["device"]["name"] = f"{site_meta.get('name') or profile.name} simulator"
     for site_ch, src in zip(channels, plant_channels):
         site_ch["process"] = src.get("process", "")

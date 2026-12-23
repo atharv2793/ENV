@@ -86,8 +86,14 @@ def _channel_tags(ch: Channel) -> dict:
         "minute_ts": ch.minute_ts,
         "block": ch.block,
         "block_ts": ch.block_ts,
+        "hour": ch.hour,
+        "hour_ts": ch.hour_ts,
     }
     return {name: tag for name, tag in tags.items() if tag is not None}
+
+
+def _span_text(tag) -> str | None:
+    return f"{tag.address}-{tag.address + tag.count - 1}" if tag is not None else None
 
 
 def _all_tags(profile: SiteProfile) -> dict:
@@ -136,6 +142,8 @@ def _channel_addresses(ch) -> dict:
         "15-min value reg": span(ch.block),
         "15-min status reg": status(ch.block),
         "15-min time reg": span(ch.block_ts),
+        **({"1-h value reg": span(ch.hour), "1-h status reg": status(ch.hour),
+            "1-h time reg": span(ch.hour_ts)} if ch.hour is not None else {}),
         "read span": f"{ch.span_start}-{ch.span_start + ch.span_count - 1} ({ch.register})",
         "plausible range": f"{ch.min_val if ch.min_val is not None else '-'}"
                            f" .. {ch.max_val if ch.max_val is not None else '-'}",
@@ -218,9 +226,9 @@ def _render_readings(profile: SiteProfile, data: dict) -> None:
                     "flag": r.minute_status,
                     "flag_meaning": STATUS_LEGEND.get(r.minute_status, ""),
                     "start": _fmt_time(r.minute_start),
-                    "value_register": f"{ch.minute.address}-{ch.minute.address + ch.minute.count - 1}",
-                    "status_register": ch.minute.status_address,
-                    "time_register": f"{ch.minute_ts.address}-{ch.minute_ts.address + ch.minute_ts.count - 1}",
+                    "value_register": _span_text(ch.minute),
+                    "status_register": ch.minute.status_address if ch.minute is not None else None,
+                    "time_register": _span_text(ch.minute_ts),
                 },
                 "15-minute": {
                     "value": _fmt_value(r.block_value) or None,
@@ -233,6 +241,15 @@ def _render_readings(profile: SiteProfile, data: dict) -> None:
                     "time_register": (f"{ch.block_ts.address}-{ch.block_ts.address + ch.block_ts.count - 1}"
                                       if ch.block_ts is not None else None),
                 },
+                **({"1-hour": {
+                    "value": _fmt_value(r.hour_value) or None,
+                    "flag": r.hour_status,
+                    "flag_meaning": STATUS_LEGEND.get(r.hour_status, ""),
+                    "start": _fmt_time(r.hour_start),
+                    "value_register": _span_text(ch.hour),
+                    "status_register": ch.hour.status_address,
+                    "time_register": _span_text(ch.hour_ts),
+                }} if ch.hour is not None else {}),
                 "error": r.error,
             })
             st.write("**Device tags and raw registers (read just now)**")
@@ -255,8 +272,8 @@ def _render_register_map(profile: SiteProfile, data: dict) -> None:
             "Type": ch.station_type,
             "Pollutant": ch.parameter,
             "Unit": ch.unit,
-            "minute tag": ch.minute.key,
-            "minute_ts tag": ch.minute_ts.key,
+            "minute tag": ch.minute.key if ch.minute is not None else "-",
+            "minute_ts tag": ch.minute_ts.key if ch.minute_ts is not None else "-",
             "block tag": ch.block.key if ch.block is not None else "-",
             "block_ts tag": ch.block_ts.key if ch.block_ts is not None else "-",
             **_channel_addresses(ch),

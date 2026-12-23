@@ -35,7 +35,8 @@ from onboarding.device_mapping import (CHANNEL_FIELDS, add_channels_for_targets,
                                        export_legacy_files, measured_targets, remove_mappings,
                                        unmonitored_mappings, unmonitored_targets)
 from onboarding.drafts import DRAFTS_DIR, draft_from_site, list_drafts, load_draft, save_draft
-from onboarding.legacy_config import DEFAULT_STATUS_MAP, VALID_WORD_ORDERS
+from onboarding.legacy_config import (DAS_TYPE_LABELS, DEFAULT_STATUS_MAP, TS_FORMAT_LABELS,
+                                      VALID_WORD_ORDERS)
 from onboarding.models import (ADDRESS_SOURCES, MEDIA, MONITORING_METHODS, POINT_TYPES,
                                blank_device, new_draft, normalize_draft, suggest_from_industry)
 from onboarding.validation import STEP_NAMES, attribute_value, validate_all
@@ -556,7 +557,8 @@ def step7_devices(draft: dict, cat, assignments) -> None:
     dev_schema = {"device_id": "text", "name": "text", "model": "text", "simulated": "bool", "protocol": "text",
                   "host": "text", "port": "int", "serial_port": "text", "baudrate": "int", "parity": "text",
                   "stopbits": "int", "unit_id": "int", "timeout_s": "num", "register": "text",
-                  "address_base": "int", "interval_s": "num", "retries": "int", "backoff_s": "num"}
+                  "address_base": "int", "interval_s": "num", "retries": "int", "backoff_s": "num",
+                  "das_type": "text", "status_type": "text", "status_bits": "text", "ts_format": "text"}
     if not draft["devices"] and st.button("Add a device"):
         draft["devices"] = [blank_device()]
         _reset_editor("devices")
@@ -571,6 +573,21 @@ def step7_devices(draft: dict, cat, assignments) -> None:
             "address_base", help="0 = 0-based, 1 = 1-based, 40001 = 4xxxx documented addresses"),
         "interval_s": st.column_config.NumberColumn("poll interval_s", help="Gateway polling interval "
                                                     "(not the DAS record interval, not the averaging period)"),
+        "das_type": st.column_config.SelectboxColumn(
+            "DAS sends", options=list(DAS_TYPE_LABELS),
+            help="; ".join(f"{k} = {v}" for k, v in DAS_TYPE_LABELS.items())
+            + ". For period_1h enter the 1-hour registers in the block_* columns. Blank = das_averages."),
+        "status_type": st.column_config.SelectboxColumn(
+            "status", options=["code", "bits", "none"],
+            help="code = a number per flag (status_map per channel); bits = one bit per condition "
+                 "(status_bits); none = the DAS has no status register. Blank = code."),
+        "status_bits": st.column_config.TextColumn(
+            "status_bits", help="Only for status bits, from the vendor register map: bit:flag in "
+                                "priority order, e.g. 3:F,5:C,6:M,0:U (first set bit wins; when the "
+                                "U bit is not set the value is F)"),
+        "ts_format": st.column_config.SelectboxColumn(
+            "time format", options=list(TS_FORMAT_LABELS),
+            help="; ".join(f"{k} = {v}" for k, v in TS_FORMAT_LABELS.items()) + ". Blank = unix."),
     })
     dev_ids = [d["device_id"] for d in draft["devices"] if d.get("device_id")]
     if not dev_ids:

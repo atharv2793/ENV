@@ -13,7 +13,8 @@ from zoneinfo import ZoneInfo
 from common.device_profile import SITE_ID_RE, VALID_DATATYPES, VALID_REGISTERS
 from onboarding import site_limits as sl
 from onboarding.device_mapping import DB_LIMITS
-from onboarding.legacy_config import _word_order, parse_status_map
+from onboarding.legacy_config import (DAS_TYPE_LABELS, _word_order, das_options, default_options,
+                                      parse_status_map, required_addresses)
 from onboarding.models import ADDRESS_SOURCES, ID_RE, MEDIA, POINT_TYPES
 from regulatory.conditions import to_date, to_number
 from regulatory.fields import OPTIONAL_FIELDS, industry_fields
@@ -250,6 +251,12 @@ def validate_step7(draft: dict, catalogue, assignments: list[dict]) -> list[Issu
         out.append(Issue(7, "warning", "Only the first device is exported to the collector files "
                                        "(one device per collector today)"))
 
+    dev_options = {}
+    for d in devices:
+        try:
+            dev_options[d.get("device_id")] = das_options(d)
+        except ValueError as exc:
+            out.append(Issue(7, "error", f"Device {d.get('device_id')}: {exc}"))
     mps = {m["monitoring_point_id"]: m for m in draft.get("monitoring_points") or []}
     channel_keys = set()
     sim = {d["device_id"]: bool(d.get("simulated")) for d in devices if d.get("device_id")}
@@ -272,9 +279,14 @@ def validate_step7(draft: dict, catalogue, assignments: list[dict]) -> list[Issu
                                          "enter addresses from the vendor document or a register scan"))
         elif src != "synthetic_simulator" and sim.get(c["device_id"]):
             out.append(Issue(7, "warning", f"{where}: simulated device with {src} addresses"))
-        for k in ("minute_addr", "minute_ts_addr"):
-            if _blank(c.get(k)):
-                out.append(Issue(7, "error", f"{where}: {k} is required"))
+        opts = dev_options.get(c.get("device_id"))
+        needed = required_addresses(opts["das_type"], opts["ts_format"]) if opts else (
+            "minute_addr", "minute_ts_addr")
+        for k in needed:
+            if k and _blank(c.get(k)):
+                out.append(Issue(7, "error", f"{where}: {k} is required"
+                                 + ("" if opts is None or default_options(opts) else
+                                    f" ({DAS_TYPE_LABELS[opts['das_type']]})")))
         for k in ("minute_addr", "minute_status_addr", "minute_ts_addr", "block_addr",
                   "block_status_addr", "block_ts_addr"):
             v = c.get(k)

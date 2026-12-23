@@ -58,11 +58,13 @@ async def main() -> None:
     n = len(plant.channels)
 
     datastore = ModbusDatastore(rm.register_count(n))
-    das = DasEngine(plant, rules, datastore.write)
+    das = DasEngine(plant, rules, datastore.write, mode=plant.simulation.das_mode,
+                    status_encoding=plant.simulation.status_encoding)
     sim = PlantSimulator(plant)
 
-    log.info("Site simulator: %s (%s) | %d stations | %d channels | state %s | port %d",
-             profile.name, profile.site_id, len(plant.stations), n, rules.state, port)
+    log.info("Site simulator: %s (%s) | %d stations | %d channels | state %s | port %d | "
+             "DAS mode %s, status %s", profile.name, profile.site_id, len(plant.stations), n,
+             rules.state, port, plant.simulation.das_mode, plant.simulation.status_encoding)
 
     await asyncio.gather(
         run_server(datastore, args.host, port),

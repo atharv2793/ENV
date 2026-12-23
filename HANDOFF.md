@@ -1,6 +1,6 @@
 # OCEMS Pipeline — Development Handoff
 
-_Last updated: 2026-12-17_
+_Last updated: 2026-12-23_
 
 ## 1. Project & environment
 
@@ -159,17 +159,108 @@ Note: legacy `config/plant_config.yaml` and `config/devices/simulator.yaml` stil
 
 ---
 
+### H. New collector design (branch env-20, in progress)
+
+Goal: one collector for any Modbus DAS (instant, 1-min, 1-min + 15-min, 15-min, 1-hour;
+status codes or bits). Plan: 9 steps, each explained and approved before it is built.
+Decisions: hourly valid with 3 of 4 blocks; O2 correction only in the DAS; raw 5-10 s
+samples not stored; database changes are additions only.
+
+- **Step 1 (done):** `gateway/contract.py` (standard `Reading`), `gateway/adapters/`
+  (`DasAveragesAdapter`, wraps the unchanged `ModbusSource`), `gateway/ingester.py`
+  (the storage logic moved out of the collector unchanged). The collector now runs
+  adapter -> ingester. `store_new_values` stays as a wrapper for the old interface.
+  `tests/test_ingest.py` pins the rows the old collector wrote; the new path must match.
+- **Step 2 (done):** `gateway/buffer.py` (`ReadingBuffer`): every reading is written to
+  `<BUFFER_DIR>/<site_id>.jsonl` (default `.runtime/buffer`, fsync per write) before the
+  database step, and the file is emptied only after the database commits. If the database
+  is down, readings wait in the file (also across a collector restart) and are stored on
+  the next good cycle. Readings older than `BUFFER_MAX_DAYS` (default 7) are dropped with
+  a warning. The collector loop is now `CollectorLoop.cycle()` (testable with fakes);
+  `tests/test_buffer.py` covers the buffer and "database down, then back, nothing lost".
+- **Step 3 (done):** `sql/migrations/003_env20_collector.sql` (additive; applied only by
+  `python -m tools.migrate_db`): `das_value`, `source`, `sequence`, `raw_status`,
+  `received_at` on `minute_values` and `das_block_values`; new `hourly_values`,
+  `ingestion_gaps` (cause `collector_down` or `not_read`), `rejected_readings`. The
+  ingester checks `information_schema` on each connect (`schema_level`): with 003 it fills
+  the new columns/tables, without it it writes exactly the old rows (hourly values are
+  skipped with a warning). In both modes a reading whose start is in the future (> 5 min) or
+  not on its period boundary is refused (logged; kept in `rejected_readings` with 003), and
+  NaN/infinity from a float register is stored as F. A collector-made value never replaces
+  a DAS value (`ON CONFLICT ... WHERE source <> 'das' OR EXCLUDED.source = 'das'`).
+  Tests: `tests/test_ingest_env20.py` (fake connection; SQL not yet run on a real database).
+- **Step 4 (done):** register options, all optional (see the `common/device_profile.py`
+  docstring): device `das_type` (`das_averages` default, `instant`, `period_15m`,
+  `period_1h`); layout/tag `status_type` code|bits|none with `status_bits` priority list
+  (first set bit wins; a listed U bit not set = F); `ts_format` unix|unix_ms|datetime6|none
+  (none = dated by the collector's clock to the last completed period); `hour_value`,
+  `hour_status`, `hour_ts` fields (legacy tags: `hour`, `hour_ts`). A channel whose fields
+  are more than 125 registers apart is read in several requests (`Channel.spans`) instead
+  of being refused. `ChannelReading` and `Reading` carry the raw status register. Checked
+  live: the new reader gives exactly the HEAD reader's values on zz_sugar_two_stacks.
+  Tests: `tests/test_register_options.py`. Not yet None-safe for the new DAS types:
+  `onboarding/drafts.py` (import) and `tools/receiver_ui.py` assume `ch.minute` (step 8).
+- **Step 5 (done):** `common/averaging.py` holds the averaging rules (minute 75 %, block
+  12 of 15, hour `hour.min_valid_blocks` 3 of 4 in `config/data_rules.yaml`); the DAS engine
+  uses it (same results). DAS engine fix: after a sleep/pause into a later block, the
+  unfinished block is published under its own start and the next block starts empty
+  (before, old minutes were mixed into the next block). `gateway/adapters/instant.py`
+  makes 1-minute averages from polls (denominator = polls a minute should have; the start
+  minute is skipped; polls are not stored). `gateway/aggregator.py` makes 15-minute values
+  from minutes for channels without a DAS block register and 1-hour values (3 of 4) for
+  channels without a DAS hour register, source `collector`, never over a DAS value; it
+  runs only with migration 003.
+- **Step 6 (done):** `gateway/adapters/period.py` for `period_15m` / `period_1h` DAS
+  (health judged by the published period). The ingester stores 1-hour readings in
+  `hourly_values`. Reports: new "1-hour values" view; a view finer than the DAS sends says
+  "Not available"; without migration 003 the 1-hour view says which file to apply.
+  Tests: `tests/test_averaging.py`. New SQL checked with the PostgreSQL parser (pglast),
+  not yet run on a real database.
+- **Step 7 (done):** simulator modes in the plant file `simulation.das_mode`
+  (das_averages default | instant | period_15m | period_1h) and `simulation.status_encoding`
+  (code default | bits: U bit 0, F 3, D 4, C 5, M 6, Z 7). Registers are reused (see
+  `common/register_map.py`); period_1h publishes 1-hour values (3 of 4 blocks) in the
+  15-minute registers. `tools/build_site_sim.py` copies the onboarded site's das_type and
+  status type, so the temporary simulator behaves like the real DAS. Tests:
+  `tests/test_sim_modes.py` (engine -> generated device file -> real reader -> adapter, per
+  mode); live TCP check of instant + bits on zz_sugar_two_stacks.
+- **Step 8 (done):** onboarding Step 7 device row has `das_type` ("DAS sends"), `status`,
+  `status_bits`, `time format` (blank = today's defaults; old drafts unchanged). With all
+  defaults the export writes exactly the old files (layout); otherwise explicit tags
+  (`onboarding/legacy_config._option_configs`). For `period_1h` the block_* columns hold
+  the 1-hour registers. Draft validation asks for the registers each kind of DAS needs.
+  `validate_live` judges the period the DAS publishes; a fresh temporary simulator of a
+  15-min/1-hour DAS passes on a clean register read with a note. Step 8 table shows the
+  right columns per kind. Site import reads the options back. Page 3 shows the kind of
+  DAS, readings waiting in the disk buffer and gaps in the last 24 h (with 003).
+  `tools/receiver_ui.py` handles channels without 1-minute registers. Checked: Step 8
+  temporary simulator on the Food draft as das_averages, period_1h, instant + bits.
+  Tests: `tests/test_onboarding_das_options.py`.
+- **Step 9 (done):** README ("Kinds of DAS", disk buffer, migration 003 tables), this file.
+- **After step 9 (2026-12-23, approved):** migration 003 applied to the `ocems` database
+  (`schema_migrations` now lists 001, 002, 003). `sql/schema.sql` has the same additions for
+  fresh installs. Aggregator SQL checked on real data in rolled-back transactions (DAS
+  blocks untouched; hourly 3-of-4 values match direct averages). Live run of
+  zz_sugar_two_stacks (simulator + collector) on the env20 schema. Dashboard tabs show
+  "Not available" for a 1-hour-only DAS (they are built from 15-minute values; use Reports
+  "1-hour values").
+- Still open: the temporary simulator test waits for a minute boundary even for an
+  instant DAS (about 1 minute).
+
 ## 3. Important invariants / constraints
 
 When extending, preserve these:
 
 1. **Simulator generation is parameter-driven**, not industry-driven. Industry/conditions drive compliance/reporting only.
-2. **Do not change**:
-   - DAS engine logic (`das_simulator/das_engine.py`)
+2. **Do not change without approval** (env-20 changed these with approval, see 2.H):
+   - DAS engine logic (`das_simulator/das_engine.py`): default mode must publish exactly as before
    - Modbus register map/layout (`common/register_map.py`, profile v2 layout)
    - simulator write logic
-   - collector read/store/rollup logic (`gateway/collector.py`, `gateway/rollup.py`, etc.)
-   Keep changes additive and backward-compatible with existing site/device YAMLs.
+   - collector read/store/rollup logic (`gateway/collector.py`, `gateway/ingester.py`,
+     `gateway/rollup.py`): existing sites must write exactly the old rows
+     (`tests/test_ingest.py` pins them)
+   Keep changes additive and backward-compatible with existing site/device YAMLs; a missing
+   option means today's behaviour.
 3. Station `type` remains only `STACK` or `EFFLUENT`. ETP/STP/outlet names are station/process **categories**.
 4. Reports read limits **live** from `industries.yaml`; do not freeze a limit snapshot into site files.
 5. Limit matching should prefer station/process/unit/category names before falling back to pollutant/type only.

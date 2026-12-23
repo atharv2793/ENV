@@ -7,6 +7,10 @@ from dataclasses import dataclass
 class Settings:
     db_dsn: str = os.getenv("DB_DSN", "postgresql://ocems:ocems@localhost:5432/ocems")
     block_lookback_hours: int = int(os.getenv("BLOCK_LOOKBACK_HOURS", "2"))
+    # Disk buffer between the DAS reader and the database (gateway/buffer.py)
+    buffer_dir: str = os.getenv("BUFFER_DIR", os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".runtime", "buffer"))
+    buffer_max_days: float = float(os.getenv("BUFFER_MAX_DAYS", "7"))
 
     # Uploader (CPCB / MPCB portal submission)
     upload_url: str = os.getenv("UPLOAD_URL", "")

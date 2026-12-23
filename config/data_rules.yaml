@@ -20,3 +20,8 @@ block:
   align: clock                 # blocks start at :00 :15 :30 :45 (site timezone)
   min_valid_fraction: 0.75     # a block is valid when valid minutes / block minutes reach this (12 of 15)
   grace_minutes: 2             # wait this long after a block ends before the server rebuilds it
+
+hour:
+  min_valid_blocks: 3          # a 1-hour value is valid with >= 3 of its 4 valid 15-minute blocks
+                               # (used when the collector makes hourly values; a DAS that
+                               # publishes 1-hour values is taken as sent)

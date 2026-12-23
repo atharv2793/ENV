@@ -84,6 +84,72 @@ def _float(row: dict, key: str, default=None):
     return f
 
 
+# Device options for other kinds of DAS (common/device_profile.py). Blank = default, and
+# with every option at its default the files are written exactly as before.
+DAS_OPTION_DEFAULTS = {"das_type": "das_averages", "status_type": "code", "status_bits": "",
+                       "ts_format": "unix"}
+DAS_TYPE_LABELS = {
+    "das_averages": "DAS sends 1-min (+15-min) averages",
+    "instant": "DAS sends live values only (collector averages)",
+    "period_15m": "DAS sends 15-min values only",
+    "period_1h": "DAS sends 1-hour values only",
+}
+TS_FORMAT_LABELS = {"unix": "Unix seconds", "unix_ms": "Unix milliseconds",
+                    "datetime6": "6 registers Y M D h m s", "none": "no time register (collector clock)"}
+TS_REGS = {"unix": ("uint32", 2), "unix_ms": ("int64", 4), "datetime6": ("uint16", 6)}
+
+
+def parse_status_bits(text) -> list:
+    """'3:F,5:C,0:U' -> [{'bit': 3, 'flag': 'F'}, ...] in the order given (first set bit wins)."""
+    pairs = []
+    for part in str(text or "").replace(";", ",").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if ":" not in part:
+            raise ValueError(f"status_bits: '{part}' must be bit:flag (e.g. 3:F)")
+        bit, flag = part.split(":", 1)
+        try:
+            pairs.append((int(bit.strip()), flag.strip().upper()))
+        except ValueError:
+            raise ValueError(f"status_bits: '{bit}' is not a bit number")
+    checked = dp._status_bits([{"bit": b, "flag": f} for b, f in pairs])   # duplicates, flags
+    return [{"bit": b, "flag": f} for b, f in checked]
+
+
+def _option_text(value, default: str) -> str:
+    if value is None or (isinstance(value, float) and math.isnan(value)) or not str(value).strip():
+        return default
+    return str(value).strip()
+
+
+def das_options(cfg: dict) -> dict:
+    """The device's DAS options (das_type, status_type, status_bits, ts_format), checked."""
+    out = {k: _option_text((cfg or {}).get(k), d) for k, d in DAS_OPTION_DEFAULTS.items()}
+    for key, valid in (("das_type", dp.VALID_DAS_TYPES), ("status_type", dp.VALID_STATUS_TYPES),
+                       ("ts_format", dp.VALID_TS_FORMATS)):
+        out[key] = out[key].lower()
+        if out[key] not in valid:
+            raise ValueError(f"{key} must be one of {list(valid)}, got {out[key]!r}")
+    out["status_bits"] = parse_status_bits(out["status_bits"]) if out["status_type"] == "bits" else []
+    if out["status_type"] == "bits" and not out["status_bits"]:
+        raise ValueError("status_type bits needs status_bits, e.g. 3:F,5:C,6:M,0:U")
+    return out
+
+
+def default_options(opts: dict) -> bool:
+    return (opts["das_type"], opts["status_type"], opts["ts_format"]) == ("das_averages", "code", "unix")
+
+
+def required_addresses(das_type: str, ts_format: str) -> tuple:
+    """(value column, time column or None) a channel row needs for this kind of DAS.
+    For period_1h the block_* columns hold the 1-hour registers."""
+    value, ts = {"das_averages": ("minute_addr", "minute_ts_addr"), "instant": ("minute_addr", None),
+                 "period_15m": ("block_addr", "block_ts_addr"),
+                 "period_1h": ("block_addr", "block_ts_addr")}[das_type]
+    return value, (None if ts_format == "none" else ts)
+
+
 def parse_status_map(text: str) -> dict:
     out = {}
     for part in str(text or "").replace(";", ",").split(","):
@@ -161,6 +227,10 @@ def build_configs(rows: list, device_name: str, site_cfg: dict, conn_cfg: dict) 
     except Exception:
         raise ValueError(f"unknown timezone '{tz}'")
 
+    opts = das_options(conn_cfg)
+    value_col, ts_col = required_addresses(opts["das_type"], opts["ts_format"])
+    if default_options(opts):
+        value_col, ts_col = "minute_addr", "minute_ts_addr"     # as always
     parsed = []
     for row_no, row in enumerate(rows, start=1):
         if not _cell(row, "station") and not _cell(row, "parameter"):
@@ -182,9 +252,14 @@ def build_configs(rows: list, device_name: str, site_cfg: dict, conn_cfg: dict) 
         scale = _float(row, "scale", 1.0)
         offset = _float(row, "offset", 0.0)
 
-        minute_addr = _int(row, "minute_addr")
+        minute_addr = _int(row, "minute_addr", required=value_col == "minute_addr")
         minute_status_addr = _int(row, "minute_status_addr", default=None, required=False)
-        minute_ts_addr = _int(row, "minute_ts_addr")
+        minute_ts_addr = _int(row, "minute_ts_addr", required=ts_col == "minute_ts_addr")
+        if value_col == "block_addr" and _cell(row, "block_addr") is None:
+            raise ValueError(f"row {row_no}: block_addr is required ({DAS_TYPE_LABELS[opts['das_type']]})")
+        if ts_col == "block_ts_addr" and _cell(row, "block_ts_addr") is None:
+            raise ValueError(f"row {row_no}: block_ts_addr is required "
+                             f"({DAS_TYPE_LABELS[opts['das_type']]}), or choose no time register")
         block_addr = _int(row, "block_addr", default=None, required=False)
         block_status_addr = _int(row, "block_status_addr", default=None, required=False)
         block_ts_addr = _int(row, "block_ts_addr", default=None, required=False)
@@ -261,6 +336,10 @@ def build_configs(rows: list, device_name: str, site_cfg: dict, conn_cfg: dict) 
         "channels": [],
     }
 
+    if not default_options(opts):
+        return _option_configs(parsed, opts, site, connection, polling,
+                               str(site_cfg.get("device_label") or "").strip() or device_name)
+
     layout = _uniform_layout(parsed)
     if layout is not None:
         device = {
@@ -336,6 +415,51 @@ def build_configs(rows: list, device_name: str, site_cfg: dict, conn_cfg: dict) 
         },
         "tags": tags,
     }
+    return device, site
+
+
+def _option_configs(parsed: list, opts: dict, site: dict, connection: dict, polling: dict,
+                    device_label: str) -> tuple:
+    """Explicit tags for a DAS with non-default options (status bits, other time formats,
+    instant / 15-min-only / 1-hour-only)."""
+    das_type, status_type, ts_format = opts["das_type"], opts["status_type"], opts["ts_format"]
+    ts_datatype, ts_count = TS_REGS.get(ts_format, (None, 0))
+    used = {"das_averages": ("minute", "block"), "instant": ("minute",),
+            "period_15m": ("block",), "period_1h": ("block",)}[das_type]
+    ref_name = {"minute": "minute", "block": "hour" if das_type == "period_1h" else "block"}
+    tags = []
+    for n, p in enumerate(parsed, start=1):
+        no = f"{n:02d}"
+        ch = {"station": p["station"], "type": p["type"], "process": p["process"],
+              "parameter": p["parameter"], "pollutant": p["pollutant"], "unit": p["unit"]}
+        for col in used:
+            if p[f"{col}_addr"] is None:
+                continue
+            ref = ref_name[col]
+            value = {"key": f"ch{no}_{ref}", "address": p[f"{col}_addr"],
+                     "count": dp.DATATYPE_REGS[p["datatype"]], "datatype": p["datatype"],
+                     "word_order": p["word_order"], "scale": p["scale"], "offset": p["offset"]}
+            if p[f"{col}_status_addr"] is not None and status_type != "none":
+                value["status_address"] = p[f"{col}_status_addr"]
+                if status_type == "bits":
+                    value["status_type"] = "bits"
+                    value["status_bits"] = [dict(b) for b in opts["status_bits"]]
+                else:
+                    value["status_map"] = p["status_map"]
+            tags.append(value)
+            ch[ref] = value["key"]
+            if p[f"{col}_ts_addr"] is not None and ts_format != "none" and das_type != "instant":
+                tags.append({"key": f"ch{no}_{ref}_ts", "address": p[f"{col}_ts_addr"],
+                             "count": ts_count, "datatype": ts_datatype,
+                             "word_order": p["word_order"], "ts_format": ts_format})
+                ch[f"{ref}_ts"] = f"ch{no}_{ref}_ts"
+        if ts_format == "none":
+            ch["ts_format"] = "none"
+        site["channels"].append(ch)
+    device = {"device": {"name": device_label, "connection": connection, "polling": polling},
+              "tags": tags}
+    if das_type != "das_averages":
+        device["device"]["das_type"] = das_type
     return device, site
 
 

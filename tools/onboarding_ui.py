@@ -34,7 +34,7 @@ import yaml
 from common import device_profile as dp
 from common.device_profile import load_site_profile
 from common.state_rules import load_data_rules
-from tools.validate_site import LiveCheck, validate_live, validate_profile
+from tools.validate_site import LiveCheck, main_period, main_value, validate_live, validate_profile
 
 SITES_DIR = dp.SITES_DIR
 DEVICES_DIR = dp.DEVICES_DIR
@@ -118,25 +118,40 @@ def show_readings(profile, live=None, temporary: bool = False):
         return temporary and r.block_start is None and r.block_value is None
 
     def error_text(r) -> str:
-        if not no_block_yet(r):
+        empty = tuple(name for name, yet in (("block:", no_block_yet(r)),
+                                             ("hour:", temporary and r.hour_start is None)) if yet)
+        if not empty:
             return r.error or ""
-        # drop only the empty-block message; keep any real error
-        parts = [p.strip() for p in str(r.error or "").split(";") if p.strip() and not p.strip().startswith("block:")]
+        # drop only the not-yet-published messages; keep any real error
+        parts = [p.strip() for p in str(r.error or "").split(";") if p.strip() and not p.strip().startswith(empty)]
         return "; ".join(parts)
 
-    rows = [{
-        "station": r.station_id, "parameter": r.parameter,
-        "1-min value": None if r.minute_value is None else round(r.minute_value, 3),
-        "1-min flag": r.minute_status, "1-min time": fmt_t(r.minute_start),
-        "15-min value": None if r.block_value is None else round(r.block_value, 3),
-        "15-min flag": "not yet" if no_block_yet(r) else r.block_status,
-        "15-min time": fmt_t(r.block_start),
-        "unit": r.unit, "error": error_text(r),
-    } for r in live.readings]
+    das_type = getattr(profile, "das_type", "das_averages")
+    label_main, prefix = main_period(profile)
+    first = "live" if das_type == "instant" else "1-min"
+    rows = []
+    for r in live.readings:
+        row = {"station": r.station_id, "parameter": r.parameter}
+        if das_type in ("das_averages", "instant"):
+            row.update({f"{first} value": None if r.minute_value is None else round(r.minute_value, 3),
+                        f"{first} flag": r.minute_status})
+            if das_type == "das_averages":
+                row["1-min time"] = fmt_t(r.minute_start)
+        if das_type in ("das_averages", "period_15m"):
+            row.update({"15-min value": None if r.block_value is None else round(r.block_value, 3),
+                        "15-min flag": "not yet" if no_block_yet(r) else r.block_status,
+                        "15-min time": fmt_t(r.block_start)})
+        if das_type == "period_1h":
+            hour_yet = temporary and r.hour_start is None
+            row.update({"1-h value": None if r.hour_value is None else round(r.hour_value, 3),
+                        "1-h flag": "not yet" if hour_yet else r.hour_status,
+                        "1-h time": fmt_t(r.hour_start)})
+        row.update({"unit": r.unit, "error": error_text(r)})
+        rows.append(row)
     df = pd.DataFrame(rows)
-    usable = int((df["1-min flag"] == "U").sum())
+    usable = sum(1 for r in live.readings if main_value(r, prefix)[1] == "U")
     st.write(f"Read at {datetime.now(ZoneInfo(profile.timezone)):%Y-%m-%d %H:%M:%S}. "
-             f"{usable}/{len(df)} channels have a usable 1-minute value.")
+             f"{usable}/{len(df)} channels have a usable {label_main}.")
     st.dataframe(df, width="stretch", hide_index=True)
     return live
 
@@ -209,7 +224,7 @@ def _check_with_temp_general_simulator(site_text: str, device_text: str) -> tupl
         time.sleep(wait_s)
 
         profile = load_site_profile(sim["site_path"])
-        live = validate_live(profile)
+        live = validate_live(profile, fresh_simulator=True)
         return live, profile
     except Exception as exc:
         return LiveCheck(False, [f"temporary General simulator test failed: {exc}"]), None

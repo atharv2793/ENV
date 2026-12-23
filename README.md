@@ -14,7 +14,10 @@ collector: it reads those completed values, stores them in PostgreSQL, audits th
              -> audit block_15min_readings + v_block_compare
              -> tools/receiver_ui.py  /  PGAdmin  /  gateway/uploader.py
 
-The gateway never averages or builds live values. All averaging happens inside the DAS.
+For a DAS that publishes its own averages (every site today) the gateway never averages;
+it stores what the DAS sent. Other kinds of DAS are supported too (see "Kinds of DAS"
+below): for a DAS that only shows live values the collector makes the 1-minute averages
+with the same rules, and it makes 15-minute and 1-hour values the DAS does not publish.
 
 ## Requirements
 
@@ -45,7 +48,8 @@ No Python changes are needed for a standard DAS.
     ├── common/
     │   ├── device_profile.py        loads site + device files (v2 layout or legacy tags)
     │   ├── state_rules.py           loads the universal data rules (config/data_rules.yaml)
-    │   ├── register_map.py          simulator register map
+    │   ├── register_map.py          simulator register map (+ status bits, other DAS modes)
+    │   ├── averaging.py             averaging rules shared by the simulator DAS and the collector
     │   └── config.py                simulator plant config
     ├── das_simulator/               test DAS (Modbus TCP server)
     │   ├── das_engine.py            internal 1-min / 15-min averaging
@@ -55,7 +59,12 @@ No Python changes are needed for a standard DAS.
     ├── gateway/
     │   ├── settings.py              environment settings
     │   ├── modbus_source.py         reads channels from any DAS (one block read per channel)
-    │   ├── collector.py             the service: read, store, gaps, health, labels
+    │   ├── contract.py              the standard reading every adapter produces
+    │   ├── adapters/                one Modbus adapter per kind of DAS: das_averages, instant, period
+    │   ├── buffer.py                disk buffer: readings wait here while the database is down
+    │   ├── ingester.py              stores standard readings: new values once, gaps as F
+    │   ├── collector.py             the service: adapter -> ingester, health, labels
+    │   ├── aggregator.py            15-min / 1-hour values the DAS does not publish (needs migration 003)
     │   ├── rollup.py                15-minute audit blocks from the DAS's own minutes
     │   ├── metadata_reader.py       station labels from the site file
     │   └── uploader.py              submits DAS 15-minute values to the portal
@@ -317,7 +326,35 @@ Legacy `device.tags` files (profile v1) are still accepted.
 - **Read-only.** No writes to the DAS.
 - **DAS health:** `minute_seq` increments once per completed minute; a jump of more than
   one is logged and counted. `heartbeat` proves the DAS is alive.
-- **Range check:** values outside the site's `min`/`max` are stored as faulty (`F`, blank).
+- **Range check:** 1-minute values outside the channel's `range_min`/`range_max` are stored
+  as faulty (`F`, blank).
+- **Disk buffer:** every reading is written to `BUFFER_DIR/<site_id>.jsonl` (default
+  `.runtime/buffer`) before the database step and removed only after the database commits.
+  While the database is down, readings wait there (also across a collector restart);
+  readings older than `BUFFER_MAX_DAYS` (default 7) are dropped with a warning. Page 3 shows
+  how many are waiting.
+- **Refused readings:** a start time in the future (more than 5 minutes) or not on its
+  period boundary is not stored; it is logged (and kept in `rejected_readings` with
+  migration 003).
+
+### Kinds of DAS
+
+Set in onboarding Step 7 (device row) or in the device file; leaving them out means today's
+behaviour (DAS 1-min + 15-min averages, status codes, Unix seconds).
+
+| Option | Values |
+|---|---|
+| `das_type` (device) | `das_averages` DAS publishes 1-min (+15-min, +1-hour) values · `instant` live values only, the collector averages polls per minute (75 % of the polls a minute should have) and does not store the polls · `period_15m` only 15-min values · `period_1h` only 1-hour values (onboarding: enter them in the block_* columns) |
+| `status_type` | `code` (status_map) · `bits` with `status_bits`, e.g. `3:F,5:C,6:M,0:U`: first set bit in this order wins; when the U bit is not set the value is F · `none` |
+| `ts_format` | `unix` · `unix_ms` · `datetime6` (6 registers Y M D h m s, local time) · `none` (no time register: the collector's clock dates the last completed period) |
+
+Register addresses always come from the vendor's register map (Step 7); they are never
+guessed. A channel whose fields are more than 125 registers apart is read in several
+requests. Hourly values (made by the collector) are valid with 3 of 4 valid 15-minute
+blocks (`hour.min_valid_blocks` in `config/data_rules.yaml`). O2 correction is the DAS's
+job; values are stored as sent. Reports show "Not available" for a view finer than the DAS
+sends. The general simulator copies the site's kind of DAS (`simulation.das_mode`,
+`simulation.status_encoding` in its plant file).
 - **Missing minutes:** gaps between observed minutes are filled with `F` rows (up to one
   day per gap) so capture percentages stay honest.
 
@@ -333,6 +370,17 @@ Tables (all measurement tables are keyed by `site_id` + `station_id`):
 - `collector_health` — per collector: last cycle, last ok, heartbeat, minute sequence,
   missed minutes, faulty channels.
 - `upload_log` — portal submission state.
+
+Added by `sql/migrations/003_env20_collector.sql` (additive; apply with
+`python -m tools.migrate_db`; the collector works without it and says so in its log):
+
+- `das_value`, `source` (`das` / `collector`), `sequence`, `raw_status`, `received_at` on
+  `minute_values` and `das_block_values`: the DAS's own number is kept for every flag;
+  a collector-made value never replaces a DAS value.
+- `hourly_values` — 1-hour values (from the DAS, or made by the collector: 3 of 4 blocks).
+- `ingestion_gaps` — each run of missing values with its cause (`collector_down` or
+  `not_read`).
+- `rejected_readings` — readings refused, with the reason and the reading.
 
 Views:
 
@@ -383,10 +431,20 @@ the payload without sending.
 ## Known limitations
 
 - **Gaps while the collector is down.** Modbus exposes only current values. Missed minutes
-  become `F` rows; there is no historical backfill unless the DAS keeps its own history.
+  become `F` rows (and, with migration 003, an `ingestion_gaps` row with the cause); there
+  is no historical backfill unless the DAS keeps its own history. A database outage loses
+  nothing: readings wait in the disk buffer.
 - **One TCP client.** Many real DAS units accept one Modbus TCP client at a time; stop the
   receiver UI while diagnosing if it competes with the collector.
-- **Status codes are fixed.** The six codes (U, C, Z, M, D, F) are enforced by the database.
+- **Status codes are fixed.** The six flags (U, C, Z, M, D, F) are enforced by the database;
+  a DAS's own codes or bits are translated to them (`status_map` / `status_bits`) and, with
+  migration 003, the register as read is kept in `raw_status`.
+- **1-hour-only DAS:** the dashboard tabs (Period report, Year-on-year) are built from
+  15-minute values and say "Not available"; use Reports with "1-hour values".
+- **Instant DAS needs migration 003** for its 15-minute and 1-hour values (without it only
+  the collector-made 1-minute values are stored).
+- **Collector clock (`ts_format: none`)** dates a value to the last completed period by our
+  clock; use it only when the DAS has no time register.
 - **No O2 normalisation.** The DAS is expected to send O2-normalised values where the limit
   needs them; the collector stores values exactly as the DAS sends them. The simulator does
   not normalise either.

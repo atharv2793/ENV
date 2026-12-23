@@ -11,6 +11,9 @@ DROP VIEW IF EXISTS v_halfhour_capture;
 DROP VIEW IF EXISTS v_minute_labeled;
 
 -- Tables
+DROP TABLE IF EXISTS rejected_readings;
+DROP TABLE IF EXISTS ingestion_gaps;
+DROP TABLE IF EXISTS hourly_values;
 DROP TABLE IF EXISTS upload_log;
 DROP TABLE IF EXISTS collector_health;
 DROP TABLE IF EXISTS station_metadata;
@@ -60,6 +63,12 @@ CREATE TABLE minute_values (
     expected_samples SMALLINT         NOT NULL,
     status_code      CHAR(1)          NOT NULL CHECK (status_code IN ('U', 'C', 'Z', 'M', 'D', 'F')),
     computed_at      TIMESTAMPTZ      NOT NULL DEFAULT now(),
+    -- env-20 (same as sql/migrations/003_env20_collector.sql)
+    das_value        DOUBLE PRECISION,
+    source           VARCHAR(12)      NOT NULL DEFAULT 'das',
+    sequence         BIGINT,
+    raw_status       BIGINT,
+    received_at      TIMESTAMPTZ,
     CONSTRAINT uq_minute_value UNIQUE (site_id, station_id, parameter_code, minute_ts),
     CONSTRAINT chk_minute_value_only_valid CHECK (status_code = 'U' OR value IS NULL)
 );
@@ -78,6 +87,12 @@ CREATE TABLE das_block_values (
     value           DOUBLE PRECISION NULL,
     status_code     CHAR(1)          NOT NULL CHECK (status_code IN ('U', 'C', 'Z', 'M', 'D', 'F')),
     computed_at     TIMESTAMPTZ      NOT NULL DEFAULT now(),
+    -- env-20 (same as sql/migrations/003_env20_collector.sql)
+    das_value       DOUBLE PRECISION,
+    source          VARCHAR(12)      NOT NULL DEFAULT 'das',
+    sequence        BIGINT,
+    raw_status      BIGINT,
+    received_at     TIMESTAMPTZ,
     CONSTRAINT uq_das_block UNIQUE (site_id, station_id, parameter_code, block_start),
     CONSTRAINT chk_das_block_value CHECK (status_code = 'U' OR value IS NULL)
 );
@@ -234,6 +249,68 @@ LEFT JOIN block_15min_readings b
       AND b.station_id     = d.station_id
       AND b.parameter_code = d.parameter_code
       AND b.block_start    = d.block_start;
+
+-- ---------------------------------------------------------------- hourly values
+-- From a DAS that publishes 1-hour averages (source 'das'), or made by the collector from
+-- 15-minute blocks (source 'collector': valid with at least 3 of 4 valid blocks).
+CREATE TABLE hourly_values (
+    id              BIGSERIAL PRIMARY KEY,
+    site_id         VARCHAR(40)      NOT NULL,
+    station_id      VARCHAR(40)      NOT NULL,
+    station_type    VARCHAR(10)      NOT NULL,
+    parameter_code  VARCHAR(15)      NOT NULL,
+    unit            VARCHAR(16)      NOT NULL,
+    hour_start      TIMESTAMPTZ      NOT NULL,
+    hour_end        TIMESTAMPTZ      NOT NULL,
+    value           DOUBLE PRECISION NULL,
+    das_value       DOUBLE PRECISION NULL,
+    status_code     CHAR(1)          NOT NULL CHECK (status_code IN ('U', 'C', 'Z', 'M', 'D', 'F')),
+    valid_blocks    SMALLINT         NULL,
+    total_blocks    SMALLINT         NULL,
+    source          VARCHAR(12)      NOT NULL DEFAULT 'das',
+    sequence        BIGINT           NULL,
+    raw_status      BIGINT           NULL,
+    received_at     TIMESTAMPTZ      NULL,
+    computed_at     TIMESTAMPTZ      NOT NULL DEFAULT now(),
+    CONSTRAINT uq_hourly_value UNIQUE (site_id, station_id, parameter_code, hour_start),
+    CONSTRAINT chk_hourly_value_only_valid CHECK (status_code = 'U' OR value IS NULL)
+);
+CREATE INDEX IF NOT EXISTS idx_hourly_site_ts ON hourly_values (site_id, hour_start);
+
+-- ---------------------------------------------------------------- gaps with a cause
+-- One row per run of missing values, so "why is data missing" has an answer.
+-- cause: 'collector_down' (the gap spans a collector restart) or 'not_read' (the collector
+-- was running but did not get these values from the DAS).
+CREATE TABLE ingestion_gaps (
+    id              BIGSERIAL PRIMARY KEY,
+    site_id         VARCHAR(40)  NOT NULL,
+    station_id      VARCHAR(40)  NOT NULL,
+    parameter_code  VARCHAR(15)  NOT NULL,
+    period          VARCHAR(4)   NOT NULL,
+    gap_start       TIMESTAMPTZ  NOT NULL,
+    gap_end         TIMESTAMPTZ  NOT NULL,
+    missing         INTEGER      NOT NULL,
+    cause           VARCHAR(20)  NOT NULL,
+    detected_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    CONSTRAINT uq_ingestion_gap UNIQUE (site_id, station_id, parameter_code, period, gap_start)
+);
+CREATE INDEX IF NOT EXISTS idx_gaps_site_ts ON ingestion_gaps (site_id, gap_start);
+
+-- ---------------------------------------------------------------- rejected readings
+-- Readings the collector refused to store (time in the future, start not on the period
+-- boundary), kept with the reason instead of silently dropped.
+CREATE TABLE rejected_readings (
+    id              BIGSERIAL PRIMARY KEY,
+    site_id         VARCHAR(40)  NOT NULL,
+    station_id      VARCHAR(40),
+    parameter_code  VARCHAR(15),
+    period          VARCHAR(4),
+    reading_start   TIMESTAMPTZ,
+    reason          TEXT         NOT NULL,
+    payload         JSONB        NOT NULL DEFAULT '{}'::jsonb,
+    rejected_at     TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_rejected_site_ts ON rejected_readings (site_id, rejected_at);
 
 -- Let the gateway user (ocems) read and write everything
 GRANT ALL ON ALL TABLES IN SCHEMA public TO ocems;

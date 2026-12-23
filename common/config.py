@@ -68,6 +68,8 @@ class SimulationConfig:
     outage_seconds: tuple
     calibration_events: tuple
     seed: Optional[int]
+    das_mode: str = "das_averages"      # das_averages | instant | period_15m | period_1h
+    status_encoding: str = "code"       # code | bits
 
 
 @dataclass(frozen=True)
@@ -134,6 +136,8 @@ def load_plant_config(path: str | Path) -> PlantConfig:
         outage_seconds=(int(sim["outage_seconds"][0]), int(sim["outage_seconds"][1])),
         calibration_events=events,
         seed=sim.get("seed"),
+        das_mode=str(sim.get("das_mode", "das_averages")),
+        status_encoding=str(sim.get("status_encoding", "code")),
     )
 
     return PlantConfig(

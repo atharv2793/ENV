@@ -5,16 +5,23 @@
 - publishes one 1-minute value per channel at each minute boundary
 - publishes one 15-minute value per channel at each block boundary,
   computed from its own 1-minute values with the state's block rule
-Only the 1-minute and 15-minute values are exposed over Modbus."""
+Only the 1-minute and 15-minute values are exposed over Modbus (default mode).
+Other modes (common/register_map.py): instant, period_15m, period_1h; status as codes
+or bits.
+The averaging rules are shared with the collector (common/averaging.py).
+
+If minutes are skipped (the computer slept, the process paused) and the next minute is
+in a later block, the unfinished block is published under its own start with the minutes
+it has, and the next block starts empty: minutes are never carried into another block."""
 from __future__ import annotations
 
 import logging
-from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Callable, Optional
 
 from common import register_map as rm
+from common.averaging import block_average, hour_average, minute_average
 from common.config import STATUS_FAULT, STATUS_VALID, PlantConfig
 from common.state_rules import StateRules
 from das_simulator.simulator import RawSample
@@ -28,15 +35,28 @@ class _Sample:
     status: str
 
 
+MODES = ("das_averages", "instant", "period_15m", "period_1h")
+
+
 class DasEngine:
-    def __init__(self, plant: PlantConfig, rules: StateRules, write: Callable[[int, list], None]):
+    def __init__(self, plant: PlantConfig, rules: StateRules, write: Callable[[int, list], None],
+                 mode: str = "das_averages", status_encoding: str = "code"):
+        if mode not in MODES:
+            raise ValueError(f"das mode must be one of {MODES}, got {mode!r}")
+        if status_encoding not in ("code", "bits"):
+            raise ValueError(f"status encoding must be code or bits, got {status_encoding!r}")
         self.plant = plant
         self.rules = rules
+        self.mode = mode
+        self.status_encoding = status_encoding
+        self.block_hist = {ch.index: [] for ch in plant.channels}   # period_1h: blocks this hour
+        self.hist_hour: Optional[datetime] = None
         self.channels = plant.channels
         self._write = write
 
         self.samples = {ch.index: [] for ch in self.channels}        # poll samples in the current minute
         self.minute_hist = {ch.index: [] for ch in self.channels}    # 1-min values in the current block
+        self.hist_block: Optional[datetime] = None                    # start of the block minute_hist is for
         self.current_minute: Optional[datetime] = None
         self.minute_seq = 0
         self.heartbeat = 0
@@ -63,7 +83,11 @@ class DasEngine:
             self.current_minute = minute
 
         for ch in self.channels:
-            self.samples[ch.index].append(self._condition(raw[ch.index]))
+            sample = self._condition(raw[ch.index])
+            self.samples[ch.index].append(sample)
+            if self.mode == "instant":
+                self._publish(ch, rm.MIN_VAL, rm.MIN_STATUS, rm.MIN_TS, sample.value,
+                              sample.status, None)
 
     @staticmethod
     def _condition(s: RawSample) -> _Sample:
@@ -77,20 +101,57 @@ class DasEngine:
     # ---- 1-minute values -------------------------------------------------------
 
     def _minute_average(self, samples: list) -> _Sample:
-        if not samples:
-            return _Sample(None, STATUS_FAULT)
-        valid = [s.value for s in samples if s.status == STATUS_VALID and s.value is not None]
-        if len(valid) / len(samples) >= self.rules.minute_min_valid_fraction:
-            return _Sample(sum(valid) / len(valid), STATUS_VALID)
-        counts = Counter(s.status for s in samples if s.status != STATUS_VALID)
-        status = counts.most_common(1)[0][0] if counts else STATUS_FAULT
-        return _Sample(None, status)
+        value, status = minute_average([(s.value, s.status) for s in samples],
+                                       self.rules.minute_min_valid_fraction)
+        return _Sample(value, status)
+
+    def _block_of(self, minute_ts: datetime) -> datetime:
+        size = self.rules.block_minutes
+        return minute_ts.replace(minute=(minute_ts.minute // size) * size, second=0, microsecond=0)
+
+    def _publish_blocks(self, block_start: datetime) -> None:
+        hour = block_start.replace(minute=0)
+        if self.mode == "period_1h" and self.hist_hour is not None and self.hist_hour != hour:
+            self._publish_hours(self.hist_hour)        # blocks were skipped into a later hour
+        for ch in self.channels:
+            blk = self._block_average(self.minute_hist[ch.index])
+            self.minute_hist[ch.index] = []
+            if self.mode in ("das_averages", "period_15m"):
+                self._publish(ch, rm.BLK_VAL, rm.BLK_STATUS, rm.BLK_TS, blk.value, blk.status,
+                              block_start)
+            elif self.mode == "period_1h":
+                self.block_hist[ch.index].append((blk.value, blk.status))
+        self.hist_block = None
+        if self.mode == "period_1h":
+            self.hist_hour = hour
+            if (block_start.minute + self.rules.block_minutes) % 60 == 0:
+                self._publish_hours(hour)
+
+    def _publish_hours(self, hour_start: datetime) -> None:
+        """period_1h: the hour's value (3 of 4 blocks) in the 15-minute registers."""
+        for ch in self.channels:
+            value, status, _ = hour_average(self.block_hist[ch.index],
+                                            self.rules.hour_min_valid_blocks)
+            self.block_hist[ch.index] = []
+            self._publish(ch, rm.BLK_VAL, rm.BLK_STATUS, rm.BLK_TS, value, status, hour_start)
+        self.hist_hour = None
+        log.info("1-hour values published: hour starting %s", hour_start.strftime("%H:%M"))
 
     def _close_minute(self, minute_ts: datetime) -> None:
+        block = self._block_of(minute_ts)
+        if self.hist_block is not None and self.hist_block != block:
+            # Minutes were skipped into a later block: close the unfinished one first.
+            unfinished = self.hist_block
+            self._publish_blocks(unfinished)
+            log.warning("15-min values published early: block starting %s was unfinished",
+                        unfinished.strftime("%H:%M"))
+        self.hist_block = block
         for ch in self.channels:
             avg = self._minute_average(self.samples[ch.index])
             self.samples[ch.index] = []
-            self._publish(ch, rm.MIN_VAL, rm.MIN_STATUS, rm.MIN_TS, avg.value, avg.status, minute_ts)
+            if self.mode == "das_averages":
+                self._publish(ch, rm.MIN_VAL, rm.MIN_STATUS, rm.MIN_TS, avg.value, avg.status,
+                              minute_ts)
             self.minute_hist[ch.index].append(avg)
 
         self.minute_seq = (self.minute_seq + 1) & 0xFFFF
@@ -100,21 +161,15 @@ class DasEngine:
         # Last minute of a block: publish the 15-minute values
         if (minute_ts.minute + 1) % self.rules.block_minutes == 0:
             block_start = minute_ts - timedelta(minutes=self.rules.block_minutes - 1)
-            for ch in self.channels:
-                blk = self._block_average(self.minute_hist[ch.index])
-                self.minute_hist[ch.index] = []
-                self._publish(ch, rm.BLK_VAL, rm.BLK_STATUS, rm.BLK_TS, blk.value, blk.status, block_start)
+            self._publish_blocks(block_start)
             log.info("15-min values published: block starting %s", block_start.strftime("%H:%M"))
 
     # ---- 15-minute values --------------------------------------------------------
 
     def _block_average(self, hist: list) -> _Sample:
-        valid = [s.value for s in hist if s.status == STATUS_VALID and s.value is not None]
-        if len(valid) >= self.rules.block_min_valid_count:
-            return _Sample(sum(valid) / len(valid), STATUS_VALID)
-        counts = Counter(s.status for s in hist if s.status != STATUS_VALID)
-        status = counts.most_common(1)[0][0] if counts else STATUS_FAULT
-        return _Sample(None, status)
+        value, status = block_average([(s.value, s.status) for s in hist],
+                                      self.rules.block_min_valid_count)
+        return _Sample(value, status)
 
     # ---- register publishing ---------------------------------------------------
 
@@ -123,7 +178,7 @@ class DasEngine:
         base = rm.ch_base(ch.index)
         hi, lo = rm.float_to_regs(value)
         self._write(base + val_off, [hi, lo])
-        self._write(base + status_off, [rm.STATUS_TO_CODE[status]])
+        self._write(base + status_off, [rm.status_word(status, self.status_encoding)])
         t = int(start.timestamp()) if start is not None else 0
         self._write(base + ts_off, list(rm.uint32_to_regs(t)))
 

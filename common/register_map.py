@@ -13,6 +13,13 @@ Global registers:
   9001  minute sequence (changes every minute)
   9002  channel count
 Units: 8 ASCII characters per channel, starting at UNIT_BASE.
+
+Other simulated DAS types (plant simulation.das_mode) reuse these registers:
+  instant     +0..+2 hold the live value and its status (time 0); nothing else
+  period_15m  only the 15-minute registers
+  period_1h   1-hour values in the 15-minute registers (+5..+9)
+With simulation.status_encoding: bits the status registers hold bits (SIM_STATUS_BITS)
+instead of codes.
 """
 import struct
 
@@ -33,6 +40,18 @@ NAN_BITS = 0x7FC00000
 
 STATUS_TO_CODE = {"U": 0, "C": 1, "M": 2, "F": 3, "Z": 4, "D": 5}
 CODE_TO_STATUS = {v: k for k, v in STATUS_TO_CODE.items()}
+# Status bits (like a Fuji-type DAHS): bit 0 = valid; one problem bit per flag.
+SIM_STATUS_BITS = {"U": 0, "F": 3, "D": 4, "C": 5, "M": 6, "Z": 7}
+# Priority list for a device file: first set bit wins; bit 0 (U) must be set otherwise.
+SIM_STATUS_BITS_PRIORITY = [{"bit": SIM_STATUS_BITS[f], "flag": f} for f in "FDCMZ"] + [
+    {"bit": 0, "flag": "U"}]
+
+
+def status_word(status: str, encoding: str = "code") -> int:
+    """The status register value for a flag: a code, or one bit."""
+    if encoding == "bits":
+        return 1 << SIM_STATUS_BITS[status]
+    return STATUS_TO_CODE[status]
 
 
 def register_count(n_channels: int) -> int:

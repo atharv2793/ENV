@@ -22,7 +22,30 @@ legacy - device.tags lists every register explicitly and each channel names its
 
 Either way a channel is read with ONE Modbus request: the registers it needs are
 contiguous, so the span is computed here and the reader never reads a value and
-its timestamp in separate transactions.
+its timestamp in separate transactions. Only when a channel's fields are more than 125
+registers apart is it read in several requests (Channel.spans).
+
+Options for other DAS types (all optional; leaving them out means today's behaviour):
+
+    device:
+      das_type: das_averages | instant | period_15m | period_1h
+          das_averages  1-min values (+ optional 15-min, 1-hour) published by the DAS
+          instant       a live value; the collector makes the 1-min average
+          period_15m    only 15-min values (block_* fields)
+          period_1h     only 1-hour values (hour_* fields)
+      layout:
+        status_type: code | bits | none        code = status_map; bits = status_bits
+        status_bits: [{bit: 3, flag: F}, {bit: 5, flag: C}, {bit: 0, flag: U}]
+                                               first set bit in this order wins; when a
+                                               U bit is listed and is not set: F
+        ts_format: unix | unix_ms | datetime6 | none
+                                               datetime6 = 6 registers Y M D h m s (local);
+                                               none = no time register: the collector's
+                                               clock dates the last completed period
+        fields: {..., hour_value: .., hour_status: .., hour_ts: ..}
+
+Legacy tags take status_type / status_bits / ts_format per tag and channels may name
+`hour` and `hour_ts` tags.
 """
 from __future__ import annotations
 
@@ -56,7 +79,22 @@ VALID_CONNECTIONS = {"tcp", "rtu"}
 VALID_STATION_TYPES = {"STACK", "EFFLUENT"}
 VALID_FLAG_CODES = set("UCZMDF")
 MAX_SPAN = 125          # Modbus limit for one read
-CHANNEL_TAG_FIELDS = ("minute", "minute_ts", "block", "block_ts")
+CHANNEL_TAG_FIELDS = ("minute", "minute_ts", "block", "block_ts", "hour", "hour_ts")
+
+DAS_AVERAGES, DAS_INSTANT, DAS_PERIOD_15M, DAS_PERIOD_1H = (
+    "das_averages", "instant", "period_15m", "period_1h")
+VALID_DAS_TYPES = (DAS_AVERAGES, DAS_INSTANT, DAS_PERIOD_15M, DAS_PERIOD_1H)
+VALID_STATUS_TYPES = ("code", "bits", "none")
+VALID_TS_FORMATS = ("unix", "unix_ms", "datetime6", "none")
+DATETIME6_REGS = 6
+# The fields each DAS type must have: (value field, time field). The time field is not
+# needed when ts_format is none (the collector's clock dates the value).
+REQUIRED_FIELDS = {
+    DAS_AVERAGES: ("minute", "minute_ts"),
+    DAS_INSTANT: ("minute", None),
+    DAS_PERIOD_15M: ("block", "block_ts"),
+    DAS_PERIOD_1H: ("hour", "hour_ts"),
+}
 
 
 @dataclass(frozen=True)
@@ -96,6 +134,9 @@ class DeviceTag:
     max_val: Optional[float]
     register: str = "holding"
     null_value: Optional[float] = None
+    status_type: str = "code"       # code (status_map) | bits (status_bits) | none
+    status_bits: tuple = ()         # ((bit, flag), ...) in priority order
+    ts_format: str = "unix"         # for time tags: unix | unix_ms | datetime6
 
 
 @dataclass(frozen=True)
@@ -105,8 +146,8 @@ class Channel:
     parameter: str
     unit: str
     index: int
-    minute: DeviceTag
-    minute_ts: DeviceTag
+    minute: Optional[DeviceTag]     # always set for das_averages and instant
+    minute_ts: Optional[DeviceTag]  # always set for das_averages unless clock is collector
     block: Optional[DeviceTag]
     block_ts: Optional[DeviceTag]
     span_start: int
@@ -116,6 +157,10 @@ class Channel:
     process: str = ""
     min_val: Optional[float] = None
     max_val: Optional[float] = None
+    hour: Optional[DeviceTag] = None
+    hour_ts: Optional[DeviceTag] = None
+    spans: tuple = ()               # ((start, count), ...) when one read cannot cover it
+    clock: str = "das"              # das: time registers; collector: our clock (ts_format none)
 
 
 @dataclass(frozen=True)
@@ -139,6 +184,7 @@ class SiteProfile:
     district: str = ""
     state_name: str = ""
     conditions: dict = field(default_factory=dict)
+    das_type: str = DAS_AVERAGES
 
 
 # ---- small parsing helpers -------------------------------------------------
@@ -182,6 +228,51 @@ def _protocol(address, address_base: int) -> int:
 
 def _opt_float(value) -> Optional[float]:
     return None if value is None else float(value)
+
+
+def _choice(value, valid: tuple, default: str, name: str) -> str:
+    text = str(value if value not in (None, "") else default).strip().lower()
+    if text not in valid:
+        raise ValueError(f"{name} must be one of {list(valid)}, got {text!r}")
+    return text
+
+
+def _status_bits(raw) -> tuple:
+    """[{bit: 3, flag: F}, ...] or {3: F, ...} -> ((3, 'F'), ...), order kept."""
+    if not raw:
+        return ()
+    items = raw.items() if isinstance(raw, dict) else [(x["bit"], x["flag"]) for x in raw]
+    out, seen = [], set()
+    for bit, flag in items:
+        bit, flag = int(bit), str(flag).strip().upper()
+        if not 0 <= bit <= 31:
+            raise ValueError(f"status_bits: bit {bit} must be 0-31")
+        if flag not in VALID_FLAG_CODES:
+            raise ValueError(f"status_bits: unknown flag {flag!r} for bit {bit}")
+        if bit in seen:
+            raise ValueError(f"status_bits: bit {bit} listed twice")
+        seen.add(bit)
+        out.append((bit, flag))
+    return tuple(out)
+
+
+def _status_options(raw: dict) -> dict:
+    """status_type / status_bits from a layout or tag dict; checks they fit together."""
+    bits = _status_bits(raw.get("status_bits"))
+    status_type = _choice(raw.get("status_type"), VALID_STATUS_TYPES,
+                          "bits" if bits else "code", "status_type")
+    if status_type == "bits" and not bits:
+        raise ValueError("status_type bits needs status_bits")
+    return {"status_type": status_type, "status_bits": bits}
+
+
+def _required(das_type: str, refs: dict, clock: str, label: str) -> None:
+    value_field, ts_field = REQUIRED_FIELDS[das_type]
+    if refs.get(value_field) is None:
+        raise ValueError(f"{label}: das_type {das_type} needs a '{value_field}' value register")
+    if ts_field and clock == "das" and refs.get(ts_field) is None:
+        raise ValueError(f"{label}: das_type {das_type} needs a '{ts_field}' time register "
+                         "(or ts_format: none to date values by the collector's clock)")
 
 
 def _status_map(raw) -> dict:
@@ -229,7 +320,12 @@ def _polling(p: dict) -> Polling:
 # ---- channel span ----------------------------------------------------------
 
 def _span(tags: list) -> tuple:
-    """Smallest contiguous register range that covers every field of a channel."""
+    """Smallest contiguous register range that covers every field of a channel.
+
+    Returns (start, count, spans). spans is empty when one read covers it (the normal
+    case); otherwise it lists the reads, each at most MAX_SPAN registers and each holding
+    whole fields.
+    """
     ranges = []
     for tag in tags:
         if tag is None:
@@ -241,11 +337,15 @@ def _span(tags: list) -> tuple:
         raise ValueError("channel has no readable registers")
     start = min(a for a, _ in ranges)
     end = max(b for _, b in ranges)
-    if end - start > MAX_SPAN:
-        raise ValueError(
-            f"channel needs {end - start} contiguous registers, above the Modbus limit of {MAX_SPAN}; "
-            "spread the fields closer together or use a separate device for this channel")
-    return start, end - start
+    if end - start <= MAX_SPAN:
+        return start, end - start, ()
+    chunks = []
+    for a, b in sorted(ranges):
+        if chunks and b - chunks[-1][0] <= MAX_SPAN:
+            chunks[-1][1] = max(chunks[-1][1], b)
+        else:
+            chunks.append([a, b])
+    return start, end - start, tuple((a, b - a) for a, b in chunks)
 
 
 def _channel_register(tags: list) -> str:
@@ -262,10 +362,13 @@ def _device_tag(t: dict, default_register: str = "holding", address_base: int = 
     datatype = _datatype(t.get("datatype"), "float32")
     word_order = _word_order(t.get("word_order"), "ABCD")
     status_map = _status_map(t.get("status_map"))
+    status = _status_options(t)
+    ts_format = _choice(t.get("ts_format"), VALID_TS_FORMATS[:3], "unix", "ts_format")
+    count = DATETIME6_REGS if ts_format == "datetime6" else DATATYPE_REGS[datatype]
     return DeviceTag(
         key=key,
         address=_protocol(t["address"], address_base),
-        count=int(t.get("count", DATATYPE_REGS[datatype])),
+        count=int(t.get("count", count)),
         datatype=datatype,
         word_order=word_order,
         scale=float(t.get("scale", 1.0)),
@@ -280,11 +383,13 @@ def _device_tag(t: dict, default_register: str = "holding", address_base: int = 
         max_val=_opt_float(t.get("range_max")),
         register=_register_type(t.get("register"), default_register),
         null_value=_opt_float(t.get("null_value")),
+        ts_format=ts_format,
+        **status,
     )
 
 
 def _channels_from_tags(site_raw: dict, device_raw: dict, device_name: str,
-                        conn: Connection) -> list:
+                        conn: Connection, das_type: str = DAS_AVERAGES) -> list:
     tags: dict = {}
     for t in device_raw.get("tags") or []:
         tag = _device_tag(t, conn.register, conn.address_base)
@@ -303,7 +408,8 @@ def _channels_from_tags(site_raw: dict, device_raw: dict, device_name: str,
             raise ValueError(f"duplicate channel for {station} {parameter}")
         seen.add((station, parameter))
 
-        if "minute" not in c or "minute_ts" not in c:
+        clock = "collector" if str(c.get("ts_format", "")).lower() == "none" else "das"
+        if das_type == DAS_AVERAGES and clock == "das" and ("minute" not in c or "minute_ts" not in c):
             raise ValueError(f"{station} {parameter}: missing 'minute' or 'minute_ts'")
 
         refs = {}
@@ -318,10 +424,14 @@ def _channels_from_tags(site_raw: dict, device_raw: dict, device_name: str,
 
         if refs["block"] is None and refs["block_ts"] is not None:
             raise ValueError(f"{station} {parameter}: block_ts needs a block")
+        if refs["hour"] is None and refs["hour_ts"] is not None:
+            raise ValueError(f"{station} {parameter}: hour_ts needs an hour")
+        _required(das_type, refs, clock, f"{station} {parameter}")
 
-        fields = [refs["minute"], refs["minute_ts"], refs["block"], refs["block_ts"]]
-        start, count = _span(fields)
-        lo, hi = refs["minute"].min_val, refs["minute"].max_val   # instrument range (range_min/max)
+        fields = [refs[name] for name in CHANNEL_TAG_FIELDS]
+        start, count, spans = _span(fields)
+        ranged = next(t for t in (refs["minute"], refs["block"], refs["hour"]) if t is not None)
+        lo, hi = ranged.min_val, ranged.max_val   # instrument range (range_min/max)
         channels.append(Channel(
             station_id=station,
             station_type=station_type,
@@ -339,6 +449,10 @@ def _channels_from_tags(site_raw: dict, device_raw: dict, device_name: str,
             process=str(c.get("process", "")),
             min_val=lo,
             max_val=hi,
+            hour=refs["hour"],
+            hour_ts=refs["hour_ts"],
+            spans=spans,
+            clock=clock,
         ))
     if not channels:
         raise ValueError("site file has no channels")
@@ -347,13 +461,24 @@ def _channels_from_tags(site_raw: dict, device_raw: dict, device_name: str,
 
 # ---- layout (profile_version 2) -------------------------------------------
 
-def _channels_from_layout(site_raw: dict, device_raw: dict, conn: Connection) -> list:
+def _channels_from_layout(site_raw: dict, device_raw: dict, conn: Connection,
+                          das_type: str = DAS_AVERAGES) -> list:
     d = device_raw.get("device") or {}
     layout = d.get("layout") or {}
     fields = {str(k): int(v) for k, v in (layout.get("fields") or {}).items()}
-    for required in ("minute_value", "minute_ts"):
-        if required not in fields:
-            raise ValueError(f"layout.fields must include '{required}'")
+    status = _status_options(layout)
+    ts_format = _choice(layout.get("ts_format"), VALID_TS_FORMATS, "unix", "ts_format")
+    clock = "collector" if ts_format == "none" else "das"
+    if status["status_type"] == "none":
+        fields = {k: v for k, v in fields.items() if not k.endswith("_status")}
+    if clock == "collector":
+        fields = {k: v for k, v in fields.items() if not k.endswith("_ts")}
+    value_field, ts_field = REQUIRED_FIELDS[das_type]
+    if f"{value_field}_value" not in fields:
+        raise ValueError(f"layout.fields must include '{value_field}_value' (das_type {das_type})")
+    if ts_field and clock == "das" and ts_field not in fields:
+        raise ValueError(f"layout.fields must include '{ts_field}' (das_type {das_type}), "
+                         "or set ts_format: none")
 
     base = int(layout.get("base", 0))
     stride = int(layout["stride"])
@@ -361,21 +486,18 @@ def _channels_from_layout(site_raw: dict, device_raw: dict, conn: Connection) ->
         raise ValueError(f"layout.stride must be positive, got {stride}")
     value_dt = _datatype(layout.get("value_datatype"), "float32")
     value_wo = _word_order(layout.get("value_word_order"), "ABCD")
-    ts_dt = _datatype(layout.get("ts_datatype"), "uint32")
+    ts_dt = _datatype(layout.get("ts_datatype"), "int64" if ts_format == "unix_ms" else "uint32")
     ts_wo = _word_order(layout.get("ts_word_order"), "ABCD")
     status_map = _status_map(layout.get("status_map"))
     register = _register_type(layout.get("register") or d.get("register"), conn.register)
     layout_scale = float(layout.get("scale", 1.0))
     layout_offset = float(layout.get("offset", 0.0))
 
-    field_sizes = {
-        "minute_value": DATATYPE_REGS[value_dt],
-        "minute_status": 1,
-        "minute_ts": DATATYPE_REGS[ts_dt],
-        "block_value": DATATYPE_REGS[value_dt],
-        "block_status": 1,
-        "block_ts": DATATYPE_REGS[ts_dt],
-    }
+    ts_regs = DATETIME6_REGS if ts_format == "datetime6" else DATATYPE_REGS[ts_dt]
+    field_sizes = {}
+    for period in ("minute", "block", "hour"):
+        field_sizes.update({f"{period}_value": DATATYPE_REGS[value_dt],
+                            f"{period}_status": 1, f"{period}_ts": ts_regs})
     for name, offset in fields.items():
         if name not in field_sizes:
             raise ValueError(f"layout.fields has unknown field '{name}'")
@@ -389,7 +511,7 @@ def _channels_from_layout(site_raw: dict, device_raw: dict, conn: Connection) ->
         return DeviceTag(
             key=f"ch{index + 1:02d}_{suffix}",
             address=_protocol(ch_base + fields[field_name], conn.address_base),
-            count=DATATYPE_REGS[datatype],
+            count=field_sizes[field_name],
             datatype=datatype,
             word_order=word_order,
             scale=scale,
@@ -399,7 +521,27 @@ def _channels_from_layout(site_raw: dict, device_raw: dict, conn: Connection) ->
             min_val=None,
             max_val=None,
             register=register,
+            ts_format=ts_format if field_name.endswith("_ts") else "unix",
+            **status,
         )
+
+    def period_tags(period: str, ch_base: int, scale: float, offset: float, index: int,
+                    lo, hi, suffix: str) -> tuple:
+        """(value tag, time tag) for minute / block / hour, or (None, None)."""
+        if f"{period}_value" not in fields:
+            return None, None
+        value = tag(ch_base, f"{period}_value", value_dt, value_wo, scale, offset, index, suffix)
+        value = replace(
+            value,
+            status_address=(_protocol(ch_base + fields[f"{period}_status"], conn.address_base)
+                            if f"{period}_status" in fields else None),
+            status_map=status_map,
+            min_val=lo,
+            max_val=hi,
+        )
+        ts = (tag(ch_base, f"{period}_ts", ts_dt, ts_wo, 1.0, 0.0, index, f"{suffix}_ts")
+              if f"{period}_ts" in fields else None)
+        return value, ts
 
     channels, seen, seen_index = [], set(), set()
     for i, c in enumerate(site_raw.get("channels") or []):
@@ -423,33 +565,12 @@ def _channels_from_layout(site_raw: dict, device_raw: dict, conn: Connection) ->
         # come from the regulatory catalogue and never feed the fault check.
         lo, hi = _opt_float(c.get("range_min")), _opt_float(c.get("range_max"))
 
-        minute = tag(ch_base, "minute_value", value_dt, value_wo, scale, offset, index, "min")
-        minute = replace(
-            minute,
-            status_address=(_protocol(ch_base + fields["minute_status"], conn.address_base)
-                            if "minute_status" in fields else None),
-            status_map=status_map,
-            min_val=lo,
-            max_val=hi,
-        )
-        minute_ts = tag(ch_base, "minute_ts", ts_dt, ts_wo, 1.0, 0.0, index, "min_ts")
+        minute, minute_ts = period_tags("minute", ch_base, scale, offset, index, lo, hi, "min")
+        block, block_ts = period_tags("block", ch_base, scale, offset, index, lo, hi, "blk")
+        hour, hour_ts = period_tags("hour", ch_base, scale, offset, index, lo, hi, "hr")
 
-        block = block_ts = None
-        if "block_value" in fields:
-            block = tag(ch_base, "block_value", value_dt, value_wo, scale, offset, index, "blk")
-            block = replace(
-                block,
-                status_address=(_protocol(ch_base + fields["block_status"], conn.address_base)
-                                if "block_status" in fields else None),
-                status_map=status_map,
-                min_val=lo,
-                max_val=hi,
-            )
-            if "block_ts" in fields:
-                block_ts = tag(ch_base, "block_ts", ts_dt, ts_wo, 1.0, 0.0, index, "blk_ts")
-
-        all_fields = [minute, minute_ts, block, block_ts]
-        start, count = _span(all_fields)
+        all_fields = [minute, minute_ts, block, block_ts, hour, hour_ts]
+        start, count, spans = _span(all_fields)
         channels.append(Channel(
             station_id=station,
             station_type=station_type,
@@ -467,6 +588,10 @@ def _channels_from_layout(site_raw: dict, device_raw: dict, conn: Connection) ->
             process=str(c.get("process", "")),
             min_val=lo,
             max_val=hi,
+            hour=hour,
+            hour_ts=hour_ts,
+            spans=spans,
+            clock=clock,
         ))
     if not channels:
         raise ValueError("site file has no channels")
@@ -542,11 +667,12 @@ def load_site_profile(site_path) -> SiteProfile:
     conn = _connection(d.get("connection"), site_raw.get("connection"))
 
     version = int(device_raw.get("profile_version", 1))
+    das_type = _choice(d.get("das_type"), VALID_DAS_TYPES, DAS_AVERAGES, "das_type")
     if "layout" in d:
-        channels = _channels_from_layout(site_raw, device_raw, conn)
+        channels = _channels_from_layout(site_raw, device_raw, conn, das_type)
         version = max(version, 2)
     else:
-        channels = _channels_from_tags(site_raw, device_raw, device_name, conn)
+        channels = _channels_from_tags(site_raw, device_raw, device_name, conn, das_type)
 
     registers = {}
     for key, value in (d.get("registers") or {}).items():
@@ -571,4 +697,5 @@ def load_site_profile(site_path) -> SiteProfile:
         district=str(s.get("district", "") or ""),
         state_name=str(s.get("state_name", "") or ""),
         conditions=dict(s.get("conditions") or {}) if isinstance(s.get("conditions"), dict) else {},
+        das_type=das_type,
     )

@@ -27,6 +27,21 @@ class LiveCheck:
     das: dict = field(default_factory=dict)
 
 
+# What each kind of DAS publishes: (label, ChannelReading field prefix).
+MAIN_PERIOD = {"das_averages": ("1-minute value", "minute"), "instant": ("live value", "minute"),
+               "period_15m": ("15-minute value", "block"), "period_1h": ("1-hour value", "hour")}
+
+
+def main_period(profile) -> tuple:
+    return MAIN_PERIOD.get(getattr(profile, "das_type", "das_averages"), MAIN_PERIOD["das_averages"])
+
+
+def main_value(r: ChannelReading, prefix: str) -> tuple:
+    """(value, flag, start) of the period this DAS publishes."""
+    return (getattr(r, f"{prefix}_value"), getattr(r, f"{prefix}_status") or "F",
+            getattr(r, f"{prefix}_start"))
+
+
 def validate_profile(profile: SiteProfile) -> list:
     """Offline structural validation. Returns a list of error strings."""
     errors: list = []
@@ -72,28 +87,39 @@ def validate_profile(profile: SiteProfile) -> list:
             errors.append(f"{label}: duplicate channel index {ch.index}")
         seen_index.add(ch.index)
 
-        if ch.minute.datatype not in DATATYPE_REGS:
-            errors.append(f"{label}: unsupported minute datatype {ch.minute.datatype}")
-        if ch.minute.scale == 0:
-            errors.append(f"{label}: minute scale cannot be 0")
+        main = next((t for t in (ch.minute, ch.block, ch.hour) if t is not None), None)
+        if main is None:
+            errors.append(f"{label}: channel has no value register")
+            continue
+        if main.datatype not in DATATYPE_REGS:
+            errors.append(f"{label}: unsupported value datatype {main.datatype}")
+        if main.scale == 0:
+            errors.append(f"{label}: value scale cannot be 0")
         if ch.min_val is not None and ch.max_val is not None and ch.min_val > ch.max_val:
             errors.append(f"{label}: min {ch.min_val} is greater than max {ch.max_val}")
         if ch.span_count <= 0:
             errors.append(f"{label}: channel has an empty read span")
         if ch.block is None and ch.block_ts is not None:
             errors.append(f"{label}: block_ts needs a block value register")
-        if ch.minute.address < 0 or ch.minute_ts.address < 0:
+        tags = [t for t in (ch.minute, ch.minute_ts, ch.block, ch.block_ts, ch.hour, ch.hour_ts)
+                if t is not None]
+        if any(t.address < 0 for t in tags):
             errors.append(f"{label}: negative register address")
-        if ch.minute.status_address is not None and not ch.minute.status_map:
-            errors.append(f"{label}: minute status register has no status_map")
-        if ch.block is not None and ch.block.status_address is not None and not ch.block.status_map:
-            errors.append(f"{label}: block status register has no status_map")
+        for name, tag in (("minute", ch.minute), ("block", ch.block), ("hour", ch.hour)):
+            if tag is not None and tag.status_address is not None and tag.status_type == "code" \
+                    and not tag.status_map:
+                errors.append(f"{label}: {name} status register has no status_map")
 
     return errors
 
 
-def validate_live(profile: SiteProfile) -> LiveCheck:
-    """Read-only test against the DAS. Fails on connection/read failures or zero usable data."""
+def validate_live(profile: SiteProfile, fresh_simulator: bool = False) -> LiveCheck:
+    """Read-only test against the DAS. Fails on connection/read failures or zero usable data.
+
+    Judged by what this kind of DAS publishes (1-minute, live, 15-minute or 1-hour value).
+    fresh_simulator: a temporary simulator that has just started cannot have finished a
+    15-minute or 1-hour period, so for those types a clean register read passes."""
+    label_main, prefix = main_period(profile)
     source = ModbusSource(profile)
     try:
         try:
@@ -109,18 +135,27 @@ def validate_live(profile: SiteProfile) -> LiveCheck:
     if not readings:
         return LiveCheck(False, ["read returned no channels"])
 
+    waiting = fresh_simulator and prefix in ("block", "hour")
     for r, ch in zip(readings, profile.channels):
         label = f"{ch.station_id} {ch.parameter}"
+        value, flag, start = main_value(r, prefix)
         if r.error and "channel read failed" in r.error:
             errors.append(f"{label}: {r.error}")
-        elif r.minute_status == "F":
-            warnings.append(f"{label}: no usable 1-minute value ({r.error or 'status F'})")
-        elif r.minute_status != "U":
-            warnings.append(f"{label}: current 1-minute flag is {r.minute_status}")
+        elif waiting and start is None:
+            continue
+        elif flag == "F":
+            warnings.append(f"{label}: no usable {label_main} ({r.error or 'status F'})")
+        elif flag != "U":
+            warnings.append(f"{label}: current {label_main} flag is {flag}")
 
-    if sum(1 for r in readings if r.minute_status == "U") == 0:
-        errors.append("no channel has a usable 1-minute value; check addresses, datatype, "
-                      "word order, status map, timestamps and plausible range")
+    usable = sum(1 for r in readings if main_value(r, prefix)[1] == "U")
+    if waiting and not errors and all(main_value(r, prefix)[2] is None for r in readings):
+        warnings.append(f"Registers were read, but the simulator has not finished its first "
+                        f"{label_main.split(' ')[0]} period yet, so no {label_main} exists to check. "
+                        "The real DAS will have published one.")
+    elif usable == 0:
+        errors.append(f"no channel has a usable {label_main}; check addresses, datatype, "
+                      "word order, status map / bits, timestamps and plausible range")
 
     if das.get("errors"):
         # Declared status registers that cannot be read are a configuration mistake.

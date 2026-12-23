@@ -153,6 +153,7 @@ def draft_from_site(site_path, catalogue) -> dict:
             "register": conn.register, "address_base": conn.address_base,
             "interval_s": profile.polling.interval_s, "retries": profile.polling.retries,
             "backoff_s": profile.polling.backoff_s,
+            **_das_options_of(profile),
         }]
     device_id = draft["devices"][0]["device_id"]
     simulated = bool(draft["devices"][0].get("simulated"))
@@ -167,16 +168,20 @@ def draft_from_site(site_path, catalogue) -> dict:
         def doc(tag_addr):
             return None if tag_addr is None else int(tag_addr) + base
 
+        # A 1-hour-only DAS keeps its hour registers in the block_* columns.
+        blk, blk_ts = (ch.hour, ch.hour_ts) if ch.hour is not None else (ch.block, ch.block_ts)
+        main = ch.minute or blk
         channels.append({
             "device_id": device_id, "channel_id": ch_id,
-            "minute_addr": doc(ch.minute.address), "minute_status_addr": doc(ch.minute.status_address),
-            "minute_ts_addr": doc(ch.minute_ts.address),
-            "block_addr": doc(ch.block.address) if ch.block else None,
-            "block_status_addr": doc(ch.block.status_address) if ch.block else None,
-            "block_ts_addr": doc(ch.block_ts.address) if ch.block_ts else None,
-            "datatype": ch.minute.datatype, "word_order": ch.minute.word_order,
-            "status_map": _status_text(ch.minute.status_map) if ch.minute.status_map else "0:U",
-            "scale": ch.minute.scale, "offset": ch.minute.offset,
+            "minute_addr": doc(ch.minute.address) if ch.minute else None,
+            "minute_status_addr": doc(ch.minute.status_address) if ch.minute else None,
+            "minute_ts_addr": doc(ch.minute_ts.address) if ch.minute_ts else None,
+            "block_addr": doc(blk.address) if blk else None,
+            "block_status_addr": doc(blk.status_address) if blk else None,
+            "block_ts_addr": doc(blk_ts.address) if blk_ts else None,
+            "datatype": main.datatype, "word_order": main.word_order,
+            "status_map": _status_text(main.status_map) if main.status_map else "0:U",
+            "scale": main.scale, "offset": main.offset,
             "address_source": "synthetic_simulator" if simulated else "vendor_document",
         })
         mappings.append({"device_id": device_id, "channel_id": ch_id,
@@ -191,6 +196,17 @@ def draft_from_site(site_path, catalogue) -> dict:
                 "or register scan). Compliance assignments must be re-reviewed in Step 6.",
     })
     return normalize_draft(draft)
+
+
+def _das_options_of(profile) -> dict:
+    """The device's DAS options as the onboarding Step 7 device table shows them."""
+    ch = profile.channels[0]
+    value = next(t for t in (ch.minute, ch.block, ch.hour) if t is not None)
+    ts = next((t for t in (ch.minute_ts, ch.block_ts, ch.hour_ts) if t is not None), None)
+    return {"das_type": getattr(profile, "das_type", "das_averages"),
+            "status_type": value.status_type if value.status_address is not None else "code",
+            "status_bits": ",".join(f"{b}:{f}" for b, f in value.status_bits),
+            "ts_format": "none" if ch.clock == "collector" else (ts.ts_format if ts else "unix")}
 
 
 def _device_text(site_path: Path, device_name: str) -> str:

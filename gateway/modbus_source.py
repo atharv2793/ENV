@@ -1,10 +1,15 @@
-"""Reads a DAS that publishes completed 1-minute and 15-minute values over Modbus.
+"""Reads a DAS over Modbus: completed 1-minute / 15-minute / 1-hour values, or a live value.
 
 Read-only. Every channel is fetched with ONE request: the registers a channel
 needs are contiguous, so the value, its status and its timestamp always come
 from the same response. That removes the torn-read window at the minute
 boundary, where a value written just before the rollover could otherwise be
 paired with the new minute's timestamp.
+
+Status registers are read as a code (status_map) or as bits (status_bits); the
+register as read is returned too (raw status). Time registers are Unix seconds, Unix
+milliseconds or six registers Y M D h m s; with no time register (clock "collector")
+the value is dated to the last completed period by our clock.
 
 Never writes to the DAS.
 """
@@ -41,6 +46,13 @@ class ChannelReading:
     block_value: Optional[float]
     block_status: str
     error: Optional[str]
+    # Added for other DAS types; old callers leave them out.
+    hour_start: Optional[datetime] = None
+    hour_value: Optional[float] = None
+    hour_status: str = ""
+    minute_raw_status: Optional[int] = None
+    block_raw_status: Optional[int] = None
+    hour_raw_status: Optional[int] = None
 
 
 # ---- decoding --------------------------------------------------------------
@@ -108,6 +120,43 @@ def decode_integer(regs: list, tag: DeviceTag) -> Optional[int]:
     """Decode a field as a plain integer (timestamps, status codes). No scaling."""
     value = decode_number(regs, tag)
     return None if value is None else int(round(value))
+
+
+def flag_from_bits(word: int, bits: tuple) -> tuple:
+    """(flag, error) for a status word. First set bit in priority order wins; a listed
+    U (valid) bit that is not set means F."""
+    valid_bit = None
+    for bit, flag in bits:
+        if flag == "U":
+            valid_bit = bit
+            continue
+        if word >> bit & 1:
+            return flag, None
+    if valid_bit is not None and not word >> valid_bit & 1:
+        return "F", f"valid bit {valid_bit} not set (status {word:#06x})"
+    return "U", None
+
+
+def decode_time(regs: list, tag: DeviceTag, tz) -> Optional[datetime]:
+    """A time register as a datetime in tz, or None when it holds 0 / no time."""
+    if tag.ts_format == "datetime6":
+        year, month, day, hour, minute, second = (int(x) for x in regs[:6])
+        if not year:
+            return None
+        return datetime(year, month, day, hour, minute, second, tzinfo=tz)
+    stamp = decode_number(regs, tag)
+    if not stamp:
+        return None
+    if tag.ts_format == "unix_ms":
+        stamp = stamp / 1000.0
+    return datetime.fromtimestamp(int(round(stamp)), tz)
+
+
+def last_completed(now: datetime, minutes: int) -> datetime:
+    """Start of the last completed period of `minutes` (clock-aligned) before `now`."""
+    day = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    elapsed = int((now - day).total_seconds() // 60)
+    return day + timedelta(minutes=(elapsed // minutes) * minutes - minutes)
 
 
 def _in_range(tag: DeviceTag, value: float) -> bool:
@@ -181,34 +230,65 @@ class ModbusSource:
 
     def _status(self, ch: Channel, tag: Optional[DeviceTag], regs: list,
                 errors: list, label: str) -> str:
-        if tag is None or tag.status_address is None:
-            return "U"
+        return self._status_raw(ch, tag, regs, errors, label)[0]
+
+    def _status_raw(self, ch: Channel, tag: Optional[DeviceTag], regs: list,
+                    errors: list, label: str) -> tuple:
+        """(flag, register as read)."""
+        if tag is None or tag.status_address is None or tag.status_type == "none":
+            return "U", None
         offset = tag.status_address - ch.span_start
         if offset < 0 or offset >= len(regs):
             errors.append(f"{label}: status register outside the read span")
-            return "F"
+            return "F", None
         code = regs[offset]
+        if tag.status_type == "bits":
+            status, error = flag_from_bits(code, tag.status_bits)
+            if error:
+                errors.append(f"{label}: {error}")
+            return status, code
         status = tag.status_map.get(code)
         if status is None:
             errors.append(f"{label}: unknown status code {code}")
-            return "F"
-        return status
+            return "F", code
+        return status, code
 
     def _start(self, ch: Channel, tag: Optional[DeviceTag], regs: list,
                errors: list, label: str) -> Optional[datetime]:
         if tag is None:
             return None
         try:
-            stamp = decode_integer(self._field(ch, tag, regs), tag)
+            return decode_time(self._field(ch, tag, regs), tag, self.tz)
         except Exception as exc:
             errors.append(f"{label}: {exc}")
             return None
-        return datetime.fromtimestamp(stamp, self.tz) if stamp else None
+
+    def _read_span(self, ch: Channel) -> list:
+        """The channel's registers from span_start, in one read (or several when split)."""
+        if not ch.spans:
+            return self._read_with_retry(ch.span_start, ch.span_count, ch.register)
+        regs = [0] * ch.span_count
+        for start, count in ch.spans:
+            part = self._read_with_retry(start, count, ch.register)
+            regs[start - ch.span_start:start - ch.span_start + count] = part
+        return regs
+
+    def _period(self, ch: Channel, value_tag, ts_tag, regs, errors, label, minutes, now):
+        """(start, value, flag, raw status) for one period's fields, or Nones."""
+        if value_tag is None:
+            return None, None, "", None
+        value = self._value(ch, value_tag, regs, errors, label)
+        flag, raw = self._status_raw(ch, value_tag, regs, errors, label)
+        if ch.clock == "collector":
+            start = last_completed(now, minutes)
+        else:
+            start = self._start(ch, ts_tag, regs, errors, f"{label}_ts")
+        return start, value, flag, raw
 
     def read_channel(self, ch: Channel, now: datetime) -> ChannelReading:
         errors: list = []
         try:
-            regs = self._read_with_retry(ch.span_start, ch.span_count, ch.register)
+            regs = self._read_span(ch)
         except Exception as exc:
             errors.append(f"channel read failed: {exc}")
             return ChannelReading(
@@ -219,12 +299,15 @@ class ModbusSource:
                 error="; ".join(errors),
             )
 
-        m_val = self._value(ch, ch.minute, regs, errors, "minute")
-        m_status = self._status(ch, ch.minute, regs, errors, "minute")
-        m_start = self._start(ch, ch.minute_ts, regs, errors, "minute_ts")
-        b_val = self._value(ch, ch.block, regs, errors, "block")
-        b_status = self._status(ch, ch.block, regs, errors, "block") if ch.block else ""
-        b_start = self._start(ch, ch.block_ts, regs, errors, "block_ts")
+        block_minutes = 15
+        m_start, m_val, m_status, m_raw = self._period(ch, ch.minute, ch.minute_ts, regs,
+                                                       errors, "minute", 1, now)
+        if ch.minute is None:
+            m_status = "F"
+        b_start, b_val, b_status, b_raw = self._period(ch, ch.block, ch.block_ts, regs,
+                                                       errors, "block", block_minutes, now)
+        h_start, h_val, h_status, h_raw = self._period(ch, ch.hour, ch.hour_ts, regs,
+                                                       errors, "hour", 60, now)
 
         if m_status == "U" and m_val is not None and not _in_range(ch.minute, m_val):
             errors.append(f"minute value {m_val:.2f} outside plausible range")
@@ -241,6 +324,8 @@ class ModbusSource:
             minute_start=m_start, minute_value=m_val, minute_status=m_status,
             block_start=b_start, block_value=b_val, block_status=b_status,
             error="; ".join(errors) or None,
+            hour_start=h_start, hour_value=h_val, hour_status=h_status,
+            minute_raw_status=m_raw, block_raw_status=b_raw, hour_raw_status=h_raw,
         )
 
     def read_snapshot(self) -> list:

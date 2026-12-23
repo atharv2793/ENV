@@ -1,0 +1,287 @@
+site:
+  site_id: danone_test_01
+  name: Danone_Hr
+  timezone: Asia/Kolkata
+  device: DAS
+  industries:
+  - FOOD_FRUIT_PROCESSING
+  industry_name: Food and Fruit Processing Industry
+  attributes: {}
+  address: Test Plot 12, Dummy Industrial Area
+  city: Pune
+  district: Pune
+  state_name: Maharashtra
+channels:
+- index: 0
+  station: ETP
+  type: EFFLUENT
+  process: danone_etp
+  parameter: BOD
+  pollutant: BOD
+  unit: mg/L
+  limit_ref:
+  - ETP|FOOD-SOFT-BOD|v1|R1
+- index: 1
+  station: ETP
+  type: EFFLUENT
+  process: danone_etp
+  parameter: TSS
+  pollutant: TSS
+  unit: mg/L
+  limit_ref:
+  - ETP|FOOD-SOFT-TSS|v1|R1
+- index: 2
+  station: ETP
+  type: EFFLUENT
+  process: danone_etp
+  parameter: pH
+  pollutant: pH
+  unit: pH
+  limit_ref:
+  - ETP|FOOD-SOFT-PH|v1|R1
+onboarding:
+  schema_version: 1
+  company:
+    company_id: Danone_01
+    name: 'Danone '
+    identifiers: {}
+  site:
+    geographic_state: Maharashtra
+    identifiers: {}
+    consents: []
+  industry:
+    industry_code: FOOD_FRUIT_PROCESSING
+    industry_name: ''
+    plant_category: SOFT_DRINKS
+    production_capacity: 50.0
+    production_capacity_unit: MT/day
+    commissioning_date: null
+    operating_notes: ''
+  site_attributes: {}
+  process_units:
+  - process_unit_id: ETP_plant
+    name: danone_etp
+    process_category: ETP
+    attributes: {}
+    capacity: null
+    capacity_unit: null
+  monitoring_points:
+  - monitoring_point_id: ETP
+    name: danone_rtp
+    medium: EFFLUENT
+    point_type: outlet
+    process_unit_id: ETP_plant
+    location: west
+    monitoring_method: OCEMS
+    attributes: {}
+    discharge_destination: null
+  devices:
+  - device_id: DAS
+    name: Factory DAS
+    model: ''
+    simulated: true
+    protocol: tcp
+    host: 127.0.0.1
+    port: 5020
+    serial_port: COM1
+    baudrate: 9600
+    parity: N
+    stopbits: 1
+    unit_id: 1
+    timeout_s: 3.0
+    register: holding
+    address_base: 0
+    interval_s: 10.0
+    retries: 3
+    backoff_s: 1.0
+    das_type: das_averages
+    status_type: code
+    status_bits: ''
+    ts_format: unix
+  channel_mappings:
+  - device_id: DAS
+    channel_id: ETP_BOD
+    monitoring_point_id: ETP
+    parameter: BOD
+    unit: mg/L
+  - device_id: DAS
+    channel_id: ETP_TSS
+    monitoring_point_id: ETP
+    parameter: TSS
+    unit: mg/L
+  - device_id: DAS
+    channel_id: ETP_PH
+    monitoring_point_id: ETP
+    parameter: pH
+    unit: pH
+  channels:
+  - device_id: DAS
+    channel_id: ETP_BOD
+    address_source: synthetic_simulator
+  - device_id: DAS
+    channel_id: ETP_TSS
+    address_source: synthetic_simulator
+  - device_id: DAS
+    channel_id: ETP_PH
+    address_source: synthetic_simulator
+  not_monitored: {}
+  site_limits:
+  - monitoring_point_id: ETP
+    parameter: BOD
+    limit_type: max
+    min: null
+    max: 30.0
+    unit: mg/L
+    averaging: ''
+    source: 'E(P) Rules 1986, Schedule I, S.No. 51 (Food and fruit processing), Category
+      A(a) Soft drinks, fruit based/synthetic, more than 0.4 MT/day, bottles and tetrapack:
+      BOD (3 days at 27 C) 30'
+    rule_code: FOOD-SOFT-BOD
+    version_no: 1
+    monitored: true
+  - monitoring_point_id: ETP
+    parameter: OIL_GREASE
+    limit_type: max
+    min: null
+    max: 10.0
+    unit: mg/L
+    averaging: ''
+    source: 'E(P) Rules 1986, Schedule I, S.No. 51 (Food and fruit processing), Category
+      A(a) Soft drinks, fruit based/synthetic, more than 0.4 MT/day, bottles and tetrapack:
+      Oil and grease 10'
+    rule_code: FOOD-SOFT-OG
+    version_no: 1
+    monitored: false
+  - monitoring_point_id: ETP
+    parameter: TSS
+    limit_type: max
+    min: null
+    max: 100.0
+    unit: mg/L
+    averaging: ''
+    source: 'E(P) Rules 1986, Schedule I, S.No. 51 (Food and fruit processing), Category
+      A(a) Soft drinks, fruit based/synthetic, more than 0.4 MT/day, bottles and tetrapack:
+      Suspended solids 100'
+    rule_code: FOOD-SOFT-TSS
+    version_no: 1
+    monitored: true
+  - monitoring_point_id: ETP
+    parameter: pH
+    limit_type: range
+    min: 6.5
+    max: 8.5
+    unit: pH
+    averaging: ''
+    source: 'E(P) Rules 1986, Schedule I, S.No. 51 (Food and fruit processing), Category
+      A(a) Soft drinks, fruit based/synthetic, more than 0.4 MT/day, bottles and tetrapack:
+      pH 6.5-8.5'
+    rule_code: FOOD-SOFT-PH
+    version_no: 1
+    monitored: true
+  custom_parameters: []
+  compliance_assignments:
+  - assignment_id: ETP|FOOD-SOFT-BOD|v1|R1
+    monitoring_point_id: ETP
+    parameter: BOD
+    rule_code: FOOD-SOFT-BOD
+    version_no: 1
+    verification_status: draft
+    authority_level: central_statutory
+    requirement:
+      kind: limit
+      operator: LTE
+      value: 30
+      min: null
+      max: null
+      min_inclusive: true
+      max_inclusive: true
+      unit: mg/L
+      averaging_period: null
+      reference_conditions: {}
+      monitoring_method: null
+      limit_text: ≤ 30 mg/L
+      requirement_type: fixed limit
+    condition_text: production_capacity > 0.4
+    references:
+      clause_ref: null
+      table_ref: 'E(P) Rules 1986, Schedule I, S.No. 51 (Food and fruit processing),
+        Category A(a) Soft drinks, fruit based/synthetic, more than 0.4 MT/day, bottles
+        and tetrapack: BOD (3 days at 27 C) 30'
+      page_ref: null
+      publication_date: null
+      reviewed_by: null
+      reviewed_at: null
+    confirmed_by: onboarding user
+    confirmed_at: '2026-12-23T12:19:13+00:00'
+  - assignment_id: ETP|FOOD-SOFT-TSS|v1|R1
+    monitoring_point_id: ETP
+    parameter: TSS
+    rule_code: FOOD-SOFT-TSS
+    version_no: 1
+    verification_status: draft
+    authority_level: central_statutory
+    requirement:
+      kind: limit
+      operator: LTE
+      value: 100
+      min: null
+      max: null
+      min_inclusive: true
+      max_inclusive: true
+      unit: mg/L
+      averaging_period: null
+      reference_conditions: {}
+      monitoring_method: null
+      limit_text: ≤ 100 mg/L
+      requirement_type: fixed limit
+    condition_text: production_capacity > 0.4
+    references:
+      clause_ref: null
+      table_ref: 'E(P) Rules 1986, Schedule I, S.No. 51 (Food and fruit processing),
+        Category A(a) Soft drinks, fruit based/synthetic, more than 0.4 MT/day, bottles
+        and tetrapack: Suspended solids 100'
+      page_ref: null
+      publication_date: null
+      reviewed_by: null
+      reviewed_at: null
+    confirmed_by: onboarding user
+    confirmed_at: '2026-12-23T12:19:13+00:00'
+  - assignment_id: ETP|FOOD-SOFT-PH|v1|R1
+    monitoring_point_id: ETP
+    parameter: pH
+    rule_code: FOOD-SOFT-PH
+    version_no: 1
+    verification_status: draft
+    authority_level: central_statutory
+    requirement:
+      kind: range
+      operator: null
+      value: null
+      min: 6.5
+      max: 8.5
+      min_inclusive: true
+      max_inclusive: true
+      unit: pH
+      averaging_period: null
+      reference_conditions: {}
+      monitoring_method: null
+      limit_text: '[6.5 – 8.5] pH'
+      requirement_type: fixed range
+    condition_text: production_capacity > 0.4
+    references:
+      clause_ref: null
+      table_ref: 'E(P) Rules 1986, Schedule I, S.No. 51 (Food and fruit processing),
+        Category A(a) Soft drinks, fruit based/synthetic, more than 0.4 MT/day, bottles
+        and tetrapack: pH 6.5-8.5'
+      page_ref: null
+      publication_date: null
+      reviewed_by: null
+      reviewed_at: null
+    confirmed_by: onboarding user
+    confirmed_at: '2026-12-23T12:19:13+00:00'
+  review:
+    reviewer: ''
+    role: ''
+    approved: false
+    approved_at: null
+    notes: ''

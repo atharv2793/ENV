@@ -12,6 +12,7 @@ import pandas as pd
 import streamlit as st
 
 from common.device_profile import list_site_paths, load_site_profile, site_label
+from gateway.buffer import buffer_size
 from gateway.settings import Settings
 from tools.process_control import (
     collector_status,
@@ -41,6 +42,25 @@ def _fetch_health_map(db_dsn: str) -> tuple[dict, str | None]:
         return {r["site_id"]: r for r in rows}, None
     except Exception as exc:
         return {}, str(exc)
+
+
+def _fetch_gap_counts(db_dsn: str) -> dict:
+    """{site_id: (gaps, missing values, collector_down gaps)} in the last 24 h.
+    Empty without migration 003 (no ingestion_gaps table)."""
+    try:
+        import psycopg
+        with psycopg.connect(db_dsn, connect_timeout=3) as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT site_id, COUNT(*), COALESCE(SUM(missing), 0), "
+                "COUNT(*) FILTER (WHERE cause = 'collector_down') "
+                "FROM ingestion_gaps WHERE gap_end >= now() - interval '24 hours' GROUP BY site_id")
+            return {r[0]: (int(r[1]), int(r[2]), int(r[3])) for r in cur.fetchall()}
+    except Exception:
+        return {}
+
+
+DAS_KIND = {"das_averages": "1-min averages", "instant": "live values (collector averages)",
+            "period_15m": "15-min values only", "period_1h": "1-hour values only"}
 
 
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
@@ -76,6 +96,7 @@ def page_collector_control() -> None:
         st.button("Refresh status", key="ctrl_refresh")
 
     health_map, db_err = _fetch_health_map(db_dsn)
+    gap_counts = _fetch_gap_counts(db_dsn)
     if db_err:
         st.warning(f"Database status unavailable: {db_err}")
 
@@ -119,7 +140,8 @@ def page_collector_control() -> None:
                     )
                 with c2:
                     st.write(f"**DAS:** `{conn.type.upper()}` {endpoint}")
-                    st.caption(f"Device: `{profile.device}`")
+                    st.caption(f"Device: `{profile.device}` | sends "
+                               f"{DAS_KIND.get(profile.das_type, profile.das_type)}")
                 with c3:
                     if health:
                         last_ok = health.get("last_ok_at")
@@ -137,6 +159,14 @@ def page_collector_control() -> None:
                     else:
                         st.write("**Last DB OK:** -")
                         st.caption("No collector_health row yet")
+                    waiting = buffer_size(Settings().buffer_dir, profile.site_id)
+                    if waiting:
+                        st.caption(f"⏳ {waiting} reading(s) waiting in the disk buffer "
+                                   "(stored when the database is reachable)")
+                    gaps = gap_counts.get(profile.site_id)
+                    if gaps:
+                        st.caption(f"Gaps (24 h): {gaps[0]} ({gaps[1]} values missing; "
+                                   f"{gaps[2]} while the collector was stopped)")
                 with c5:
                     if sim_running:
                         if st.button("Stop simulator", key=f"sim_stop_{profile.site_id}",

@@ -33,6 +33,9 @@ def _tag_to_dict(tag: Optional[DeviceTag]) -> dict | None:
         "max_val": tag.max_val,
         "register": tag.register,
         "null_value": tag.null_value,
+        "status_type": tag.status_type,
+        "status_bits": [[bit, flag] for bit, flag in tag.status_bits],
+        "ts_format": tag.ts_format,
     }
 
 
@@ -55,6 +58,9 @@ def _tag_from_dict(data: dict | None) -> DeviceTag | None:
         max_val=(float(data["max_val"]) if data.get("max_val") is not None else None),
         register=str(data.get("register", "holding")),
         null_value=(float(data["null_value"]) if data.get("null_value") is not None else None),
+        status_type=str(data.get("status_type", "code")),
+        status_bits=tuple((int(b), str(f)) for b, f in (data.get("status_bits") or [])),
+        ts_format=str(data.get("ts_format", "unix")),
     )
 
 
@@ -94,6 +100,7 @@ def profile_to_snapshot(profile: SiteProfile) -> dict:
             "backoff_s": profile.polling.backoff_s,
         },
         "registers": dict(profile.registers),
+        "das_type": profile.das_type,
         "channels": [{
             "station_id": ch.station_id,
             "station_type": ch.station_type,
@@ -104,6 +111,10 @@ def profile_to_snapshot(profile: SiteProfile) -> dict:
             "minute_ts": _tag_to_dict(ch.minute_ts),
             "block": _tag_to_dict(ch.block),
             "block_ts": _tag_to_dict(ch.block_ts),
+            "hour": _tag_to_dict(ch.hour),
+            "hour_ts": _tag_to_dict(ch.hour_ts),
+            "spans": [list(x) for x in ch.spans],
+            "clock": ch.clock,
             "span_start": ch.span_start,
             "span_count": ch.span_count,
             "register": ch.register,
@@ -144,8 +155,12 @@ def profile_from_snapshot(data: dict) -> SiteProfile:
             parameter=str(ch["parameter"]),
             unit=str(ch.get("unit", "")),
             index=int(ch["index"]),
-            minute=_tag_from_dict(ch["minute"]),
-            minute_ts=_tag_from_dict(ch["minute_ts"]),
+            minute=_tag_from_dict(ch.get("minute")),
+            minute_ts=_tag_from_dict(ch.get("minute_ts")),
+            hour=_tag_from_dict(ch.get("hour")),
+            hour_ts=_tag_from_dict(ch.get("hour_ts")),
+            spans=tuple((int(a), int(n)) for a, n in (ch.get("spans") or [])),
+            clock=str(ch.get("clock", "das")),
             block=_tag_from_dict(ch.get("block")),
             block_ts=_tag_from_dict(ch.get("block_ts")),
             span_start=int(ch["span_start"]),
@@ -175,4 +190,5 @@ def profile_from_snapshot(data: dict) -> SiteProfile:
         district=str(data.get("district", "")),
         state_name=str(data.get("state_name", "")),
         conditions=dict(data.get("conditions") or {}),
+        das_type=str(data.get("das_type", "das_averages")),
     )

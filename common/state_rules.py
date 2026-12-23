@@ -30,6 +30,11 @@ class DataRules:
     block_minutes: int
     block_min_valid_fraction: float
     block_grace_minutes: int
+    hour_min_valid_blocks: int = 3
+
+    @property
+    def blocks_per_hour(self) -> int:
+        return 60 // self.block_minutes
 
     @property
     def state(self) -> str:          # older name, still used in log lines
@@ -81,6 +86,10 @@ def rules_from_dict(raw: dict, timezone: str = "UTC", name: str = RULES_NAME, wh
     if not 0 < minute_frac <= 1:
         raise ValueError(f"{where}: minute.min_valid_fraction must be in (0, 1]")
 
+    hour_blocks = int((raw.get("hour") or {}).get("min_valid_blocks", 3))
+    if not 1 <= hour_blocks <= 60 // minutes:
+        raise ValueError(f"{where}: hour.min_valid_blocks must be 1-{60 // minutes}")
+
     return DataRules(
         name=name,
         timezone=str(timezone or "UTC"),
@@ -89,6 +98,7 @@ def rules_from_dict(raw: dict, timezone: str = "UTC", name: str = RULES_NAME, wh
         block_minutes=minutes,
         block_min_valid_fraction=block_frac,
         block_grace_minutes=int(block.get("grace_minutes", 2)),
+        hour_min_valid_blocks=hour_blocks,
     )
 
 

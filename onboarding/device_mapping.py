@@ -215,6 +215,9 @@ def export_legacy_files(draft: dict, catalogue, assignments: list[dict], device_
         "host": device.get("host"), "port": int(device.get("port") or 502),
         "serial_port": device.get("serial_port"), "baudrate": int(device.get("baudrate") or 9600),
         "parity": device.get("parity") or "N", "stopbits": int(device.get("stopbits") or 1),
+        # Kind of DAS (blank = today's DAS averages, status codes, Unix time)
+        "das_type": device.get("das_type"), "status_type": device.get("status_type"),
+        "status_bits": device.get("status_bits"), "ts_format": device.get("ts_format"),
     }
     site_cfg = {
         "site_id": site.get("site_id"), "name": site.get("name"),
