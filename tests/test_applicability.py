@@ -29,7 +29,7 @@ AS_OF = date(2026, 1, 1)
 def cement_draft(commissioned="2016-05-01", location=None, pys=None, category="WITHOUT_CO_PROCESSING"):
     d = new_draft()
     d["company"].update(company_id="acme", name="Acme Cement Ltd")
-    d["site"].update(site_id="acme_kiln", name="Acme Cement Works", state_rules="CPCB_MPCB",
+    d["site"].update(site_id="acme_kiln", name="Acme Cement Works",
                      geographic_state="Maharashtra", timezone="Asia/Kolkata", address="x", city="y",
                      district="z", authority="MPCB")
     d["industry"].update(industry_code="CEMENT", plant_category=category,
@@ -232,7 +232,7 @@ class CementCoProcessingTests(unittest.TestCase):
 def food_draft(category, capacity):
     d = new_draft()
     d["company"].update(company_id="foodco", name="Food Co")
-    d["site"].update(site_id="food_01", name="Food plant", state_rules="CPCB_MPCB",
+    d["site"].update(site_id="food_01", name="Food plant",
                      geographic_state="Maharashtra", timezone="Asia/Kolkata")
     d["industry"].update(industry_code="FOOD_FRUIT_PROCESSING", plant_category=category,
                          production_capacity=capacity)
@@ -449,7 +449,7 @@ class SiteLimitTests(unittest.TestCase):
     def test_custom_industry_with_typed_limits_round_trip(self):
         d = new_draft()
         d["company"].update(company_id="eu_co", name="EU Co")
-        d["site"].update(site_id="incin_1", name="Incinerator", state_rules="CPCB_MPCB",
+        d["site"].update(site_id="incin_1", name="Incinerator",
                          geographic_state="Maharashtra", timezone="Europe/London")
         d["industry"].update(industry_code=sl.CUSTOM_INDUSTRY, industry_name="Waste incinerator")
         d["process_units"] = [{"process_unit_id": "LINE1", "name": "Line 1 boiler", "process_category": "OTHER",

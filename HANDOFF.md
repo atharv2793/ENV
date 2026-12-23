@@ -83,10 +83,10 @@ Key files:
 `tools/onboarding_ui.py`:
 
 - **1. Factory & compliance**
-  - Company / factory name, site id, state rules board, timezone
+  - Company / factory name, site id, timezone
   - Industry, industry label, industry codes, attributes
   - Address, city, district, geographic state
-  - Geographic state auto-maps to matching state rules file via `match_state_for_geography`
+  - (state rules files removed: one universal `config/data_rules.yaml`)
   - Conditions section per industry from `industries.yaml`
   - Live parameter/limit preview grouped as station **categories** (one row per outlet category, like Sugar Industry), plus expandable full parameter table
   - "Load these channels & limits into Tab 3"
@@ -122,12 +122,8 @@ Key files:
     - prefers station type
     - scores station/process/unit name matches before falling back to first pollutant row
     - needed because multiple STEEL outlets share pollutant IDs with different limits
-- State rules: `config/states/` has:
-  - `cpcb_mpcb.yaml` (Maharashtra)
-  - `cpcb_gpcb.yaml` (Gujarat)
-  - `cpcb_kspcb.yaml` (Karnataka)
-  - `cpcb_rpcb.yaml` (Rajasthan)
-  - `cpcb_tnpcb.yaml` (Tamil Nadu)
+- Data rules: one universal `config/data_rules.yaml` (flags, 75 % thresholds, 15-min block, grace);
+  the per-state `config/states/` files were removed (all five had the same values).
 - `common/state_rules.py` — lists state metadata and maps geographic states to state rule keys.
 
 ### E. Reports
@@ -230,8 +226,8 @@ There is no formal committed pytest test suite yet; testing has been ad hoc Pyth
 
 ## 6. Known limitations / possible next work
 
-- **State mapping coverage:** only Maharashtra, Gujarat, Karnataka, Rajasthan, Tamil Nadu currently mapped. For another state, add a rules YAML under `config/states/` with `geographic_states: [State Name]`; the onboarding geographic-state mapping picks it up automatically.
-- **Factory address for new customers:** captured in onboarding fields (address, city, district, geographic state, timezone) and saved to site YAML + PostgreSQL + report header. Last user question was about how a new company's address/state mapping works; explained that the customer provides the address and geographic state auto-maps to the state board rule file.
+- **Data rules:** universal for every site and country (`config/data_rules.yaml`); a per-site override (e.g. 30-minute blocks) is not built.
+- **Factory address for new customers:** captured in onboarding fields (address, city, district, geographic state, timezone) and saved to site YAML + PostgreSQL + report header. Last user question was about how a new company's address/state mapping works; the customer provides the address and state / region (no state rule file any more).
 - **Real DAS register addresses:** cannot be inferred from company/address. Use vendor register document or the sidebar **Register scanner** helper; enter addresses in Tab 3; run Test connection. General simulator does not need real DAS addresses because it uses generated runtime device map.
 - **General simulator vs scenarios:** Sugar/Distillery scenario simulators include planned excursions/gaps from scenario YAML. General simulator has default simulation settings (gap probability 0.002 etc.) and no hand-authored excursions; it is site-driven and arbitrary-industry.
 - **Temp simulator test wait:** takes up to ~1 minute because DAS engine publishes first 1-minute value at next minute boundary (spinner explains). This is intentional to avoid changing DAS engine logic.

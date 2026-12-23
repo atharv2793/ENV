@@ -140,7 +140,7 @@ def _fallback_spec(channel, limit=None) -> dict:
         "unit": channel.unit,
         "simulation": {
             "mode": "free", "baseline": base, "min": lo, "max": hi,
-            "load_follow": False, "o2_correct": False,
+            "load_follow": False,
         },
         "_fallback": True,
     }
@@ -251,7 +251,6 @@ def build_sim_configs(site_path, port: int = 5020) -> dict:
 
     site_id = profile.site_id
     device_name = f"{site_id}_sim"
-    ref_o2_default = float(defaults.get("ref_o2", 10.0))
     noise_default = float(defaults.get("noise_fraction", 0.01))
     drift_default = float(defaults.get("drift_fraction", 0.004))
     reversion_default = float(defaults.get("reversion", 0.02))
@@ -268,42 +267,18 @@ def build_sim_configs(site_path, port: int = 5020) -> dict:
         station_specs = [(ch, _effective_spec(ch, lookup, limits.get((ch.station_id, ch.parameter))))
                          for ch in st["channels"]]
 
-        # O2 correction: only for STACK stations that declare an O2 channel and an
-        # O2-corrected gas. The DAS engine applies the correction at sample time.
-        o2_base = None
-        for ch, spec in station_specs:
-            if str(spec.get("name", "")).upper() == "O2":
-                o2_base, _, _ = _published_values(spec)
-                break
-        uses_o2 = (
-            st["type"] == "STACK"
-            and o2_base is not None
-            and 0.0 < o2_base < 21.0
-            and any(bool((spec.get("simulation") or {}).get("o2_correct")) for _, spec in station_specs)
-        )
-        ref_o2 = ref_o2_default if uses_o2 else None
-        factor = ((21.0 - ref_o2) / (21.0 - o2_base)) if uses_o2 else 1.0
-        if factor <= 0:
-            raise ValueError(f"station {st['id']}: invalid O2 correction factor {factor}")
-
         station_meta = {
             "id": st["id"],
             "type": st["type"],
             "template": template_name,
             "analyser_prefix": f"SCN{st_no:02d}",
         }
-        if uses_o2:
-            station_meta["ref_o2"] = ref_o2
         stations_cfg.append(station_meta)
 
         for ch, spec in station_specs:
             sim_cfg = spec.get("simulation") or {}
             pub_base, pub_min, pub_max = _published_values(spec)
-            gas_o2_correct = bool(sim_cfg.get("o2_correct")) and str(spec.get("name", "")).upper() != "O2"
-            apply_factor = factor if (uses_o2 and gas_o2_correct) else 1.0
-            raw_base = pub_base / apply_factor
-            raw_min = pub_min / apply_factor
-            raw_max = pub_max / apply_factor
+            raw_base, raw_min, raw_max = pub_base, pub_min, pub_max
             unit = _ascii_unit(ch.unit, spec.get("unit", ""))
 
             noise_frac = float(sim_cfg.get("noise_fraction", noise_default))
@@ -321,7 +296,6 @@ def build_sim_configs(site_path, port: int = 5020) -> dict:
                 "noise": noise_frac * abs(raw_base),
                 "drift": drift_frac * abs(raw_base),
                 "reversion": reversion,
-                "o2_correct": bool(uses_o2 and gas_o2_correct),
                 "load_follow": bool(sim_cfg.get("load_follow")) and str(spec.get("name", "")).upper() != "FLOW",
             })
             plant_channels.append({
@@ -341,7 +315,6 @@ def build_sim_configs(site_path, port: int = 5020) -> dict:
                 "parameter": ch.parameter, "pollutant": ch.pollutant or ch.parameter,
                 "unit": unit, "baseline": round(pub_base, 3),
                 "min": round(pub_min, 3), "max": round(pub_max, 3),
-                "o2_corrected": bool(uses_o2 and gas_o2_correct),
                 "fallback": bool(spec.get("_fallback")),
             })
             channel_index += 1
@@ -453,7 +426,7 @@ def main() -> None:
     print(f"  {result['site_path']}\n")
     print(f"{'station':<22}{'parameter':<16}{'unit':<10}{'typical':>10}{'min':>10}{'max':>10}")
     for row in result["provenance"]["summary"]:
-        note = " (fallback)" if row["fallback"] else (" (O2-corrected)" if row["o2_corrected"] else "")
+        note = " (fallback)" if row["fallback"] else ""
         print(f"{row['station']:<22}{row['parameter']:<16}{row['unit']:<10}"
               f"{row['baseline']:>10.2f}{row['min']:>10.2f}{row['max']:>10.2f}{note}")
 

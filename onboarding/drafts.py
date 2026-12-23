@@ -86,7 +86,7 @@ def draft_from_site(site_path, catalogue) -> dict:
     draft["site"].update({
         "site_id": profile.site_id, "name": profile.name, "address": profile.address,
         "city": profile.city, "district": profile.district, "geographic_state": profile.state_name,
-        "state_rules": profile.state, "timezone": profile.timezone,
+        "timezone": profile.timezone,
         "file_name": path.parent.name if path.name == "site.yaml" else path.stem,
         "factory_folder": path.name == "site.yaml",
     })

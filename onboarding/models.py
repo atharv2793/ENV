@@ -33,7 +33,7 @@ def new_draft() -> dict:
         "company": {"company_id": "", "name": "", "identifiers": {}},
         "site": {
             "site_id": "", "name": "", "address": "", "city": "", "district": "",
-            "geographic_state": "", "state_rules": "", "authority": "",
+            "geographic_state": "",
             "timezone": "Asia/Kolkata", "identifiers": {}, "consents": [],
             "file_name": "", "factory_folder": True,
         },

@@ -26,11 +26,11 @@ Everything that differs between factories is configuration:
 
 | Folder | What it holds | Changes when |
 |---|---|---|
-| `config/states/` | State board rules: flags, thresholds, block length, O2 limit | A new state board |
+| `config/data_rules.yaml` | Universal data rules (any country): status flags, 75 % thresholds, 15-min block, grace | Rarely (same for every site) |
 | `config/devices/` | How to read one DAS model: addresses, datatypes, word order, status codes | A new DAS model |
-| `config/sites/` | One customer: device, state, connection, channel-to-station mapping, labels | Every new factory |
+| `config/sites/` | One customer: device, connection, channel-to-station mapping, labels | Every new factory |
 
-No Python changes are needed for a standard DAS or state.
+No Python changes are needed for a standard DAS.
 
 ## Folder structure
 
@@ -40,11 +40,11 @@ No Python changes are needed for a standard DAS or state.
     ├── config/
     │   ├── plant_config.yaml        simulator plant (stations, templates, simulation)
     │   ├── regulatory/              standards library (India) used by "Fill from library" (rules/*.yaml)
-    │   ├── states/cpcb_mpcb.yaml    flags, 75% rules, 15-min block, grace, O2 limit
+    │   ├── data_rules.yaml          flags, 75% rules, 15-min block, grace (universal)
     │   └── sites/<factory>/...      onboarded factory site + device YAML (no demo site)
     ├── common/
     │   ├── device_profile.py        loads site + device files (v2 layout or legacy tags)
-    │   ├── state_rules.py           loads state rules
+    │   ├── state_rules.py           loads the universal data rules (config/data_rules.yaml)
     │   ├── register_map.py          simulator register map
     │   └── config.py                simulator plant config
     ├── das_simulator/               test DAS (Modbus TCP server)
@@ -126,7 +126,7 @@ regulatory master data (`config/regulatory/`, see its README), device configurat
 
 | Step | What happens |
 |---|---|
-| 1 Company & factory | company_id, site_id, address, state rules file, authority, identifiers, consents |
+| 1 Company & factory | company_id, site_id, timezone, address, state / region, identifiers, consents |
 | 2 Industry & plant | industry, plant category, capacity, commissioning date |
 | 3 Processes | process units (`process_unit_id`, category, capacity); industry templates are only suggestions |
 | 4 Monitoring points | stacks / outlets with a stable `monitoring_point_id`, process unit, discharge |
@@ -297,8 +297,7 @@ The site file references channels by `index`:
     site:
       site_id: my_factory       # stable DB key; letters/digits/_/- (max 40)
       name: My factory
-      state: CPCB_MPCB
-      timezone: Asia/Kolkata
+      timezone: Asia/Kolkata    # (older files also have state: CPCB_MPCB; it is ignored)
       device: vendor_das
       industries: [SUGAR]
       industry_name: "Sugar Industry"
@@ -354,9 +353,9 @@ Views:
 | D | Calibration drift | No |
 | F | Faulty / no data | No |
 
-A minute is valid when valid samples / expected samples >= the state's minute threshold
-(75%). A 15-minute audit block is valid when valid minutes >= the state's block threshold
-(75% of 15, so 12 minutes).
+A minute is valid when valid samples / expected samples >= the minute threshold
+(75%). A 15-minute audit block is valid when valid minutes >= the block threshold
+(75% of 15, so 12 minutes). Both come from `config/data_rules.yaml`, one file for every site.
 
 ## Uploader (MPCB / CPCB portal)
 
@@ -388,8 +387,9 @@ the payload without sending.
 - **One TCP client.** Many real DAS units accept one Modbus TCP client at a time; stop the
   receiver UI while diagnosing if it competes with the collector.
 - **Status codes are fixed.** The six codes (U, C, Z, M, D, F) are enforced by the database.
-- **Stack O2 correction.** The simulator applies O2 correction inside its DAS. If a real
-  DAS publishes only raw values, correction must be added to the pipeline.
+- **No O2 normalisation.** The DAS is expected to send O2-normalised values where the limit
+  needs them; the collector stores values exactly as the DAS sends them. The simulator does
+  not normalise either.
 - **Reports.** Compliance report generation is deferred. The uploader submits raw DAS
   15-minute values only.
 - **Not yet built.** Run-as-service / process supervision. Run the collector and uploader

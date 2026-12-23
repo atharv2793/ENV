@@ -59,9 +59,17 @@ def factory_information(profile: SiteProfile, site_meta: dict) -> dict:
         "city": meta.get("city") or profile.city or "-",
         "district": meta.get("district") or profile.district or "-",
         "state_name": meta.get("state_name") or profile.state_name or "-",
-        "state_rules": profile.state,
+        "data_rules": _data_rules_text(profile.timezone),
         "timezone": profile.timezone,
     }
+
+
+def _data_rules_text(timezone: str) -> str:
+    try:
+        from common.state_rules import load_data_rules
+        return load_data_rules(timezone).summary
+    except Exception as exc:
+        return f"not readable ({exc})"
 
 
 def station_summary_rows(profile: SiteProfile) -> list[dict]:
@@ -360,8 +368,8 @@ def _factory_card(profile: SiteProfile, site_meta: dict) -> None:
             st.write(f"**Address:** {factory['address']}")
             st.write(f"**City / District:** {factory['city']} / {factory['district']}")
         with i3:
-            st.write(f"**Geographic state:** {factory['state_name']}")
-            st.write(f"**State rules file:** `{factory['state_rules']}`")
+            st.write(f"**State / region:** {factory['state_name']}")
+            st.write(f"**Data rules:** {factory['data_rules']}")
             st.write(f"**Industry codes:** {factory['industry_codes']}")
         st.markdown("**Stations, processes & monitored parameters**")
         st.dataframe(pd.DataFrame(stations, columns=["Station", "Type", "Process", "Parameters"]),

@@ -33,12 +33,11 @@ import yaml
 
 from common import device_profile as dp
 from common.device_profile import load_site_profile
-from common.state_rules import load_state
+from common.state_rules import load_data_rules
 from tools.validate_site import LiveCheck, validate_live, validate_profile
 
 SITES_DIR = dp.SITES_DIR
 DEVICES_DIR = dp.DEVICES_DIR
-STATES_DIR = ROOT / "config" / "states"
 from onboarding.legacy_config import (  # noqa: E402,F401  (re-exported for compatibility)
     CHANNEL_COLS, DEFAULT_STATUS_MAP, VALID_FLAGS, VALID_WORD_ORDERS, _blank_row, _cell, _float,
     _int, _status_text, _text, _uniform_layout, _word_order, build_configs, default_rows,
@@ -57,27 +56,14 @@ def fingerprint(*texts: str) -> str:
     return hashlib.sha256("\n".join(texts).encode("utf-8")).hexdigest()
 
 
-def state_names() -> list:
-    if not STATES_DIR.exists():
-        return []
-    out = []
-    for p in sorted(STATES_DIR.glob("*.yaml")):
-        try:
-            raw = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
-            out.append(str(raw.get("state") or p.stem.upper()))
-        except Exception:
-            out.append(p.stem.upper())
-    return out
-
-
 def validate_texts(site_text: str, device_text: str, state_name: str, industry: str):
     """Validates through the collector's own loaders in a temp folder.
     Returns (profile, errors)."""
     errors = []
     try:
-        load_state(state_name)
+        load_data_rules()      # the universal data rules (state_name is no longer used)
     except Exception as exc:
-        errors.append(f"state rules: {exc}")
+        errors.append(f"data rules: {exc}")
     if industry:
         from regulatory.catalogue import load_catalogue
         if industry not in load_catalogue().industries:
@@ -104,7 +90,9 @@ def validate_texts(site_text: str, device_text: str, state_name: str, industry: 
 
 # ---- UI -------------------------------------------------------------------
 
-def show_readings(profile, live=None):
+def show_readings(profile, live=None, temporary: bool = False):
+    """Readings table. temporary=True: a short temporary-simulator run, which never lasts long
+    enough to finish a 15-minute block, so an empty block is shown as "not yet", not as a fault."""
     if live is None:
         live = validate_live(profile)
     for w in live.warnings:
@@ -126,22 +114,30 @@ def show_readings(profile, live=None):
     def fmt_t(t):
         return t.strftime("%Y-%m-%d %H:%M") if t else "-"
 
+    def no_block_yet(r) -> bool:
+        return temporary and r.block_start is None and r.block_value is None
+
+    def error_text(r) -> str:
+        if not no_block_yet(r):
+            return r.error or ""
+        # drop only the empty-block message; keep any real error
+        parts = [p.strip() for p in str(r.error or "").split(";") if p.strip() and not p.strip().startswith("block:")]
+        return "; ".join(parts)
+
     rows = [{
         "station": r.station_id, "parameter": r.parameter,
         "1-min value": None if r.minute_value is None else round(r.minute_value, 3),
         "1-min flag": r.minute_status, "1-min time": fmt_t(r.minute_start),
         "15-min value": None if r.block_value is None else round(r.block_value, 3),
-        "15-min flag": r.block_status, "15-min time": fmt_t(r.block_start),
-        "unit": r.unit, "error": r.error or "",
+        "15-min flag": "not yet" if no_block_yet(r) else r.block_status,
+        "15-min time": fmt_t(r.block_start),
+        "unit": r.unit, "error": error_text(r),
     } for r in live.readings]
     df = pd.DataFrame(rows)
     usable = int((df["1-min flag"] == "U").sum())
     st.write(f"Read at {datetime.now(ZoneInfo(profile.timezone)):%Y-%m-%d %H:%M:%S}. "
              f"{usable}/{len(df)} channels have a usable 1-minute value.")
     st.dataframe(df, width="stretch", hide_index=True)
-    if live.das:
-        st.caption(f"DAS status registers: { {k: v for k, v in live.das.items() if k != 'errors'} }")
-    st.caption("Compare these values with the DAS's own screen before saving or running the collector.")
     return live
 
 

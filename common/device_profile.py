@@ -36,7 +36,6 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 DEVICES_DIR = ROOT / "config" / "devices"
 SITES_DIR = ROOT / "config" / "sites"
-STATES_DIR = ROOT / "config" / "states"
 SITE_FILENAMES = ("site.yaml", "site.yml")
 SITE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$")
 
@@ -556,7 +555,7 @@ def load_site_profile(site_path) -> SiteProfile:
     return SiteProfile(
         site_id=_site_id(s, site_path),
         name=str(s["name"]),
-        state=str(s["state"]),
+        state=str(s.get("state") or "UNIVERSAL"),   # older files: a label only (one universal rule set)
         timezone=str(s.get("timezone", "Asia/Kolkata")),
         device=device_name,
         connection=conn,

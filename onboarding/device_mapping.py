@@ -217,7 +217,7 @@ def export_legacy_files(draft: dict, catalogue, assignments: list[dict], device_
         "parity": device.get("parity") or "N", "stopbits": int(device.get("stopbits") or 1),
     }
     site_cfg = {
-        "site_id": site.get("site_id"), "name": site.get("name"), "state": site.get("state_rules"),
+        "site_id": site.get("site_id"), "name": site.get("name"),
         "timezone": site.get("timezone"), "device_label": device.get("name") or device["device_id"],
         "industries": ind.get("industry_code") or "",
         "industry_name": (ind.get("industry_name") or "").strip()
@@ -260,7 +260,7 @@ def onboarding_section(draft: dict, assignments: list[dict]) -> dict:
         "schema_version": draft.get("schema_version", 1),
         "company": draft.get("company"),
         "site": {k: v for k, v in (draft.get("site") or {}).items()
-                 if k in ("authority", "identifiers", "consents", "geographic_state", "state_rules")},
+                 if k in ("authority", "identifiers", "consents", "geographic_state")},
         "industry": draft.get("industry"),
         "site_attributes": draft.get("site_attributes"),
         "process_units": draft.get("process_units"),

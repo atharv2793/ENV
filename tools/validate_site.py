@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 from common.device_profile import (DATATYPE_REGS, VALID_STATION_TYPES, SiteProfile,
                                    load_site_profile, resolve_site_path)
-from common.state_rules import load_state
+from common.state_rules import load_data_rules
 from gateway.modbus_source import ChannelReading, ModbusSource
 
 
@@ -38,9 +38,9 @@ def validate_profile(profile: SiteProfile) -> list:
     except Exception:
         errors.append(f"site.timezone '{profile.timezone}' is not a valid timezone")
     try:
-        load_state(profile.state)
+        load_data_rules(profile.timezone)
     except Exception as exc:
-        errors.append(f"state rules: {exc}")
+        errors.append(f"data rules: {exc}")
 
     conn = profile.connection
     if conn.type == "tcp" and not conn.host:
@@ -160,7 +160,7 @@ def main() -> int:
         print(f"FAIL: could not load site profile: {exc}")
         return 1
 
-    print(f"Site: {profile.site_id} ({profile.name}) | state {profile.state} | "
+    print(f"Site: {profile.site_id} ({profile.name}) | "
           f"timezone {profile.timezone} | device {profile.device} | profile v{profile.profile_version}")
     errors = validate_profile(profile)
     if errors:

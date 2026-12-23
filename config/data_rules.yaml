@@ -1,0 +1,22 @@
+# Data rules: how DAS 1-minute and 15-minute values are validated. One file for every site,
+# in any country (no state / board / country here). The site's own timezone (onboarding
+# Step 1) decides where clock-aligned blocks start.
+#
+# A DAS that uses other status codes is translated to these per channel (status_map, Step 7).
+
+flags:                         # the system's own status codes; the database checks are built on these
+  valid: U
+  calibration_span: C
+  calibration_zero: Z
+  maintenance: M
+  drift: D
+  fault: F
+
+minute:
+  min_valid_fraction: 0.75     # a 1-minute value is valid when >= 75 % of its samples are good
+
+block:
+  minutes: 15                  # block length; must divide 60
+  align: clock                 # blocks start at :00 :15 :30 :45 (site timezone)
+  min_valid_fraction: 0.75     # a block is valid when valid minutes / block minutes reach this (12 of 15)
+  grace_minutes: 2             # wait this long after a block ends before the server rebuilds it

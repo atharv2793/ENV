@@ -57,19 +57,13 @@ def validate_step1(draft: dict, state_names: list[str] | None = None) -> list[Is
     if _blank(site.get("name")):
         out.append(Issue(1, "error", "Factory / site name is required"))
     for key, label in (("address", "Address"), ("city", "City"), ("district", "District"),
-                       ("geographic_state", "State")):
+                       ("geographic_state", "State / region")):
         if _blank(site.get(key)):
             out.append(Issue(1, "warning", f"{label} is empty"))
-    if _blank(site.get("state_rules")):
-        out.append(Issue(1, "error", "State board data-handling rules (config/states) are required"))
-    elif state_names is not None and site["state_rules"] not in state_names:
-        out.append(Issue(1, "error", f"State rules '{site['state_rules']}' not found in config/states"))
     try:
         ZoneInfo(str(site.get("timezone") or ""))
     except Exception:
         out.append(Issue(1, "error", f"Unknown timezone '{site.get('timezone')}'"))
-    if _blank(site.get("authority")):
-        out.append(Issue(1, "warning", "Pollution control authority is empty"))
     for i, c in enumerate(site.get("consents") or []):
         if _blank(c.get("reference")):
             out.append(Issue(1, "error", f"Consent row {i + 1}: reference number is required"))

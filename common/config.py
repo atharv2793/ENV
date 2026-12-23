@@ -33,7 +33,6 @@ class ParameterConfig:
     noise_sd: float
     drift_sd: float
     reversion: float
-    o2_correct: bool
     load_follow: bool
 
 
@@ -41,7 +40,6 @@ class ParameterConfig:
 class StationConfig:
     station_id: str
     monitoring_type: str            # "STACK" or "EFFLUENT"
-    ref_o2: Optional[float]
     params: tuple
 
 
@@ -94,7 +92,6 @@ def _make_param(p: dict, prefix: str) -> ParameterConfig:
         noise_sd=float(p.get("noise", 0.0)),
         drift_sd=float(p.get("drift", 0.0)),
         reversion=float(p.get("reversion", 0.02)),
-        o2_correct=bool(p.get("o2_correct", False)),
         load_follow=bool(p.get("load_follow", False)),
     )
 
@@ -108,7 +105,6 @@ def load_plant_config(path: str | Path) -> PlantConfig:
         stations.append(StationConfig(
             station_id=s["id"],
             monitoring_type=s["type"],
-            ref_o2=float(s["ref_o2"]) if s.get("ref_o2") is not None else None,
             params=params,
         ))
 

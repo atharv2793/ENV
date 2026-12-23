@@ -41,11 +41,6 @@ class DasEngine:
         self.minute_seq = 0
         self.heartbeat = 0
 
-        self.o2_channel = {}   # station ID -> channel index of its O2 analyser
-        for ch in self.channels:
-            if ch.param.name == "O2" and ch.station.monitoring_type == "STACK":
-                self.o2_channel[ch.station.station_id] = ch.index
-
         self._write(rm.CHANNEL_COUNT_REG, [len(self.channels)])
         for ch in self.channels:
             text = ch.param.unit[:rm.UNIT_CHARS].ljust(rm.UNIT_CHARS)
@@ -68,23 +63,16 @@ class DasEngine:
             self.current_minute = minute
 
         for ch in self.channels:
-            self.samples[ch.index].append(self._condition(ch, raw[ch.index], raw))
+            self.samples[ch.index].append(self._condition(raw[ch.index]))
 
-    def _condition(self, ch, s: RawSample, raw: dict) -> _Sample:
+    @staticmethod
+    def _condition(s: RawSample) -> _Sample:
+        """The analyser value as it is (no O2 correction: the DAS passes values on)."""
         if s.value is None or s.hint == STATUS_FAULT:
             return _Sample(None, STATUS_FAULT)
         if s.hint != STATUS_VALID:
             return _Sample(s.value, s.hint)
-
-        value = s.value
-        if ch.param.o2_correct and ch.station.ref_o2 is not None:
-            o2_idx = self.o2_channel.get(ch.station.station_id)
-            o2 = raw[o2_idx] if o2_idx is not None else None
-            if (o2 is None or o2.value is None or o2.hint != STATUS_VALID
-                    or o2.value >= self.rules.o2_fault_limit):
-                return _Sample(None, STATUS_FAULT)
-            value = value * (21.0 - ch.station.ref_o2) / (21.0 - o2.value)
-        return _Sample(value, STATUS_VALID)
+        return _Sample(s.value, STATUS_VALID)
 
     # ---- 1-minute values -------------------------------------------------------
 

@@ -1,8 +1,8 @@
 """TEST DATA ONLY: write simulated history of DAS 15-minute values for one site, so the
 Compliance Report's Period report / Year-on-year tabs can be tried before months of real data exist.
 
-    python -m tools.seed_demo_history --site config/sites/acme_kiln/site.yaml --days 400
-    python -m tools.seed_demo_history --site config/sites/acme_kiln/site.yaml --clear
+    python -m tools.seed_demo_history --site config/sites/zz_sugar_two_stacks/site.yaml --days 400
+    python -m tools.seed_demo_history --site config/sites/zz_sugar_two_stacks/site.yaml --clear
 
 * Writes das_block_values rows for the site's own channels, for the N days before today.
 * Never overwrites anything: a block that already has a value is skipped.

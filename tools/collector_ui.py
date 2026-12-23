@@ -119,7 +119,7 @@ def page_collector_control() -> None:
                     )
                 with c2:
                     st.write(f"**DAS:** `{conn.type.upper()}` {endpoint}")
-                    st.caption(f"Device: `{profile.device}` | {profile.state}")
+                    st.caption(f"Device: `{profile.device}`")
                 with c3:
                     if health:
                         last_ok = health.get("last_ok_at")

@@ -152,9 +152,7 @@ def build_configs(rows: list, device_name: str, site_cfg: dict, conn_cfg: dict) 
         raise ValueError("site ID is required (stable database key)")
     if not dp.SITE_ID_RE.fullmatch(site_id):
         raise ValueError(f"site ID {site_id!r} must be 1-40 letters/digits/_/-, starting alphanumeric")
-    state = str(site_cfg.get("state") or "").strip()
-    if not state:
-        raise ValueError("state rules are required")
+    state = str(site_cfg.get("state") or "").strip()     # older setups only; data rules are universal now
     tz = str(site_cfg.get("timezone") or "").strip()
     if not tz:
         raise ValueError("timezone is required")
@@ -243,7 +241,7 @@ def build_configs(rows: list, device_name: str, site_cfg: dict, conn_cfg: dict) 
     site_meta = {
         "site_id": site_id,
         "name": site_name,
-        "state": state,
+        **({"state": state} if state else {}),
         "timezone": tz,
         "device": device_name,
         "industries": industries,

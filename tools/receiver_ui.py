@@ -27,7 +27,7 @@ import streamlit as st
 
 from common.device_profile import (Channel, DeviceTag, SiteProfile, list_site_paths,
                                    load_site_profile, resolve_site_path, site_label)
-from common.state_rules import load_state
+from common.state_rules import load_data_rules
 from gateway.modbus_source import ChannelReading, ModbusSource
 from gateway.settings import Settings
 
@@ -167,7 +167,7 @@ def _render_summary(profile: SiteProfile, data: dict) -> None:
     c3.metric("Stations", len(stations))
     c4.metric("Industry", data["industry"] or "-")
     st.caption(f"Read at {datetime.now(ZoneInfo(profile.timezone)):%Y-%m-%d %H:%M:%S %Z} | "
-               f"{profile.state} rules | device {profile.device}")
+               f"device {profile.device}")
 
 
 def _render_readings(profile: SiteProfile, data: dict) -> None:
@@ -330,14 +330,14 @@ def render_page(site_path: str) -> None:
     site_path = resolve_site_path(site_path)
     profile = load_site_profile(site_path)
     profile = reported_profile(profile, site_channel_limits(site_path, profile=profile))
-    rules = load_state(profile.state)
+    rules = load_data_rules(profile.timezone)
 
     st.subheader(profile.name)
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Site", profile.name)
     c2.metric("Site ID", profile.site_id)
     c3.metric("Device", profile.device)
-    c4.metric("State", rules.state)
+    c4.metric("Data rules", f"{rules.block_minutes}-min blocks")
 
     try:
         data = read_live(profile)

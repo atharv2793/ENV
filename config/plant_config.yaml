@@ -23,7 +23,6 @@ templates:
     noise: 0.9
     drift: 0.36
     reversion: 0.02
-    o2_correct: false
     load_follow: true
   SCN_2:
   - name: pH
@@ -37,7 +36,6 @@ templates:
     noise: 0.07
     drift: 0.028
     reversion: 0.02
-    o2_correct: false
     load_follow: false
   - name: TSS
     param_id: PARAM_TSS
@@ -50,7 +48,6 @@ templates:
     noise: 0.18
     drift: 0.07200000000000001
     reversion: 0.02
-    o2_correct: false
     load_follow: false
   - name: BOD
     param_id: PARAM_BOD
@@ -63,7 +60,6 @@ templates:
     noise: 0.18
     drift: 0.07200000000000001
     reversion: 0.02
-    o2_correct: false
     load_follow: false
   - name: OIL_GREASE
     param_id: PARAM_oil_grease
@@ -76,7 +72,6 @@ templates:
     noise: 0.06
     drift: 0.024
     reversion: 0.02
-    o2_correct: false
     load_follow: false
   - name: TDS
     param_id: PARAM_TDS
@@ -89,7 +84,6 @@ templates:
     noise: 12.6
     drift: 5.04
     reversion: 0.02
-    o2_correct: false
     load_follow: false
 stations:
 - id: SUGAR_BOILER_STACK

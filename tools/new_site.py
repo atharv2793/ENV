@@ -5,7 +5,7 @@
 import sys
 
 from common.device_profile import load_site_profile
-from common.state_rules import load_state
+from common.state_rules import load_data_rules
 from gateway.modbus_source import ModbusSource
 
 
@@ -23,10 +23,10 @@ def main() -> None:
         sys.exit(1)
 
     site = load_site_profile(sys.argv[1])
-    rules = load_state(site.state)
+    rules = load_data_rules(site.timezone)
     c = site.connection
 
-    print(f"Site: {site.site_id} ({site.name}) | device: {site.device} | state: {rules.state}")
+    print(f"Site: {site.site_id} ({site.name}) | device: {site.device} | data rules: {rules.summary}")
     print(f"Connection: {c.type} {c.host or c.serial_port} port {c.port}, unit {c.unit_id}\n")
 
     source = ModbusSource(site)

@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 from common import register_map as rm
 from common.config import load_plant_config
 from common.device_profile import load_site_profile
-from common.state_rules import load_state
+from common.state_rules import load_data_rules
 from das_simulator.das_engine import DasEngine
 from das_simulator.modbus_server import ModbusDatastore, run_server
 from das_simulator.simulator import PlantSimulator
@@ -53,7 +53,7 @@ async def main() -> None:
     profile = load_site_profile(site_path)
     port = int(args.port if args.port is not None else profile.connection.port)
     plant = load_plant_config(plant_path)
-    rules = load_state(profile.state)
+    rules = load_data_rules(profile.timezone)
     tz = ZoneInfo(profile.timezone or rules.timezone)
     n = len(plant.channels)
 

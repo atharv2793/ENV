@@ -11,11 +11,10 @@ from pathlib import Path
 
 import yaml
 
-from common.state_rules import StateRules
+from common.state_rules import DATA_RULES_FILE, RULES_NAME, StateRules
 from core.quality import CPCB_STATUS_TO_QUALITY
 
 ROOT = Path(__file__).resolve().parent.parent
-STATES_DIR = ROOT / "config" / "states"
 PARAMETERS_FILE = ROOT / "config" / "compliance" / "parameters.yaml"
 INDUSTRY_PACK_CODE = "INDUSTRIES_CPCB"
 
@@ -72,13 +71,9 @@ def state_rule_definition(raw: dict) -> dict:
     flags = {str(k): str(v) for k, v in (raw.get("flags") or {}).items()}
     minute = raw.get("minute") or {}
     block = raw.get("block") or {}
-    o2 = raw.get("o2_correction") or {}
     return {
         "kind": "state_rules",
-        "state": str(raw.get("state", "")),
-        "board": str(raw.get("board", "") or ""),
-        "timezone": str(raw.get("timezone", "Asia/Kolkata")),
-        "geographic_states": list(raw.get("geographic_states") or []),
+        "state": str(raw.get("state") or RULES_NAME),
         "flags": flags,
         "minute": {
             "min_valid_fraction": float(minute.get("min_valid_fraction", 0.75)),
@@ -88,9 +83,6 @@ def state_rule_definition(raw: dict) -> dict:
             "align": str(block.get("align", "clock")),
             "min_valid_fraction": float(block.get("min_valid_fraction", 0.75)),
             "grace_minutes": int(block.get("grace_minutes", 2)),
-        },
-        "o2_correction": {
-            "fault_limit": float(o2.get("fault_limit", 19.0)),
         },
         "quality_policy": {
             "valid_quality": "valid",
@@ -139,16 +131,14 @@ def seed_reference_data(conn) -> dict:
             seeded["parameters"] += 1
     conn.commit()
 
-    # State rule packs
-    if STATES_DIR.exists():
-        for path in sorted(STATES_DIR.glob("*.y*ml")):
-            raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-            code = str(raw.get("state") or path.stem.upper())
-            definition = state_rule_definition(raw)
-            pack_id = _ensure_rule_pack(conn, code, str(raw.get("board") or code),
-                                        f"State rules seeded from {path.name}")
-            version_id = _publish_rule_pack_version(conn, pack_id, definition)
-            seeded["state_packs"][code] = version_id
+    # Data rules pack (one universal rule set)
+    if DATA_RULES_FILE.exists():
+        raw = yaml.safe_load(DATA_RULES_FILE.read_text(encoding="utf-8")) or {}
+        definition = state_rule_definition(raw)
+        pack_id = _ensure_rule_pack(conn, RULES_NAME, "Universal data rules",
+                                    f"Data rules seeded from {DATA_RULES_FILE.name}")
+        version_id = _publish_rule_pack_version(conn, pack_id, definition)
+        seeded["state_packs"][RULES_NAME] = version_id
     conn.commit()
 
     # Industry limits are not seeded here: they live in the regulatory catalogue
@@ -197,16 +187,14 @@ def state_rules_from_definition(definition: dict) -> StateRules:
     flags = {str(k): str(v) for k, v in (d.get("flags") or {}).items()}
     minute = d.get("minute") or {}
     block = d.get("block") or {}
-    o2 = d.get("o2_correction") or {}
     return StateRules(
-        state=str(d.get("state", "")),
-        timezone=str(d.get("timezone", "Asia/Kolkata")),
+        name=str(d.get("state", "") or RULES_NAME),
+        timezone=str(d.get("timezone", "UTC")),
         flags=flags,
         minute_min_valid_fraction=float(minute.get("min_valid_fraction", 0.75)),
         block_minutes=int(block.get("minutes", 15)),
         block_min_valid_fraction=float(block.get("min_valid_fraction", 0.75)),
         block_grace_minutes=int(block.get("grace_minutes", 2)),
-        o2_fault_limit=float(o2.get("fault_limit", 19.0)),
     )
 
 

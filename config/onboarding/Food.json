@@ -18,7 +18,7 @@
     "timezone": "Asia/Kolkata",
     "identifiers": {},
     "consents": [],
-    "file_name": "",
+    "file_name": "Food",
     "factory_folder": true
   },
   "industry": {
@@ -27,7 +27,8 @@
     "production_capacity": 1.0,
     "production_capacity_unit": "MT/day",
     "commissioning_date": null,
-    "operating_notes": ""
+    "operating_notes": "",
+    "industry_name": ""
   },
   "site_attributes": {},
   "process_units": [
@@ -208,7 +209,7 @@
       "effective_from": null,
       "effective_to": null,
       "confirmed_by": "onboarding user",
-      "confirmed_at": "2026-12-21T09:04:05+00:00",
+      "confirmed_at": "2026-12-23T05:54:30+00:00",
       "acknowledged_unverified": false,
       "note": "",
       "candidate_fingerprint": "01145e3a04678270",
@@ -310,7 +311,7 @@
       "effective_from": null,
       "effective_to": null,
       "confirmed_by": "onboarding user",
-      "confirmed_at": "2026-12-21T09:04:05+00:00",
+      "confirmed_at": "2026-12-23T05:54:30+00:00",
       "acknowledged_unverified": false,
       "note": "",
       "candidate_fingerprint": "f330aa6e85e1c044",
@@ -412,7 +413,7 @@
       "effective_from": null,
       "effective_to": null,
       "confirmed_by": "onboarding user",
-      "confirmed_at": "2026-12-21T09:04:05+00:00",
+      "confirmed_at": "2026-12-23T05:54:30+00:00",
       "acknowledged_unverified": false,
       "note": "",
       "candidate_fingerprint": "9fb554b65c7f9d2b",
@@ -514,7 +515,7 @@
       "effective_from": null,
       "effective_to": null,
       "confirmed_by": "onboarding user",
-      "confirmed_at": "2026-12-21T09:04:05+00:00",
+      "confirmed_at": "2026-12-23T05:54:30+00:00",
       "acknowledged_unverified": false,
       "note": "",
       "candidate_fingerprint": "8d74f4bd858430f2",
@@ -644,7 +645,7 @@
     "reviewer": "onboarding user",
     "role": "",
     "approved": true,
-    "approved_at": "2026-12-21T09:10:19+00:00",
+    "approved_at": "2026-12-23T05:54:31+00:00",
     "notes": ""
   },
   "history": [
@@ -667,11 +668,76 @@
       "at": "2026-12-21T09:10:19+00:00",
       "event": "database",
       "note": "configuration version 2, 4 assignment(s)"
+    },
+    {
+      "at": "2026-12-23T05:54:31+00:00",
+      "event": "activated",
+      "note": "by onboarding user; 4 limit(s)"
+    },
+    {
+      "at": "2026-12-23T05:54:31+00:00",
+      "event": "database",
+      "note": "configuration version 3, 4 assignment(s)"
     }
   ],
   "activated_files": {
     "site": "config\\sites\\Food\\site.yaml"
   },
   "db_pending": false,
-  "saved_at": "2026-12-21T09:10:19+00:00"
+  "saved_at": "2026-12-23T05:54:31+00:00",
+  "site_limits": [
+    {
+      "monitoring_point_id": "FINAL_TREATED_EFFLUENT_OUTLET",
+      "parameter": "pH",
+      "limit_type": "range",
+      "min": 6.5,
+      "max": 8.5,
+      "unit": "pH",
+      "averaging": "",
+      "source": "E(P) Rules 1986, Schedule I, S.No. 51 (Food and fruit processing), Category B(a) Fruit and vegetables, above 0.4 MT/day: pH 6.5-8.5",
+      "rule_code": "FOOD-FRUIT-PH",
+      "version_no": 1,
+      "monitored": true
+    },
+    {
+      "monitoring_point_id": "FINAL_TREATED_EFFLUENT_OUTLET",
+      "parameter": "TSS",
+      "limit_type": "max",
+      "min": null,
+      "max": 50.0,
+      "unit": "mg/L",
+      "averaging": "",
+      "source": "E(P) Rules 1986, Schedule I, S.No. 51 (Food and fruit processing), Category B(a) Fruit and vegetables, above 0.4 MT/day: Suspended solids 50",
+      "rule_code": "FOOD-FRUIT-TSS",
+      "version_no": 1,
+      "monitored": true
+    },
+    {
+      "monitoring_point_id": "FINAL_TREATED_EFFLUENT_OUTLET",
+      "parameter": "OIL_GREASE",
+      "limit_type": "max",
+      "min": null,
+      "max": 10.0,
+      "unit": "mg/L",
+      "averaging": "",
+      "source": "E(P) Rules 1986, Schedule I, S.No. 51 (Food and fruit processing), Category B(a) Fruit and vegetables, above 0.4 MT/day: Oil and grease 10",
+      "rule_code": "FOOD-FRUIT-OG",
+      "version_no": 1,
+      "monitored": true
+    },
+    {
+      "monitoring_point_id": "FINAL_TREATED_EFFLUENT_OUTLET",
+      "parameter": "BOD",
+      "limit_type": "max",
+      "min": null,
+      "max": 30.0,
+      "unit": "mg/L",
+      "averaging": "",
+      "source": "E(P) Rules 1986, Schedule I, S.No. 51 (Food and fruit processing), Category B(a) Fruit and vegetables, above 0.4 MT/day: BOD (3 days at 27 C) 30",
+      "rule_code": "FOOD-FRUIT-BOD",
+      "version_no": 1,
+      "monitored": true
+    }
+  ],
+  "custom_parameters": []
 }

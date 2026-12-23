@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo
 import psycopg
 
 from common.device_profile import SiteProfile, load_site_profile
-from common.state_rules import load_state
+from common.state_rules import load_data_rules
 from gateway.metadata_reader import read_station_labels, store_labels
 from gateway.modbus_source import ChannelReading, ModbusSource
 from gateway.rollup import refresh_blocks
@@ -274,7 +274,7 @@ def run(site_path: str, once: bool = False) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     cfg = Settings()
     site = load_site_profile(site_path)
-    rules = load_state(site.state)
+    rules = load_data_rules(site.timezone)
     tz = ZoneInfo(site.timezone)
     source = ModbusSource(site)
     interval = site.polling.interval_s

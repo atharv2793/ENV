@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 from common import register_map as rm
 from common.config import load_plant_config
-from common.state_rules import load_state_rules
+from common.state_rules import DATA_RULES_FILE, load_rules_file
 from das_simulator.das_engine import DasEngine
 from das_simulator.modbus_server import ModbusDatastore, run_server
 from das_simulator.simulator import PlantSimulator
@@ -31,7 +31,8 @@ async def simulation_loop(sim: PlantSimulator, das: DasEngine, poll_seconds: int
 async def main() -> None:
     parser = argparse.ArgumentParser(description="DAS simulator (Modbus TCP)")
     parser.add_argument("--config", default="config/plant_config.yaml")
-    parser.add_argument("--state", default="config/states/cpcb_mpcb.yaml")
+    parser.add_argument("--rules", default=str(DATA_RULES_FILE), help="data rules file")
+    parser.add_argument("--timezone", default="Asia/Kolkata")
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=5020)
     args = parser.parse_args()
@@ -39,14 +40,14 @@ async def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
     plant = load_plant_config(args.config)
-    rules = load_state_rules(args.state)
+    rules = load_rules_file(args.rules, args.timezone)
     tz = ZoneInfo(rules.timezone)
 
     datastore = ModbusDatastore(rm.register_count(len(plant.channels)))
     das = DasEngine(plant, rules, datastore.write)
     sim = PlantSimulator(plant)
 
-    log.info("DAS simulator on %s:%d - %d stations, %d channels, state %s",
+    log.info("DAS simulator on %s:%d - %d stations, %d channels, rules %s",
              args.host, args.port, len(plant.stations), len(plant.channels), rules.state)
 
     await asyncio.gather(

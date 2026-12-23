@@ -21,8 +21,6 @@ defaults:
   noise_fraction: 0.01
   drift_fraction: 0.004
   reversion: 0.02
-  ref_o2: 11.0          # reference O2 (%) used when a stack has O2 + O2-corrected gases
-  o2_correct_params: [SO2, SOx, NOx]
 
 parameters:
   PM:
@@ -37,7 +35,6 @@ parameters:
       max_fraction: 1.4
       min_fraction: 0.4
       load_follow: true
-      o2_correct: false
   SPM:
     name: SPM
     label: Suspended Particulate Matter
@@ -62,7 +59,6 @@ parameters:
       max_fraction: 1.4
       min_fraction: 0.4
       load_follow: true
-      o2_correct: true
 
   SOx:
     name: SOx
@@ -76,7 +72,6 @@ parameters:
       max_fraction: 1.4
       min_fraction: 0.4
       load_follow: true
-      o2_correct: true
 
   NOx:
     name: NOx
@@ -90,7 +85,6 @@ parameters:
       max_fraction: 1.4
       min_fraction: 0.4
       load_follow: true
-      o2_correct: true
 
   Hg:
     name: Hg
@@ -104,7 +98,6 @@ parameters:
       max_fraction: 1.4
       min_fraction: 0.3
       load_follow: true
-      o2_correct: false
 
   CO:
     name: CO
@@ -118,7 +111,6 @@ parameters:
       max_fraction: 1.4
       min_fraction: 0.4
       load_follow: false
-      o2_correct: false
 
   O2:
     name: O2
@@ -131,7 +123,6 @@ parameters:
       min: 5.0
       max: 18.0
       load_follow: false
-      o2_correct: false
 
   pH:
     name: pH
@@ -144,7 +135,6 @@ parameters:
       max_ref: 8.5
       margin_fraction: 0.2
       load_follow: false
-      o2_correct: false
 
   TEMP:
     name: TEMP
@@ -157,7 +147,6 @@ parameters:
       min: 20.0
       max: 55.0
       load_follow: false
-      o2_correct: false
 
   OIL_GREASE:
     name: OIL_GREASE
@@ -171,7 +160,6 @@ parameters:
       max_fraction: 1.4
       min_fraction: 0.4
       load_follow: false
-      o2_correct: false
 
   TSS:
     name: TSS
@@ -185,7 +173,6 @@ parameters:
       max_fraction: 1.4
       min_fraction: 0.4
       load_follow: false
-      o2_correct: false
 
   BOD:
     name: BOD
@@ -199,7 +186,6 @@ parameters:
       max_fraction: 1.4
       min_fraction: 0.4
       load_follow: false
-      o2_correct: false
 
   COD:
     name: COD
@@ -213,7 +199,6 @@ parameters:
       max_fraction: 1.4
       min_fraction: 0.4
       load_follow: false
-      o2_correct: false
 
   TDS:
     name: TDS
@@ -227,7 +212,6 @@ parameters:
       max_fraction: 1.4
       min_fraction: 0.4
       load_follow: false
-      o2_correct: false
 
   FLOW:
     name: FLOW
@@ -240,4 +224,3 @@ parameters:
       min: 700.0
       max: 1300.0
       load_follow: false
-      o2_correct: false

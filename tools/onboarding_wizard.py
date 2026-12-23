@@ -30,7 +30,6 @@ import streamlit as st
 import yaml
 
 from common.device_profile import list_site_paths, load_site_profile, site_label
-from common.state_rules import list_state_metadata, match_state_for_geography
 from onboarding import site_limits as sl
 from onboarding.device_mapping import (CHANNEL_FIELDS, add_channels_for_targets, apply_synthetic_layout,
                                        export_legacy_files, measured_targets, remove_mappings,
@@ -230,26 +229,9 @@ def step1_company(draft: dict) -> None:
     site["city"] = c2.text_input("City", site.get("city", ""), key=_k("city"))
     site["district"] = c3.text_input("District", site.get("district", ""), key=_k("district"))
 
-    states = list_state_metadata()
-    names = [s["name"] for s in states]
-    c1, c2, c3 = st.columns(3)
-    site["geographic_state"] = c1.text_input("State (geographic)", site.get("geographic_state", ""),
-                                             key=_k("geo"), help="e.g. Maharashtra, Gujarat")
-    matched = match_state_for_geography(site["geographic_state"])
-    current = site.get("state_rules") or matched or (names[0] if names else "")
-    if matched and not site.get("state_rules"):
-        current = matched
-    idx = names.index(current) if current in names else 0
-    site["state_rules"] = c2.selectbox(
-        "State board data-handling rules", names, index=idx, key=_k("state_rules"),
-        help="config/states file: DAS flags, block length, data-capture rules. This is NOT the "
-             "regulatory limit catalogue.") if names else ""
-    board = next((s["board"] for s in states if s["name"] == site["state_rules"]), "")
-    site["authority"] = c3.text_input("Pollution control authority", site.get("authority") or board,
-                                      key=_k("authority"))
-    if site["geographic_state"] and not matched:
-        st.caption(":orange[No state rules file is mapped to this state yet; choose one manually or add "
-                   "a config/states file with `geographic_states`.]")
+    c1, c2 = st.columns(2)
+    site["geographic_state"] = c1.text_input("State / region", site.get("geographic_state", ""),
+                                             key=_k("geo"), help="e.g. Maharashtra, Bavaria, Texas")
     c1, c2 = st.columns(2)
     site["file_name"] = c1.text_input("Site file / folder name (config/sites)",
                                       site.get("file_name") or site.get("site_id") or "", key=_k("file_name"))
@@ -713,11 +695,16 @@ def step8_activate(draft: dict, cat, report, assignments, issues_no_review) -> N
     # technical validation, so they are excluded from the fingerprint.
     technical = copy.deepcopy(site_dict)
     technical.get("onboarding", {}).pop("review", None)
+    # confirmed_at is stamped with the current time on every page redraw; it is not a
+    # technical change, so it must not make the validated files look different.
+    for a in technical.get("onboarding", {}).get("compliance_assignments") or []:
+        if isinstance(a, dict):
+            a.pop("confirmed_at", None)
     current = fingerprint(yaml.safe_dump(technical, sort_keys=False, allow_unicode=True), device_text)
 
     st.markdown("**1. Offline validation** (the collector's own loader)")
     if st.button("Validate collector files"):
-        profile, errs = validate_texts(site_text, device_text, site["state_rules"], "")
+        profile, errs = validate_texts(site_text, device_text, "", "")
         if errs:
             st.session_state.pop("onb_validated", None)
             for e in errs:
@@ -732,26 +719,43 @@ def step8_activate(draft: dict, cat, report, assignments, issues_no_review) -> N
     device = draft["devices"][0]
     target = st.radio("Test against", ["Real DAS (read-only)", "Temporary General simulator"], horizontal=True,
                       index=1 if device.get("simulated") else 0, key=_k("test_target"))
+    if not validated:
+        st.caption("Click 'Validate collector files' first; the test uses the validated files.")
     if st.button("Run communication test", disabled=not validated):
-        if target.startswith("Temporary"):
-            with st.spinner("Starting a temporary General simulator and waiting for the first 1-minute value..."):
+        temporary = target.startswith("Temporary")
+        if temporary:
+            with st.spinner("Starting a temporary General simulator and waiting for the first 1-minute value "
+                            "(up to about 1 minute)..."):
                 live, runtime_profile = _check_with_temp_general_simulator(site_text, device_text)
+        else:
+            runtime_profile, _ = validate_texts(site_text, device_text, "", "")
+            live = None
             if runtime_profile is not None:
-                show_readings(runtime_profile, live)
-            for e in ([] if runtime_profile is not None else live.errors):
+                from tools.validate_site import validate_live
+                live = validate_live(runtime_profile)
+        # Kept so the result stays on screen after the next click (until the files change).
+        st.session_state["onb_test_result"] = {"fp": current, "live": live, "profile": runtime_profile,
+                                               "temporary": temporary}
+        if live is not None and live.ok:
+            st.session_state["onb_tested"] = current
+    result = st.session_state.get("onb_test_result")
+    if result and result.get("fp") == current:
+        live, runtime_profile = result.get("live"), result.get("profile")
+        if runtime_profile is not None and live is not None:
+            show_readings(runtime_profile, live, temporary=result.get("temporary", False))
+        elif live is not None:
+            for e in live.errors:
                 st.error(e)
         else:
-            profile, _ = validate_texts(site_text, device_text, site["state_rules"], "")
-            live = show_readings(profile)
-        if live.ok:
-            st.session_state["onb_tested"] = current
+            st.error("The collector files could not be loaded for the test.")
+        if live is not None and live.ok:
             st.success("Communication test passed: values decoded with timestamps and status flags.")
     if st.session_state.get("onb_tested") == current:
         st.caption("Communication tested for these exact files.")
 
     final = validate_all(draft, cat, report, required_attributes(cat, draft, _as_of(draft), _statuses(draft)),
                          missing_builtin_attributes(cat, draft, _as_of(draft), _statuses(draft)), assignments,
-                         [s["name"] for s in list_state_metadata()])
+                         None)
     final_errors = [i for i in final if i.severity == "error"]
 
     st.markdown("**3. Activate**")
@@ -791,7 +795,7 @@ def step8_activate(draft: dict, cat, report, assignments, issues_no_review) -> N
             go = c1.button("Activate", type="primary", key=_k("activate"))
         if go:
             st.session_state.pop(confirm_key, None)
-            _, check_errors = validate_texts(site_text, device_text, site["state_rules"], "")
+            _, check_errors = validate_texts(site_text, device_text, "", "")
             if check_errors:
                 st.error("The collector files did not pass the check, nothing was saved:")
                 for e in check_errors:
@@ -916,7 +920,7 @@ def page_guided_onboarding() -> None:
         ev["include_statuses"] = None   # every rule in the catalogue is considered (except retired)
 
     as_of, statuses = _as_of(draft), _statuses(draft)
-    state_list = [s["name"] for s in list_state_metadata()]
+    state_list = None
 
     def compute():
         rep = evaluate_applicability(cat, draft, as_of, statuses)
