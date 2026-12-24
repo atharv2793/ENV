@@ -32,7 +32,6 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from common.device_profile import list_site_paths, load_site_profile, resolve_site_path, site_label
 from gateway.settings import Settings
 from regulatory.limits import site_channel_limits
 from tools.dashboard_data import (INDIA_BASIS, MASS_DISPLAY, MEDIUM_AIR, MEDIUM_WATER, daily_table,
@@ -290,15 +289,12 @@ def fy_bars(df: pd.DataFrame, value_col: str, title: str, fmt: str = ",.2f") -> 
 # ---- data loading (cached) ---------------------------------------------------------------------
 
 def _site_and_channels(key: str):
-    site_paths = list_site_paths()
-    if not site_paths:
-        st.info("No site files found in config/sites. Create one in Factory Onboarding first.")
+    from tools.site_picker import pick_site
+    cfg = pick_site(f"{key}_site")
+    if cfg is None:
         return None
-    choice = st.selectbox("Site", site_paths, format_func=site_label, key=f"{key}_site")
-    path = resolve_site_path(choice)
-    profile = load_site_profile(path)
-    limits = site_channel_limits(path, profile=profile)
-    profile = reported_profile(profile, limits)
+    limits = site_channel_limits(cfg)
+    profile = reported_profile(cfg.profile, limits)
     return profile, dashboard_channels(profile, limits)
 
 

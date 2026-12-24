@@ -1,8 +1,8 @@
 """TEST DATA ONLY: write simulated history of DAS 15-minute values for one site, so the
 Compliance Report's Period report / Year-on-year tabs can be tried before months of real data exist.
 
-    python -m tools.seed_demo_history --site config/sites/zz_sugar_two_stacks/site.yaml --days 400
-    python -m tools.seed_demo_history --site config/sites/zz_sugar_two_stacks/site.yaml --clear
+    python -m tools.seed_demo_history --site zz_sugar_two_stacks --days 400     (site from the database)
+    python -m tools.seed_demo_history --site zz_sugar_two_stacks --clear
 
 * Writes das_block_values rows for the site's own channels, for the N days before today.
 * Never overwrites anything: a block that already has a value is skipped.
@@ -24,7 +24,6 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from common.device_profile import load_site_profile, resolve_site_path
 from gateway.settings import Settings
 from regulatory.limits import site_channel_limits
 from tools.dashboard_data import FLOW_PARAMETERS
@@ -90,9 +89,10 @@ def generate(profile, limits, days: int, today):
 
 def seed(site, days: int, dsn: str) -> int:
     import psycopg
-    path = resolve_site_path(site)
-    profile = load_site_profile(path)
-    limits = site_channel_limits(path, profile=profile)
+    from storage.site_config import load_site_config
+    cfg = load_site_config(site, dsn)
+    profile = cfg.profile
+    limits = site_channel_limits(cfg, profile=profile)
     today = datetime.now(ZoneInfo(profile.timezone)).date()
     cols = ("site_id, station_id, station_type, parameter_code, unit, block_start, block_end, "
             "value, status_code, computed_at")
@@ -110,7 +110,8 @@ def seed(site, days: int, dsn: str) -> int:
 
 def clear(site, dsn: str) -> int:
     import psycopg
-    profile = load_site_profile(resolve_site_path(site))
+    from storage.site_config import load_site_config
+    profile = load_site_config(site, dsn).profile
     with psycopg.connect(dsn) as conn, conn.cursor() as cur:
         cur.execute("DELETE FROM das_block_values WHERE site_id = %s AND computed_at = %s",
                     (profile.site_id, SEED_MARKER))

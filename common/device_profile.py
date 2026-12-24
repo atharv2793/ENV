@@ -689,11 +689,21 @@ def _site_id(raw: dict, site_path: Path) -> str:
 
 
 def load_site_profile(site_path) -> SiteProfile:
+    """A site profile from YAML files. Used only by the one-time import and by tests: at run
+    time sites come from the database (storage/site_config.py)."""
     site_path = resolve_site_path(site_path)
     site_raw = _read_yaml(site_path)
-    s = site_raw["site"]
-    device_name = str(s["device"])
+    device_name = str(site_raw["site"]["device"])
     device_raw = _read_yaml(_device_path(site_path, device_name))
+    return profile_from_raw(site_raw, device_raw, device_name, site_label(site_path))
+
+
+def profile_from_raw(site_raw: dict, device_raw: dict, device_name: str | None = None,
+                     default_site_id: str = "") -> SiteProfile:
+    """A site profile from the site and device dictionaries (no files): what load_site_profile
+    reads from YAML, built in memory (onboarding activation stores one per DAS)."""
+    s = site_raw["site"]
+    device_name = str(device_name or s["device"])
     d = device_raw.get("device") or {}
     conn = _connection(d.get("connection"), site_raw.get("connection"))
 
@@ -711,7 +721,7 @@ def load_site_profile(site_path) -> SiteProfile:
         registers[str(key)] = _protocol(value, conn.address_base)
 
     return SiteProfile(
-        site_id=_site_id(s, site_path),
+        site_id=_site_id(s, Path(default_site_id or "site")),
         name=str(s["name"]),
         state=str(s.get("state") or "UNIVERSAL"),   # older files: a label only (one universal rule set)
         timezone=str(s.get("timezone", "Asia/Kolkata")),

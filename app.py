@@ -13,10 +13,9 @@ if str(ROOT) not in sys.path:
 
 import streamlit as st
 
-from common.device_profile import list_site_paths, load_site_profile, site_label
 from tools.collector_ui import page_collector_control
 from tools.onboarding_ui import page_onboarding, page_scanner
-from tools.process_control import collector_status, running_simulators_count
+from tools.process_control import running_simulators_count
 from tools.receiver_ui import render_page
 from tools.reports import page_reports
 
@@ -30,14 +29,8 @@ PAGES = [
 
 
 def _sidebar_status() -> None:
-    running_collectors = 0
-    for path in list_site_paths():
-        try:
-            site_id = load_site_profile(path).site_id
-            if collector_status(site_id)["running"]:
-                running_collectors += 1
-        except Exception:
-            pass
+    from tools.process_control import list_process_statuses
+    running_collectors = len(list_process_statuses("collector"))      # one per DAS
     simulators = running_simulators_count()
     st.sidebar.divider()
     st.sidebar.caption(
@@ -47,13 +40,13 @@ def _sidebar_status() -> None:
 
 
 def _page_live_monitor() -> None:
-    site_paths = list_site_paths()
-    if not site_paths:
-        st.info("No site files found in config/sites. Create one in Factory Onboarding first.")
-        return
+    from tools.site_picker import pick_device, pick_site
     c1, c2, c3 = st.columns([2, 1, 0.8])
     with c1:
-        choice = st.selectbox("Site", site_paths, format_func=site_label, key="mon_site")
+        cfg = pick_site("mon_site")
+    if cfg is None:
+        return
+    device = pick_device(cfg, "mon_das", where=c1)
     with c2:
         refresh = st.selectbox("Auto refresh", ["Off", "5 s", "10 s", "30 s"], index=0, key="mon_refresh")
     with c3:
@@ -61,10 +54,10 @@ def _page_live_monitor() -> None:
         st.button("Refresh now", key="mon_now", use_container_width=True)
 
     if refresh == "Off":
-        render_page(str(choice))
+        render_page(cfg.site_id, device)
     else:
         seconds = int(refresh.split()[0])
-        st.fragment(run_every=seconds)(render_page)(str(choice))
+        st.fragment(run_every=seconds)(render_page)(cfg.site_id, device)
 
 
 def main() -> None:

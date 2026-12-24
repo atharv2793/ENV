@@ -25,8 +25,7 @@ if str(ROOT) not in sys.path:
 import pandas as pd
 import streamlit as st
 
-from common.device_profile import (Channel, DeviceTag, SiteProfile, list_site_paths,
-                                   load_site_profile, resolve_site_path, site_label)
+from common.device_profile import Channel, DeviceTag, SiteProfile
 from common.state_rules import load_data_rules
 from gateway.modbus_source import ChannelReading, ModbusSource
 from gateway.settings import Settings
@@ -341,12 +340,15 @@ def _render_database(profile: SiteProfile) -> None:
         conn.close()
 
 
-def render_page(site_path: str) -> None:
+def render_page(site_id: str, device: str | None = None) -> None:
+    """One DAS of a site, from the database configuration (no file is read)."""
+    from gateway.collector import device_profile
     from regulatory.limits import site_channel_limits
+    from storage.site_config import load_site_config
     from tools.dashboard_data import reported_profile
-    site_path = resolve_site_path(site_path)
-    profile = load_site_profile(site_path)
-    profile = reported_profile(profile, site_channel_limits(site_path, profile=profile))
+    cfg = load_site_config(site_id)
+    profile = device_profile(cfg, device)
+    profile = reported_profile(profile, site_channel_limits(cfg, profile=profile))
     rules = load_data_rules(profile.timezone)
 
     st.subheader(profile.name)
@@ -378,19 +380,19 @@ def main() -> None:
     st.caption("Read-only view of everything the DAS publishes over Modbus, plus what the "
                "collector stored in PostgreSQL.")
 
-    site_paths = list_site_paths()
-    if not site_paths:
-        st.info("No site files found in config/sites.")
+    from tools.site_picker import pick_device, pick_site
+    cfg = pick_site("rx_site", where=st.sidebar)
+    if cfg is None:
         return
-    choice = st.sidebar.selectbox("Site file", site_paths, format_func=site_label)
+    device = pick_device(cfg, "rx_das", where=st.sidebar)
     refresh = st.sidebar.selectbox("Auto refresh", ["Off", "5 s", "10 s", "30 s"], index=0)
     st.sidebar.button("Refresh now")
 
     if refresh == "Off":
-        render_page(str(choice))
+        render_page(cfg.site_id, device)
     else:
         seconds = int(refresh.split()[0])
-        st.fragment(run_every=seconds)(render_page)(str(choice))
+        st.fragment(run_every=seconds)(render_page)(cfg.site_id, device)
 
 
 if __name__ == "__main__":

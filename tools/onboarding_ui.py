@@ -33,8 +33,7 @@ import yaml
 
 from common import device_profile as dp
 from common.device_profile import load_site_profile
-from common.state_rules import load_data_rules
-from tools.validate_site import LiveCheck, main_period, main_value, validate_live, validate_profile
+from tools.validate_site import LiveCheck, main_period, main_value, validate_live
 
 SITES_DIR = dp.SITES_DIR
 DEVICES_DIR = dp.DEVICES_DIR
@@ -54,38 +53,6 @@ def _rows_df(rows: list) -> pd.DataFrame:
 
 def fingerprint(*texts: str) -> str:
     return hashlib.sha256("\n".join(texts).encode("utf-8")).hexdigest()
-
-
-def validate_texts(site_text: str, device_text: str, state_name: str, industry: str):
-    """Validates through the collector's own loaders in a temp folder.
-    Returns (profile, errors)."""
-    errors = []
-    try:
-        load_data_rules()      # the universal data rules (state_name is no longer used)
-    except Exception as exc:
-        errors.append(f"data rules: {exc}")
-    if industry:
-        from regulatory.catalogue import load_catalogue
-        if industry not in load_catalogue().industries:
-            errors.append(f"industry '{industry}' is not in the regulatory catalogue (config/regulatory)")
-
-    profile = None
-    with tempfile.TemporaryDirectory() as tmp:
-        tmpdir = Path(tmp)
-        try:
-            site_raw = yaml.safe_load(site_text)
-            device_name = site_raw["site"]["device"]
-            (tmpdir / f"{device_name}.yaml").write_text(device_text, encoding="utf-8")
-            (tmpdir / "site.yaml").write_text(site_text, encoding="utf-8")
-            profile = load_site_profile(tmpdir / "site.yaml")
-            errors.extend(validate_profile(profile))
-        except Exception as exc:
-            errors.append(str(exc))
-    return profile, errors
-
-
-
-
 
 
 # ---- UI -------------------------------------------------------------------
@@ -257,38 +224,6 @@ def _check_with_temp_general_simulator(site_text: str, device_text: str) -> tupl
                 except Exception:
                     pass
         shutil.rmtree(tmp, ignore_errors=True)
-
-
-def _write_onboarded_site(factory_folder: bool, site_file: str, device_name: str,
-                          site_text: str, device_text: str) -> Path:
-    if factory_folder:
-        folder = SITES_DIR / site_file
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / "site.yaml").write_text(site_text, encoding="utf-8")
-        (folder / f"{device_name}.yaml").write_text(device_text, encoding="utf-8")
-        return folder / "site.yaml"
-    SITES_DIR.mkdir(parents=True, exist_ok=True)
-    DEVICES_DIR.mkdir(parents=True, exist_ok=True)
-    (DEVICES_DIR / f"{device_name}.yaml").write_text(device_text, encoding="utf-8")
-    saved = SITES_DIR / f"{site_file}.yaml"
-    saved.write_text(site_text, encoding="utf-8")
-    return saved
-
-
-def _upsert_site_to_db(saved_site: Path) -> str:
-    try:
-        import psycopg
-        from gateway.collector import store_site
-        from gateway.settings import Settings
-
-        saved_profile = load_site_profile(saved_site)
-        with psycopg.connect(Settings().db_dsn, connect_timeout=3) as conn:
-            store_site(conn, saved_profile)
-        return ("Company info, address, geographic state and conditions upserted into PostgreSQL `sites`. "
-                "Run sql/migrate_add_company_info.sql on an older database to add the new columns.")
-    except Exception as exc:
-        return ("Saved files; PostgreSQL site info will be upserted when the collector starts "
-                f"(not updated now: {exc}).")
 
 
 def page_onboarding() -> None:

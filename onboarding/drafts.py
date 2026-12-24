@@ -76,6 +76,24 @@ def _process_category_for(catalogue, industry: str, process_name: str, medium: s
     return "OTHER"
 
 
+def draft_from_database(site_id: str, dsn: str | None = None) -> dict:
+    """The draft of the site's active configuration version (the database is the master),
+    to change and activate again as a new version."""
+    import copy
+    from storage.site_config import load_site_config
+    cfg = load_site_config(site_id, dsn)
+    if not cfg.draft:
+        raise ValueError(f"configuration v{cfg.version_no} of {site_id} holds no onboarding draft")
+    draft = copy.deepcopy(cfg.draft)
+    draft["status"] = "draft"
+    review = draft.setdefault("review", {})
+    review.update(approved=False, approved_at=None)
+    draft.setdefault("history", []).append({
+        "at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(), "event": "opened",
+        "note": f"from database configuration v{cfg.version_no}"})
+    return normalize_draft(draft)
+
+
 def draft_from_site(site_path, catalogue) -> dict:
     """Build a draft from an existing site file. Addresses are kept exactly as configured."""
     path = resolve_site_path(site_path)

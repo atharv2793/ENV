@@ -5,7 +5,11 @@ consent or standard), typed by hand or filled from the standards library (the re
 catalogue, config/regulatory/rules/*.yaml). Device and channel files never hold a limit.
 Reports, the simulators and the live views ask this module:
 
-    site_channel_limits(site_path)  ->  {(station_id, parameter): ChannelLimit}
+    site_channel_limits(site)  ->  {(station_id, parameter): ChannelLimit}
+
+`site` is the site's configuration from the database (storage.site_config.SiteConfig: its
+onboarding section and draft). A YAML site file path is still accepted for the one-time
+import and tests; nothing at run time passes one.
 
 How a channel gets its limit, in order:
 
@@ -137,14 +141,21 @@ def _site_raw(site_path) -> tuple[Path, dict]:
     return path, (yaml.safe_load(path.read_text(encoding="utf-8")) or {})
 
 
-def site_channel_limits(site_path, profile=None, catalogue: Catalogue | None = None,
+def site_channel_limits(site, profile=None, catalogue: Catalogue | None = None,
                         as_of: date | None = None) -> dict[tuple[str, str], ChannelLimit]:
     """Limit for every channel of a site, read from the regulatory catalogue."""
-    from common.device_profile import load_site_profile
+    from storage.site_config import SiteConfig
     cat = catalogue or load_catalogue()
-    path, raw = _site_raw(site_path)
-    profile = profile or load_site_profile(path)
-    section = raw.get("onboarding") if isinstance(raw.get("onboarding"), dict) else {}
+    if isinstance(site, SiteConfig):
+        profile = profile or site.profile
+        section = dict(site.onboarding or {})
+        draft_of = (lambda: site.draft)
+    else:                                   # a YAML file (import / tests only)
+        from common.device_profile import load_site_profile
+        path, raw = _site_raw(site)
+        profile = profile or load_site_profile(path)
+        section = raw.get("onboarding") if isinstance(raw.get("onboarding"), dict) else {}
+        draft_of = (lambda: _draft_from_file(path, cat))
     assignments = list(section.get("compliance_assignments") or [])
 
     out: dict[tuple[str, str], ChannelLimit] = {}
@@ -182,7 +193,7 @@ def site_channel_limits(site_path, profile=None, catalogue: Catalogue | None = N
     if not pending:
         return out
 
-    candidates = _candidate_limits(cat, path, as_of)
+    candidates = _candidate_limits(cat, draft_of, as_of)
     for ch, param in pending:
         found = candidates.get((ch.station_id, param), [])
         if not found:
@@ -197,12 +208,18 @@ def site_channel_limits(site_path, profile=None, catalogue: Catalogue | None = N
     return out
 
 
-def _candidate_limits(cat: Catalogue, path: Path, as_of: date | None) -> dict:
-    """{(mp_id, parameter): [ChannelLimit]} from APPLICABLE catalogue rules (unconfirmed)."""
+def _draft_from_file(path: Path, cat: Catalogue):
     from onboarding.drafts import draft_from_site
+    return draft_from_site(path, cat)
+
+
+def _candidate_limits(cat: Catalogue, draft_of, as_of: date | None) -> dict:
+    """{(mp_id, parameter): [ChannelLimit]} from APPLICABLE catalogue rules (unconfirmed)."""
     try:
-        draft = draft_from_site(path, cat)
-    except Exception as exc:  # a broken site file must not break the report page
+        draft = draft_of()
+    except Exception:  # a broken site must not break the report page
+        return {}
+    if not draft:
         return {}
     report = evaluate_applicability(cat, draft, as_of=as_of, include_statuses=ACTIVE_STATUSES)
     out: dict = {}

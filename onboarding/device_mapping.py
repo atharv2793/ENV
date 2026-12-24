@@ -167,10 +167,6 @@ def export_legacy_files(draft: dict, catalogue, assignments: list[dict], device_
     device = find(devices, "device_id", device_id) if device_id else devices[0]
     if device is None:
         raise ValueError(f"device {device_id} does not exist")
-    if len(devices) > 1:
-        warnings.append(f"{len(devices)} devices configured: the current collector polls one device per "
-                        f"site file, so only '{device['device_id']}' is exported to the collector files. "
-                        "All devices are kept in the draft and the database registry.")
     site = draft.get("site") or {}
     ind = draft.get("industry") or {}
     mps = {m["monitoring_point_id"]: m for m in draft.get("monitoring_points") or []}
@@ -240,6 +236,25 @@ def export_legacy_files(draft: dict, catalogue, assignments: list[dict], device_
     device_dict.setdefault("device", {})["simulated"] = bool(device.get("simulated"))
     site_dict["onboarding"] = onboarding_section(draft, assignments)
     return device_name, device_dict, site_dict, warnings
+
+
+def export_site_devices(draft: dict, catalogue, assignments: list[dict]) -> list:
+    """[(device_name, device_dict, site_dict, warnings)] for EVERY device of the draft: a
+    factory may have any number of DAS units; each gets its own collector."""
+    devices = draft.get("devices") or []
+    if not devices:
+        raise ValueError("add a device (Step 7) before exporting")
+    return [export_legacy_files(draft, catalogue, assignments, d["device_id"]) for d in devices]
+
+
+def runtime_profiles(exports: list) -> list:
+    """One run-time profile per DAS, built in memory from the exported dictionaries (the
+    database stores these; no file is read)."""
+    from common.device_profile import profile_from_raw
+    from storage.site_config import check_devices
+    profiles = [profile_from_raw(site_dict, device_dict, name) for name, device_dict, site_dict, _ in exports]
+    check_devices(profiles)
+    return profiles
 
 
 def _site_unit(draft: dict, mp_id: str, param: str) -> str:

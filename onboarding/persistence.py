@@ -224,7 +224,9 @@ def persist_activation(conn, *, draft: dict, catalogue, assignments: list[dict],
                        updated_at=now() RETURNING id""",
                 (site_id, dev["device_id"], f"modbus_{dev.get('protocol', 'tcp')}", _j(conn_cfg)))
             cp_id = cur.fetchone()[0]
-            dev_cfg = {k: dev.get(k) for k in ("model", "simulated", "interval_s", "retries", "backoff_s")}
+            dev_cfg = {k: dev.get(k) for k in ("model", "simulated", "interval_s", "retries", "backoff_s",
+                                                "das_type", "status_type", "status_bits", "ts_format",
+                                                "period_minutes")}
             cur.execute(
                 """INSERT INTO sources (site_id, code, name, driver, capability, connection_profile_id, config,
                        active, updated_at) VALUES (%s,%s,%s,%s,'publishing',%s,%s::jsonb, TRUE, now())

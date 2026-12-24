@@ -4,7 +4,7 @@ The simulator is parameter-driven: each channel uses a simulation profile from
 config/compliance/parameters.yaml, re-centred on the channel's compliance limit from
 the regulatory catalogue when one applies (regulatory.limits).
 
-    python -m tools.build_site_sim config/sites/<site>.yaml [--port 5020]
+    python -m tools.build_site_sim <site_id> [--device <DAS>] [--port 5020]
 
 Writes per-site runtime files under .runtime/sim/<site_id>/:
   plant_config.yaml   PlantSimulator / DasEngine config
@@ -251,15 +251,63 @@ def _published_values(spec: dict) -> tuple[float, float, float]:
     return base, lo, hi
 
 
-def build_sim_configs(site_path, port: int = 5020) -> dict:
-    """Build plant/device/runtime-site config dicts for one onboarded site."""
-    site_path = resolve_site_path(site_path)
+def _site_source(site, device: str | None):
+    """(profile of the DAS, its limits, site meta, where it came from) for a database site
+    (storage.site_config.SiteConfig, the normal case) or a YAML file (import / tests)."""
+    from regulatory.limits import site_channel_limits
+    from storage.site_config import SiteConfig
+    if isinstance(site, SiteConfig):
+        if device:
+            profile = site.device(device)
+        elif len(site.devices) == 1:
+            profile = site.devices[0]
+        else:
+            raise ValueError(f"site {site.site_id} has {len(site.devices)} DAS units "
+                             f"({', '.join(site.device_names)}): choose one")
+        limits = site_channel_limits(site, profile=profile)
+        meta = {"site_id": profile.site_id, "name": profile.name, "timezone": profile.timezone,
+                "industries": list(profile.industries), "industry_name": profile.industry_name,
+                "standard": profile.standard}
+        return profile, limits, meta, f"database configuration v{site.version_no}"
+    site_path = resolve_site_path(site)
     profile = load_site_profile(site_path)
     raw = yaml.safe_load(site_path.read_text(encoding="utf-8")) or {}
-    site_meta = dict(raw.get("site") or {})
+    return (profile, site_channel_limits(site_path, profile=profile), dict(raw.get("site") or {}),
+            str(site_path))
+
+
+VALUE_OFFSET = {"minute": rm.MIN_VAL, "block": rm.BLK_VAL, "hour": rm.BLK_VAL}
+
+
+def sim_slots(profile) -> dict:
+    """{(station, parameter): simulator channel slot} taken from the DAS's own register
+    addresses, so the simulator publishes exactly where the collector reads (the collector
+    reads the database configuration, never the simulator's files). Raises when the
+    registers do not follow the simulator layout (Step 7: Apply synthetic simulator layout)."""
+    slots = {}
+    for ch in profile.channels:
+        field, tag = next(((f, getattr(ch, f)) for f in ("minute", "block", "hour")
+                           if getattr(ch, f) is not None), (None, None))
+        if tag is None:
+            raise ValueError(f"{ch.station_id} {ch.parameter}: no value register")
+        rel = tag.address - rm.CH_BASE - VALUE_OFFSET[field]
+        if rel < 0 or rel % rm.CH_STRIDE:
+            raise ValueError(f"DAS {profile.device}: {ch.station_id} {ch.parameter} value register "
+                             f"{tag.address} is not on the simulator layout (every {rm.CH_STRIDE} "
+                             "registers); use 'Apply synthetic simulator layout' in Step 7")
+        slots[(ch.station_id, ch.parameter)] = rel // rm.CH_STRIDE
+    if sorted(slots.values()) != list(range(len(slots))):
+        raise ValueError(f"DAS {profile.device}: channel registers must use simulator slots "
+                         f"0..{len(slots) - 1} without gaps (found {sorted(slots.values())}); use "
+                         "'Apply synthetic simulator layout' in Step 7")
+    return slots
+
+
+def build_sim_configs(site, port: int = 5020, device: str | None = None) -> dict:
+    """Build plant/device/runtime-site config dicts for one DAS of an onboarded site."""
+    profile, limits, site_meta, source = _site_source(site, device)
     lookup, defaults = load_catalog()
-    from regulatory.limits import site_channel_limits
-    limits = site_channel_limits(site_path, profile=profile)
+    slots = sim_slots(profile)
 
     # Group channels by station (first-appearance order).
     stations: dict = {}
@@ -277,7 +325,7 @@ def build_sim_configs(site_path, port: int = 5020) -> dict:
         st["channels"].append(ch)
 
     site_id = profile.site_id
-    device_name = f"{site_id}_sim"
+    device_name = f"{site_id}_{profile.device}_sim"
     das_type, status_encoding = source_das_options(profile)
     period_minutes = int(getattr(profile, "period_minutes", 0) or 0)
     noise_default = float(defaults.get("noise_fraction", 0.01))
@@ -290,11 +338,25 @@ def build_sim_configs(site_path, port: int = 5020) -> dict:
     summary: list = []
     channel_index = 0
 
-    for st_no, st in enumerate(stations.values(), start=1):
-        template_name = f"SCN_{st_no}"
+    # The simulator numbers channels station entry by station entry; to publish each channel at
+    # its configured slot, a station whose channels are not next to each other in the registers
+    # gets one entry per run of consecutive slots (same station id: one outage, one flow).
+    station_no = {sid: i for i, sid in enumerate(stations, start=1)}
+    ordered = sorted(profile.channels, key=lambda c: slots[(c.station_id, c.parameter)])
+    runs: list = []
+    for ch in ordered:
+        if runs and runs[-1][0] == ch.station_id:
+            runs[-1][1].append(ch)
+        else:
+            runs.append((ch.station_id, [ch]))
+
+    for run_no, (sid, run_channels) in enumerate(runs, start=1):
+        st = stations[sid]
+        st_no = station_no[sid]
+        template_name = f"SCN_{run_no}"
         tpl_params: list = []
         station_specs = [(ch, _effective_spec(ch, lookup, limits.get((ch.station_id, ch.parameter))))
-                         for ch in st["channels"]]
+                         for ch in run_channels]
 
         station_meta = {
             "id": st["id"],
@@ -327,9 +389,11 @@ def build_sim_configs(site_path, port: int = 5020) -> dict:
                 "reversion": reversion,
                 "load_follow": bool(sim_cfg.get("load_follow")) and str(spec.get("name", "")).upper() != "FLOW",
             })
+            slot = slots[(ch.station_id, ch.parameter)]
+            assert slot == channel_index, "simulator slots out of order"
             plant_channels.append({
-                "index": channel_index,
-                "no": f"{channel_index + 1:02d}",
+                "index": slot,
+                "no": f"{slot + 1:02d}",
                 "station": st["id"],
                 "type": st["type"],
                 "process": ch.process or st["process"],
@@ -392,7 +456,8 @@ def build_sim_configs(site_path, port: int = 5020) -> dict:
         "device": device,
         "site": {"site": runtime_site, "channels": channels},
         "provenance": {
-            "source_site_file": str(site_path),
+            "source_site_file": source,
+            "das": profile.device,
             "stations": len(stations_cfg),
             "channels": channel_index,
             "summary": summary,
@@ -400,10 +465,12 @@ def build_sim_configs(site_path, port: int = 5020) -> dict:
     }
 
 
-def write_site_sim(site_path, port: int = 5020, out_dir=None) -> dict:
-    """Write runtime simulator configs for a site and return their paths."""
-    built = build_sim_configs(site_path, port=port)
-    sim_dir = Path(out_dir) if out_dir is not None else RUNTIME_DIR / built["site_id"]
+def write_site_sim(site, port: int = 5020, out_dir=None, device: str | None = None) -> dict:
+    """Write generated simulator configs for one DAS of a site and return their paths (these
+    files are the simulator's own; the collector never reads them)."""
+    built = build_sim_configs(site, port=port, device=device)
+    das = built["provenance"]["das"]
+    sim_dir = Path(out_dir) if out_dir is not None else RUNTIME_DIR / f"{built['site_id']}__{das}"
     sim_dir.mkdir(parents=True, exist_ok=True)
     device_name = built["device_name"]
 
@@ -422,7 +489,8 @@ def write_site_sim(site_path, port: int = 5020, out_dir=None) -> dict:
         "plant_config": str(plant_path),
         "device_path": str(device_path),
         "site_path": str(site_out),
-        "source_site_path": str(resolve_site_path(site_path)),
+        "source": built["provenance"]["source_site_file"],
+        "das": das,
         "provenance": built["provenance"],
     }
 
@@ -446,13 +514,18 @@ def find_free_port(start: int = 5020, end: int = 5300) -> int:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Build generic simulator config from an onboarded site file")
-    ap.add_argument("site", help="site file, e.g. config/sites/<site>.yaml")
-    ap.add_argument("--port", type=int, default=5020)
-    ap.add_argument("--out-dir", default=None, help="output directory (default .runtime/sim/<site_id>)")
+    ap = argparse.ArgumentParser(description="Build generic simulator config for one DAS of a site")
+    ap.add_argument("site", help="site_id in the database")
+    ap.add_argument("--device", default=None, help="DAS name when the site has several")
+    ap.add_argument("--port", type=int, default=None, help="default: the DAS's configured port")
+    ap.add_argument("--out-dir", default=None, help="output directory (default .runtime/sim/<site>__<DAS>)")
     args = ap.parse_args()
 
-    result = write_site_sim(args.site, port=args.port, out_dir=args.out_dir)
+    from gateway.collector import device_profile
+    from storage.site_config import load_site_config
+    cfg = load_site_config(args.site)
+    port = args.port or device_profile(cfg, args.device).connection.port
+    result = write_site_sim(cfg, port=port, out_dir=args.out_dir, device=args.device)
     print(f"Generated simulator for site {result['site_id']} on port {result['port']}")
     print(f"  {result['plant_config']}")
     print(f"  {result['device_path']}")

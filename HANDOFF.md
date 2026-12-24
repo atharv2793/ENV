@@ -287,6 +287,51 @@ windows; calendar month and year.
   schema `env21`. A running collector picks this up only after a restart.
 - **Not done yet:** a live collector run storing N-minute values and building 30m / 8h / 1d.
 
+### J. Database is the master configuration; any number of DAS per factory (branch env-22)
+
+Plan: `PLAN_DB_MASTER_CONFIG.md` (owner decisions 2026-12-24: all five as recommended; YAML
+is for viewing only).
+
+- **Where a site lives:** `config_versions.snapshot.runtime` = `{version: 1, devices: [one
+  profile per DAS], onboarding: {site_limits, compliance_assignments, ...}}`, plus the
+  onboarding `draft`. `sites.active_config_version_id` names the active version.
+  `storage/site_config.py`: `load_site_config(site_id)` -> `SiteConfig` (`.devices`,
+  `.device(name)`, `.device_of(station, parameter)`, `.profile` = all DAS merged for
+  reports), `list_sites()` (ready / "setup incomplete"), `check_devices()` (unique names,
+  unique addresses, a station + parameter on one DAS only). Cache of the last good load in
+  `.runtime/config_cache/<site_id>.json`, used only when the database cannot be reached.
+- **Collector:** `python -m gateway.collector <site_id> [--device DAS] [--once]`, one process
+  per DAS (process key `collector:<site>` for one DAS, `collector:<site>:<DAS>` for several).
+  Buffer `<site>.jsonl` for the first DAS, `<site>__<DAS>.jsonl` for the others. Checks the
+  active version every 60 s and reloads; stops when its DAS was removed. A YAML path as
+  argument is refused with a hint. The aggregator builds periods only from its own DAS's
+  channels (`channel_keys`).
+- **Simulator:** `tools/build_site_sim.py <site_id> [--device]`: slots taken from the DAS's
+  register addresses (`sim_slots`), so it publishes where the collector reads; listens on the
+  DAS's port; files in `.runtime/sim/<site>__<DAS>/`. `process_control.start_site_simulator(cfg,
+  device)`.
+- **Screens:** one site picker (`tools/site_picker.py`) on Live monitor, Reports, Dashboard;
+  sites listed from the database. Collector page: one row per DAS, Start all / Stop all,
+  "setup incomplete" list. Reports: a DAS selector only when the DAS periods differ.
+- **Onboarding:** Step 7 "Add another DAS" (ports 5020, 5021 ... for simulated DAS); errors for
+  a duplicate address and for a DAS with no mapped channel. Step 8 per-DAS YAML view,
+  validation and live test; activation stores to the database first (nothing is activated
+  if that fails), then writes view files (`# View only` header) and starts one simulator per
+  simulated DAS. Re-onboard opens the active database version (`draft_from_database`).
+- **Import of older sites:** `python -m tools.import_sites [--apply] [--site] [--force]`. Run
+  with `--apply` on 2026-12-24: danone_test_01 v2, Food v4, stone_test_02 v4, zz_dash_sugar
+  v1, zz_dash_test v1, zz_instant_1s v2, zz_sugar_two_stacks v2 (previous versions retired).
+  For all 7 the database profile and limits equal the YAML ones. 9 old database-only test
+  sites (acme_kiln ...) and `Sugars` (never activated) are listed as "setup incomplete".
+- **Live checks (2026-12-24):** zz_sugar_two_stacks from the database: 7 minute values,
+  0 faulty. New test site **zz_two_das** (v1, activated through the wizard's activation code):
+  DAS1 das_averages port 5020 (STACK_1, STACK_2 PM), DAS2 instant 1 s port 5021 (ETP_OUTLET 5
+  parameters); both collectors stored under one site_id; DAS2 simulator stopped -> DAS1 kept
+  storing, DAS2 retried. Every page ran (AppTest) with `config/sites` renamed away: no
+  exceptions; the reports for zz_two_das show the stacks (Air) and the ETP (Water, 1-minute).
+- **Tests:** `tests/test_site_config.py` (25, incl. 3 DAS, database down -> cache, reload on new
+  version, DAS removed -> stop). Full suite 241 OK.
+
 ## 3. Important invariants / constraints
 
 When extending, preserve these:
@@ -324,14 +369,20 @@ Run from repo root with `.venv\Scripts\python.exe`.
 # run onboarding standalone (optional)
 .venv\Scripts\python.exe -m streamlit run tools/onboarding_ui.py
 
-# offline validation of a site
-.venv\Scripts\python.exe -m tools.validate_site config\sites\Sugar_mills\site.yaml --offline
+# offline validation of a site (every DAS, or one with --device)
+.venv\Scripts\python.exe -m tools.validate_site <site_id> --offline
 
-# generate generic simulator config for a site
-.venv\Scripts\python.exe -m tools.build_site_sim config\sites\<site>\site.yaml --port 5030
+# generate generic simulator config for one DAS of a site (from the database)
+.venv\Scripts\python.exe -m tools.build_site_sim <site_id> [--device DAS2]
 
 # run generated generic simulator
-.venv\Scripts\python.exe -m das_simulator.run_site --config-dir .runtime\sim\<site_id> --port 5030
+.venv\Scripts\python.exe -m das_simulator.run_site --config-dir .runtime\sim\<site_id>__<DAS> --port 5020
+
+# collector for one DAS (from the database)
+.venv\Scripts\python.exe -m gateway.collector <site_id> [--device DAS2] [--once]
+
+# import sites activated before env-22 from their YAML (dry run without --apply)
+.venv\Scripts\python.exe -m tools.import_sites --apply
 
 # run scenario simulator in isolated runtime dir
 .venv\Scripts\python.exe -m tools.build_scenario scenarios/sugar.yaml --port 5099

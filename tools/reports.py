@@ -7,6 +7,8 @@ site/device files are never used as compliance limits.
 """
 from __future__ import annotations
 
+from dataclasses import replace
+
 import sys
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
@@ -18,11 +20,9 @@ if str(ROOT) not in sys.path:
 
 import pandas as pd
 import streamlit as st
-import yaml
 
 from common.compliance import format_conditions
-from common.device_profile import (SiteProfile, das_period_minutes, list_site_paths, load_site_profile,
-                                   resolve_site_path, site_label)
+from common.device_profile import SiteProfile, das_period_minutes
 from common.periods import (period_code, period_label, period_minutes, report_available, report_periods,
                             unavailable_reason)
 from common.state_rules import load_data_rules
@@ -44,9 +44,10 @@ LIMIT_SOURCE_CANDIDATE = SOURCE_CANDIDATE
 LIMIT_SOURCE_NONE = SOURCE_NONE
 
 
-def _site_yaml_meta(site_path: Path) -> dict:
-    raw = yaml.safe_load(site_path.read_text(encoding="utf-8")) or {}
-    return raw.get("site") or {}
+def _site_meta(profile: SiteProfile) -> dict:
+    """The factory details of the site's configuration (from the database)."""
+    return {"conditions": dict(profile.conditions or {}), "address": profile.address, "city": profile.city,
+            "district": profile.district, "state_name": profile.state_name}
 
 
 def factory_information(profile: SiteProfile, site_meta: dict) -> dict:
@@ -118,18 +119,6 @@ def _limit_source_label(source: str, industry_code: str = "") -> str:
     return "No limit set for this parameter"
 
 
-def _site_path_for(profile: SiteProfile, site_path=None) -> Path | None:
-    if site_path is not None:
-        return resolve_site_path(site_path)
-    for candidate in list_site_paths():
-        try:
-            if load_site_profile(candidate).site_id == profile.site_id:
-                return resolve_site_path(candidate)
-        except Exception:
-            continue
-    return None
-
-
 def resolve_channel_limit_details(profile: SiteProfile, site_meta: dict,
                                   site_path=None) -> dict[tuple[str, str], dict]:
     """Per-channel limits, read ONLY through regulatory.limits (site limits / catalogue).
@@ -138,8 +127,8 @@ def resolve_channel_limit_details(profile: SiteProfile, site_meta: dict,
     source_label, rule_code, version_no, verification_status, note, industry_code}}.
     Channel min/max in site/device files are never used as limits.
     """
-    path = _site_path_for(profile, site_path)
-    limits = site_channel_limits(path, profile=profile) if path is not None else {}
+    # site_path: the site's configuration (storage.site_config.SiteConfig), or a site file in tests
+    limits = site_channel_limits(site_path, profile=profile) if site_path is not None else {}
     industry = ", ".join(profile.industries)
     details: dict[tuple[str, str], dict] = {}
     for ch in profile.channels:
@@ -446,16 +435,14 @@ def page_reports() -> None:
     from tools.dashboard import MEDIUM_LABEL, render_period, render_yoy
     from tools.dashboard_data import dashboard_channels, media, of_medium, reported_profile
 
-    site_paths = list_site_paths()
-    if not site_paths:
-        st.info("No site files found in config/sites.")
+    from tools.site_picker import pick_site
+    cfg = pick_site("rep_site")
+    if cfg is None:
         return
-
-    choice = st.selectbox("Site", site_paths, format_func=site_label, key="rep_site")
-    path = resolve_site_path(choice)
-    limits = site_channel_limits(path)
-    profile = reported_profile(load_site_profile(path), limits)    # without "not monitored" parameters
-    site_meta = _site_yaml_meta(path)
+    path = cfg                                                    # the database configuration
+    limits = site_channel_limits(cfg)
+    profile = reported_profile(cfg.profile, limits)               # without "not monitored" parameters
+    site_meta = _site_meta(cfg.profile)
     _factory_card(profile, site_meta)
 
     channels = dashboard_channels(profile, limits)
@@ -506,10 +493,22 @@ def _factory_card(profile: SiteProfile, site_meta: dict) -> None:
                      width="stretch", hide_index=True)
 
 
-def _render_readings(profile: SiteProfile, site_meta: dict, site_path: Path, db_dsn: str,
+def _render_readings(profile: SiteProfile, site_meta: dict, site_path, db_dsn: str,
                      medium: str | None) -> None:
     """The 'Readings' tab: every value of the chosen period with its compliance."""
     from tools.dashboard_data import medium_of
+    from storage.site_config import SiteConfig
+
+    # DAS units of different kinds in one factory: the periods depend on the DAS, so pick one.
+    if isinstance(site_path, SiteConfig) and len({das_period_minutes(d) for d in site_path.devices}) > 1:
+        names = site_path.device_names
+        das = st.selectbox("DAS", names, key=f"rep_das_{profile.site_id}",
+                           help="This factory's DAS units send values of different lengths, so the "
+                                "periods offered depend on the DAS.")
+        dev = site_path.device(das)
+        keep = {(c.station_id, c.parameter) for c in dev.channels}
+        profile = replace(dev, channels=tuple(c for c in profile.channels
+                                             if (c.station_id, c.parameter) in keep))
 
     tz = ZoneInfo(profile.timezone)
     today = datetime.now(tz).date()

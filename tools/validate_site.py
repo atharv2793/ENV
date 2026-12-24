@@ -3,8 +3,8 @@
 Runs offline checks (profile, state rules, channels, ranges) and, unless --offline,
 a read-only live check against the DAS. Exit code 0 means the site is safe to run.
 
-    python -m tools.validate_site config/sites/<site>.yaml
-    python -m tools.validate_site config/sites/<site>.yaml --offline
+    python -m tools.validate_site <site_id> [--device <DAS>]
+    python -m tools.validate_site <site_id> --offline
 """
 from __future__ import annotations
 
@@ -12,8 +12,7 @@ import sys
 from dataclasses import dataclass, field
 from zoneinfo import ZoneInfo
 
-from common.device_profile import (DATATYPE_REGS, VALID_STATION_TYPES, SiteProfile,
-                                   load_site_profile, resolve_site_path)
+from common.device_profile import DATATYPE_REGS, VALID_STATION_TYPES, SiteProfile
 from common.state_rules import load_data_rules
 from gateway.modbus_source import ChannelReading, ModbusSource
 
@@ -198,21 +197,30 @@ def _fmt_table(readings: list, channels) -> str:
 
 
 def main() -> int:
+    """python -m tools.validate_site <site_id> [--device <DAS>] [--offline]: every DAS of the
+    site (or the one named), from the database configuration."""
     args = sys.argv[1:]
     if not args:
-        print("usage: python -m tools.validate_site config/sites/<site>.yaml [--offline]")
+        print("usage: python -m tools.validate_site <site_id> [--device <DAS>] [--offline]")
         return 1
     offline = "--offline" in args
-    args = [a for a in args if a != "--offline"]
-    path = resolve_site_path(args[0])
+    device = args[args.index("--device") + 1] if "--device" in args else None
     try:
-        profile = load_site_profile(path)
+        from storage.site_config import load_site_config
+        cfg = load_site_config(args[0])
+        profiles = [cfg.device(device)] if device else list(cfg.devices)
     except Exception as exc:
-        print(f"FAIL: could not load site profile: {exc}")
+        print(f"FAIL: could not load site {args[0]}: {exc}")
         return 1
+    worst = 0
+    for profile in profiles:
+        worst = max(worst, _validate_one(profile, offline))
+    return worst
 
-    print(f"Site: {profile.site_id} ({profile.name}) | "
-          f"timezone {profile.timezone} | device {profile.device} | profile v{profile.profile_version}")
+
+def _validate_one(profile, offline: bool) -> int:
+    print(f"\nSite: {profile.site_id} ({profile.name}) | "
+          f"timezone {profile.timezone} | DAS {profile.device} | profile v{profile.profile_version}")
     errors = validate_profile(profile)
     if errors:
         print("\nOffline validation failed:")

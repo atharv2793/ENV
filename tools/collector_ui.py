@@ -11,12 +11,12 @@ if str(ROOT) not in sys.path:
 import pandas as pd
 import streamlit as st
 
-from common.device_profile import list_site_paths, load_site_profile, site_label
 from gateway.buffer import buffer_size
 from gateway.settings import Settings
 from tools.process_control import (
     collector_status,
     general_simulator_status,
+    general_simulators,
     read_log_tail,
     site_simulator_status,
     start_collector,
@@ -27,7 +27,7 @@ from tools.process_control import (
 
 
 def _fetch_health_map(db_dsn: str) -> tuple[dict, str | None]:
-    """Return ({site_id: health_row_dict}, error_or_none)."""
+    """Return ({(site_id, device): health_row_dict}, error_or_none)."""
     try:
         import psycopg
         with psycopg.connect(db_dsn, connect_timeout=3) as conn:
@@ -39,7 +39,7 @@ def _fetch_health_map(db_dsn: str) -> tuple[dict, str | None]:
                 )
                 cols = [d.name for d in cur.description]
                 rows = [dict(zip(cols, r)) for r in cur.fetchall()]
-        return {r["site_id"]: r for r in rows}, None
+        return {(r["site_id"], r["device"]): r for r in rows}, None
     except Exception as exc:
         return {}, str(exc)
 
@@ -67,19 +67,26 @@ LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
 
 
 def _is_local_das(profile) -> bool:
-    """Only a site whose DAS is on this computer can be simulated (never a real network DAS)."""
+    """Only a DAS on this computer can be simulated (never a real network DAS)."""
     conn = profile.connection
     return conn.type == "tcp" and str(conn.host or "").strip().lower() in LOCAL_HOSTS
 
 
-def _general_simulator_card(site_paths: list[Path]) -> None:
-    stat = general_simulator_status()
-    meta = stat.get("meta") or {}
+def _kind(profile) -> str:
+    if profile.das_type == "period_n":
+        return f"{profile.period_minutes}-min values"
+    return DAS_KIND.get(profile.das_type, profile.das_type)
+
+
+def _general_simulator_card() -> None:
+    sims = general_simulators()
     with st.container(border=True):
         st.markdown("#### General simulator")
-        if stat["running"]:
-            st.success(f"🟢 Running for **{meta.get('site_id') or '?'}** on port **{meta.get('port')}** "
-                       f"(PID {stat['pid']})")
+        if sims:
+            for stat in sims.values():
+                meta = stat.get("meta") or {}
+                st.success(f"🟢 Running for **{meta.get('site_id') or '?'}** DAS **{meta.get('device') or '-'}** "
+                           f"on port **{meta.get('port')}** (PID {stat['pid']})")
             if st.button("Stop general simulator", key="gen_sim_stop", use_container_width=True):
                 stop_site_simulator()
                 st.rerun()
@@ -87,7 +94,84 @@ def _general_simulator_card(site_paths: list[Path]) -> None:
             st.caption("⚪ Stopped")
 
 
+def _collector_key(cfg, device: str):
+    """(device argument for the collector, ...): a site with one DAS keeps its single collector."""
+    return device if len(cfg.devices) > 1 else None
+
+
+def _das_row(cfg, profile, health_map, db_dsn, other_site_sim) -> None:
+    dev_arg = _collector_key(cfg, profile.device)
+    status = collector_status(cfg.site_id, dev_arg)
+    running = status["running"]
+    sim = site_simulator_status(cfg.site_id, profile.device)
+    sim_meta = sim.get("meta") or {}
+    sim_running = sim["running"] and sim_meta.get("device") in (profile.device, None, "")
+    conn = profile.connection
+    endpoint = f"{conn.host}:{conn.port}" if conn.type == "tcp" else str(conn.serial_port)
+    health = health_map.get((cfg.site_id, profile.device), {})
+    key = f"{cfg.site_id}_{profile.device}"
+
+    c1, c2, c3, c5, c4 = st.columns([2.0, 2.2, 2.4, 1.5, 1.2])
+    with c1:
+        st.markdown(f"**DAS {profile.device}**")
+        st.caption(("🟢 Collector running" if running else "⚪ Collector stopped")
+                   + (f" | PID {status['pid']}" if running else "") + f" | {len(profile.channels)} ch")
+    with c2:
+        st.write(f"`{conn.type.upper()}` {endpoint}")
+        st.caption(f"sends {_kind(profile)} | poll every {profile.polling.interval_s:g} s")
+    with c3:
+        if health:
+            last_ok = health.get("last_ok_at")
+            st.write(f"**Last DB OK:** {last_ok.strftime('%Y-%m-%d %H:%M:%S') if last_ok else 'never'}")
+            err = health.get("last_error")
+            st.caption(f"Error: {err}" if err else
+                       f"Faulty ch: {health.get('faulty_channels', 0)} | Seq: {health.get('minute_seq') or '-'} | "
+                       f"Missed: {health.get('missed_minutes', 0)}")
+        else:
+            st.write("**Last DB OK:** -")
+            st.caption("No collector_health row yet")
+        first = cfg.devices[0].device == profile.device
+        waiting = buffer_size(Settings().buffer_dir, cfg.site_id, None if first else profile.device)
+        if waiting:
+            st.caption(f"⏳ {waiting} reading(s) waiting in the disk buffer (stored when the database is reachable)")
+    with c5:
+        if sim_running:
+            st.caption(f"🟢 Simulator :{sim_meta.get('port')}")
+            if st.button("Stop simulator", key=f"sim_stop_{key}", use_container_width=True):
+                stop_site_simulator(cfg.site_id, profile.device)
+                st.rerun()
+        elif _is_local_das(profile):
+            if st.button("Start simulator", key=f"sim_start_{key}", disabled=bool(other_site_sim),
+                         use_container_width=True,
+                         help=(f"Stop the simulator for {other_site_sim} first" if other_site_sim
+                               else f"Simulated DAS on port {conn.port} for this DAS only")):
+                try:
+                    start_site_simulator(cfg, profile.device)
+                except Exception as exc:
+                    st.session_state[f"sim_err_{key}"] = str(exc)
+                else:
+                    st.session_state.pop(f"sim_err_{key}", None)
+                st.rerun()
+    with c4:
+        if running:
+            if st.button("Stop", key=f"stop_{key}", use_container_width=True):
+                stop_collector(cfg.site_id, dev_arg)
+                st.rerun()
+        elif st.button("Start", key=f"start_{key}", type="primary", use_container_width=True):
+            start_collector(cfg.site_id, db_dsn, dev_arg)
+            st.rerun()
+    sim_err = st.session_state.get(f"sim_err_{key}")
+    if sim_err:
+        st.error(f"Could not start the simulator: {sim_err}")
+    log_tail = read_log_tail(status.get("log_path"), lines=25)
+    if log_tail:
+        with st.expander(f"Collector log ({cfg.site_id} {profile.device})"):
+            st.code(log_tail, language="text")
+
+
 def page_collector_control() -> None:
+    from storage.site_config import list_sites, load_site_config
+
     default_dsn = Settings().db_dsn
     db_dsn = st.text_input("PostgreSQL DSN", value=default_dsn, key="ctrl_db_dsn")
 
@@ -100,132 +184,59 @@ def page_collector_control() -> None:
     if db_err:
         st.warning(f"Database status unavailable: {db_err}")
 
-    site_paths = list_site_paths()
-    if not site_paths:
-        st.info("No site files found in config/sites. Create one in Factory Onboarding first.")
+    try:
+        entries = list_sites(db_dsn)
+    except Exception as exc:
+        st.error(f"Sites are read from the database, which is not reachable: {exc}")
+        entries = []
+    ready = [e for e in entries if e.ready]
+    if not ready:
+        st.info("No activated sites in the database. Activate one in Factory Onboarding first.")
     else:
-        st.subheader("Onboarded Sites (Collectors)")
-        for path in site_paths:
+        st.subheader("Onboarded sites (one collector per DAS)")
+        gen = general_simulator_status()
+        sim_site = (gen.get("meta") or {}).get("site_id") if gen["running"] else None
+        for entry in ready:
             try:
-                profile = load_site_profile(path)
+                cfg = load_site_config(entry.site_id, db_dsn)
             except Exception as exc:
-                st.warning(f"Skipping {path.name}: {exc}")
+                st.warning(f"Skipping {entry.site_id}: {exc}")
                 continue
-
-            status = collector_status(profile.site_id)
-            sim_status = site_simulator_status(profile.site_id)
-            sim_running = sim_status["running"]
-            sim_meta = sim_status.get("meta") or {}
-            sim_port = sim_meta.get("port")
-            sim_site_path = sim_meta.get("sim_site_path")
-            health = health_map.get(profile.site_id, {})
-            conn = profile.connection
-            endpoint = f"{conn.host}:{conn.port}" if conn.type == "tcp" else str(conn.serial_port)
-            running = status["running"]
-
-            gen = general_simulator_status()
-            gen_meta = gen.get("meta") or {}
-            other_sim = gen["running"] and gen_meta.get("site_id") != profile.site_id
-            local = _is_local_das(profile)
-
+            p = cfg.profile
             with st.container(border=True):
-                c1, c2, c3, c5, c4 = st.columns([2.4, 1.9, 2.3, 1.5, 1.2])
-                with c1:
-                    badge = "🟢 Running" if running else "⚪ Stopped"
-                    st.markdown(f"**{profile.name}** (`{profile.site_id}`)")
-                    st.caption(
-                        f"{badge}"
-                        + (f" | PID {status['pid']}" if running else "")
-                        + f" | {len(profile.channels)} ch | {', '.join(profile.industries) or '-'}"
-                    )
-                with c2:
-                    st.write(f"**DAS:** `{conn.type.upper()}` {endpoint}")
-                    st.caption(f"Device: `{profile.device}` | sends "
-                               f"{DAS_KIND.get(profile.das_type, profile.das_type)}")
-                with c3:
-                    if health:
-                        last_ok = health.get("last_ok_at")
-                        ok_txt = last_ok.strftime("%Y-%m-%d %H:%M:%S") if last_ok else "never"
-                        st.write(f"**Last DB OK:** {ok_txt}")
-                        err = health.get("last_error")
-                        if err:
-                            st.caption(f"Error: {err}")
-                        else:
-                            st.caption(
-                                f"Faulty ch: {health.get('faulty_channels', 0)} | "
-                                f"Seq: {health.get('minute_seq') or '-'} | "
-                                f"Missed: {health.get('missed_minutes', 0)}"
-                            )
-                    else:
-                        st.write("**Last DB OK:** -")
-                        st.caption("No collector_health row yet")
-                    waiting = buffer_size(Settings().buffer_dir, profile.site_id)
-                    if waiting:
-                        st.caption(f"⏳ {waiting} reading(s) waiting in the disk buffer "
-                                   "(stored when the database is reachable)")
-                    gaps = gap_counts.get(profile.site_id)
-                    if gaps:
-                        st.caption(f"Gaps (24 h): {gaps[0]} ({gaps[1]} values missing; "
-                                   f"{gaps[2]} while the collector was stopped)")
-                with c5:
-                    if sim_running:
-                        if st.button("Stop simulator", key=f"sim_stop_{profile.site_id}",
-                                     use_container_width=True):
-                            stop_site_simulator(profile.site_id)
-                            st.rerun()
-                    elif local:
-                        if st.button("Start simulator", key=f"sim_start_{profile.site_id}",
-                                     disabled=other_sim, use_container_width=True,
-                                     help=(f"Stop the simulator for {gen_meta.get('site_id')} first"
-                                           if other_sim else "Simulated DAS for this site only")):
-                            try:
-                                start_site_simulator(profile.site_id, str(path))
-                            except Exception as exc:
-                                st.session_state[f"sim_err_{profile.site_id}"] = str(exc)
-                            else:
-                                st.session_state.pop(f"sim_err_{profile.site_id}", None)
-                            st.rerun()
-                with c4:
-                    if running:
-                        if st.button("Stop", key=f"stop_{profile.site_id}", use_container_width=True):
-                            stop_collector(profile.site_id)
-                            st.rerun()
-                    else:
-                        if st.button("Start", key=f"start_{profile.site_id}", type="primary",
-                                     use_container_width=True):
-                            target = sim_site_path if (sim_running and sim_site_path) else str(path)
-                            start_collector(profile.site_id, target, db_dsn)
-                            st.rerun()
-
-                if sim_running:
-                    st.caption(
-                        f"General simulator: 🟢 Running for this site on port **{sim_port}** "
-                        f"(PID {sim_status['pid']}) — collector reads generated config `{sim_site_path}`"
-                    )
-                    collector_path = (status.get("meta") or {}).get("site_path")
-                    if running and sim_site_path and collector_path and \
-                            Path(collector_path).resolve() != Path(sim_site_path).resolve():
-                        st.warning("The collector was started before this simulator, so it is not reading it. "
-                                   "Stop the collector and start it again.")
-                elif local:
-                    if other_sim:
-                        st.caption(f"General simulator: running for **{gen_meta.get('site_id')}**, not this "
-                                   "site. Stop it in the General simulator card below to simulate this site.")
-                    else:
-                        st.caption("General simulator: ⚪ Not running for this site "
-                                   "(press **Start simulator**, then **Start**).")
-                    if other_sim and conn.type == "tcp" and str(conn.port) == str(gen_meta.get("port")):
-                        st.warning(f"This site's DAS address ({endpoint}) is the port of the simulator for "
-                                   f"{gen_meta.get('site_id')}: a collector started now would read "
-                                   f"{gen_meta.get('site_id')}'s data, not this site's.")
-                sim_err = st.session_state.get(f"sim_err_{profile.site_id}")
-                if sim_err:
-                    st.error(f"Could not start the simulator: {sim_err}")
-
-                log_tail = read_log_tail(status.get("log_path"), lines=25)
-                if log_tail:
-                    with st.expander(f"Collector log ({profile.site_id})"):
-                        st.code(log_tail, language="text")
+                h1, h2, h3 = st.columns([4, 1.2, 1.2])
+                h1.markdown(f"### {cfg.name} (`{cfg.site_id}`)")
+                h1.caption(f"configuration v{cfg.version_no} | {len(cfg.devices)} DAS | "
+                           f"{len(p.channels)} channels | {', '.join(p.industries) or '-'}"
+                           + (" | database not reachable: last configuration loaded" if cfg.from_cache else ""))
+                if len(cfg.devices) > 1:
+                    if h2.button("Start all", key=f"start_all_{cfg.site_id}", type="primary",
+                                 use_container_width=True):
+                        for d in cfg.devices:
+                            start_collector(cfg.site_id, db_dsn, d.device)
+                        st.rerun()
+                    if h3.button("Stop all", key=f"stop_all_{cfg.site_id}", use_container_width=True):
+                        for d in cfg.devices:
+                            stop_collector(cfg.site_id, d.device)
+                        st.rerun()
+                gaps = gap_counts.get(cfg.site_id)
+                if gaps:
+                    st.caption(f"Gaps (24 h): {gaps[0]} ({gaps[1]} values missing; "
+                               f"{gaps[2]} while the collector was stopped)")
+                other = sim_site if sim_site and sim_site != cfg.site_id else None
+                for profile in cfg.devices:
+                    _das_row(cfg, profile, health_map, db_dsn, other)
+                if other:
+                    st.caption(f"General simulator: running for **{other}**; stop it in the card below to "
+                               "simulate this site.")
+    incomplete = [e for e in entries if not e.ready]
+    if incomplete:
+        with st.expander(f"{len(incomplete)} site(s) with setup incomplete"):
+            st.caption("These sites are in the database without a run-time setup. Activate them again in "
+                       "Factory Onboarding (or run python -m tools.import_sites for a site that still has "
+                       "its old YAML files).")
+            st.dataframe(pd.DataFrame([{"site_id": e.site_id, "name": e.name, "reason": e.reason}
+                                       for e in incomplete]), width="stretch", hide_index=True)
 
     if health_map:
         with st.expander("All collector_health rows in PostgreSQL"):
@@ -233,7 +244,7 @@ def page_collector_control() -> None:
 
     st.divider()
     st.subheader("Simulator")
-    _general_simulator_card(site_paths)
+    _general_simulator_card()
 
 
 def main() -> None:

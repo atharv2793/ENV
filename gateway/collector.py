@@ -7,7 +7,13 @@ rows so capture percentages stay honest; our 15-minute audit blocks are rebuilt 
 new minutes arrive. Every 5 minutes it refreshes station labels; every cycle it
 updates collector_health.
 
-    python -m gateway.collector config/sites/<site>.yaml [--once]
+    python -m gateway.collector <site_id> [--device <DAS>] [--once]
+
+The site comes from the database (its active configuration version, storage/site_config.py);
+no YAML file is read. A site with several DAS units runs one collector per DAS (--device);
+all store under the same site_id. When the database is down at start, the last
+configuration loaded is used, so the DAS is still read and buffered. A newly activated
+configuration is picked up within a minute (the collector reloads itself).
 
 Read-only towards the DAS. With the DAS-averages adapter (every current site) all
 averaging happens inside the DAS; the gateway only stores and audit-checks the
@@ -17,14 +23,13 @@ from __future__ import annotations
 
 import json
 import logging
-import sys
 import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import psycopg
 
-from common.device_profile import SiteProfile, load_site_profile
+from common.device_profile import SiteProfile
 from common.state_rules import load_data_rules
 from gateway.adapters import make_adapter
 from gateway.adapters.das_averages import readings_from_channel
@@ -303,36 +308,98 @@ class CollectorLoop:
         _close(self.conn)
 
 
-def run(site_path: str, once: bool = False) -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    cfg = Settings()
-    site = load_site_profile(site_path)
-    rules = load_data_rules(site.timezone)
-    adapter = make_adapter(site, rules)
-    buffer = ReadingBuffer(buffer_path(cfg.buffer_dir, site.site_id), cfg.buffer_max_days)
-    loop = CollectorLoop(site, rules, adapter, buffer, lambda: psycopg.connect(cfg.db_dsn),
-                         cfg.block_lookback_hours)
-    interval = site.polling.interval_s
+RELOAD_CHECK_S = 60
 
-    log.info("Collector started: site %s (%s) | %d channels | %s adapter | poll every %ss | "
-             "buffer %s (%d waiting)", site.site_id, site.name, len(site.channels), adapter.kind,
-             interval, buffer.path, len(buffer))
-    try:
-        while True:
-            started = time.monotonic()
-            loop.cycle()
-            if once:
-                break
-            time.sleep(max(0.0, interval - (time.monotonic() - started)))
-    except KeyboardInterrupt:
-        log.info("Collector stopped")
-    finally:
-        loop.close()
+
+def device_profile(cfg, device: str | None = None) -> SiteProfile:
+    """The profile this collector reads: the named DAS, or the only one."""
+    if device:
+        return cfg.device(device)
+    if len(cfg.devices) == 1:
+        return cfg.devices[0]
+    raise SystemExit(f"site {cfg.site_id} has {len(cfg.devices)} DAS units ({', '.join(cfg.device_names)}): "
+                     "start one collector per DAS with --device <name>")
+
+
+def device_buffer_path(buffer_dir, cfg, site: SiteProfile):
+    """The first DAS keeps the site's buffer file (<site>.jsonl, the name it always had);
+    each further DAS has its own (<site>__<DAS>.jsonl). Buffered readings carry station and
+    parameter, so whichever collector stores them stores them correctly."""
+    first = cfg.devices[0].device
+    return buffer_path(buffer_dir, site.site_id, None if site.device == first else site.device)
+
+
+def run(site_id: str, device: str | None = None, once: bool = False) -> None:
+    from storage.site_config import active_version_id, load_site_config
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    cfg_settings = Settings()
+    cfg = load_site_config(site_id, cfg_settings.db_dsn)
+    while True:
+        site = device_profile(cfg, device)
+        rules = load_data_rules(site.timezone)
+        adapter = make_adapter(site, rules)
+        buffer = ReadingBuffer(device_buffer_path(cfg_settings.buffer_dir, cfg, site), cfg_settings.buffer_max_days)
+        loop = CollectorLoop(site, rules, adapter, buffer, lambda: psycopg.connect(cfg_settings.db_dsn),
+                             cfg_settings.block_lookback_hours)
+        interval = site.polling.interval_s
+        log.info("Collector started: site %s (%s) | DAS %s (%d of %d) | configuration v%d%s | %d channels | "
+                 "%s adapter | poll every %ss | buffer %s (%d waiting)", site.site_id, site.name, site.device,
+                 cfg.device_names.index(site.device) + 1, len(cfg.devices), cfg.version_no,
+                 " (database not reachable: last configuration loaded)" if cfg.from_cache else "",
+                 len(site.channels), adapter.kind, interval, buffer.path, len(buffer))
+        reload_due = time.monotonic() + RELOAD_CHECK_S
+        new_version = None
+        try:
+            while True:
+                started = time.monotonic()
+                loop.cycle()
+                if once:
+                    return
+                if time.monotonic() >= reload_due:
+                    reload_due = time.monotonic() + RELOAD_CHECK_S
+                    try:
+                        if loop.conn is not None and not loop.conn.closed:
+                            current = active_version_id(loop.conn, site_id)
+                            loop.conn.commit()
+                            if current is not None and current != cfg.config_version_id:
+                                new_version = current
+                                break
+                    except Exception as exc:
+                        log.warning("configuration check failed (values continue): %s", exc)
+                time.sleep(max(0.0, interval - (time.monotonic() - started)))
+        except KeyboardInterrupt:
+            log.info("Collector stopped")
+            return
+        finally:
+            loop.close()
+        try:
+            cfg = load_site_config(site_id, cfg_settings.db_dsn, use_cache=False)
+        except Exception as exc:
+            log.error("new configuration (id %s) could not be loaded, keeping v%d: %s",
+                      new_version, cfg.version_no, exc)
+            continue
+        if site.device not in cfg.device_names:
+            log.warning("DAS %s is no longer in configuration v%d of %s: collector stopped",
+                        site.device, cfg.version_no, site_id)
+            return
+        log.info("configuration v%d activated: reloading", cfg.version_no)
+        device = site.device
+
+
+def main(argv=None) -> int:
+    import argparse
+    ap = argparse.ArgumentParser(description="Collector for one DAS of a site (from the database)")
+    ap.add_argument("site_id", help="site_id in the database (not a file)")
+    ap.add_argument("--device", default=None, help="DAS name when the site has several")
+    ap.add_argument("--once", action="store_true", help="one cycle, then exit")
+    args = ap.parse_args(argv)
+    if args.site_id.lower().endswith((".yaml", ".yml")) or "/" in args.site_id or "\\" in args.site_id:
+        print("Sites are loaded from the database now: give the site_id, e.g. "
+              "python -m gateway.collector zz_sugar_two_stacks (older sites: python -m tools.import_sites)")
+        return 2
+    run(args.site_id, device=args.device, once=args.once)
+    return 0
 
 
 if __name__ == "__main__":
-    args = sys.argv[1:]
-    if not args:
-        print("usage: python -m gateway.collector config/sites/<site>.yaml [--once]")
-        sys.exit(1)
-    run(args[0], once="--once" in args[1:])
+    raise SystemExit(main())

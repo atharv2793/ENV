@@ -192,21 +192,25 @@ def read_log_tail(log_path: str | None, lines: int = 40) -> str:
     return "\n".join(text[-lines:])
 
 
-def start_collector(site_id: str, site_path: str, db_dsn: str) -> dict:
+def collector_key(site_id: str, device: str | None = None) -> str:
+    return f"collector:{site_id}:{device}" if device else f"collector:{site_id}"
+
+
+def start_collector(site_id: str, db_dsn: str, device: str | None = None) -> dict:
+    """One collector process per DAS (device given) or for a site's only DAS. It loads the
+    site from the database; no file is passed."""
+    args = ["-m", "gateway.collector", site_id] + (["--device", device] if device else [])
     return start_managed_process(
-        key=f"collector:{site_id}",
-        args=["-m", "gateway.collector", str(site_path)],
-        extra_env={"DB_DSN": db_dsn},
-        meta={"site_id": site_id, "site_path": str(site_path)},
-    )
+        key=collector_key(site_id, device), args=args, extra_env={"DB_DSN": db_dsn},
+        meta={"site_id": site_id, "device": device or ""})
 
 
-def stop_collector(site_id: str) -> bool:
-    return stop_managed_process(f"collector:{site_id}")
+def stop_collector(site_id: str, device: str | None = None) -> bool:
+    return stop_managed_process(collector_key(site_id, device))
 
 
-def collector_status(site_id: str) -> dict:
-    return get_process_status(f"collector:{site_id}")
+def collector_status(site_id: str, device: str | None = None) -> dict:
+    return get_process_status(collector_key(site_id, device))
 
 
 def _running_simulator_ports(state: dict | None = None) -> set[int]:
@@ -233,57 +237,83 @@ def _allocate_simulator_port(start: int = 5020, state: dict | None = None) -> in
     return port
 
 
+def _sim_key(site_id: str, device: str) -> str:
+    return f"{GENERAL_SIMULATOR_KEY}:{site_id}:{device}"
+
+
+def general_simulators() -> dict:
+    """{key: status} of every running General simulator process (one per simulated DAS)."""
+    return list_process_statuses(GENERAL_SIMULATOR_KEY)
+
+
 def general_simulator_status() -> dict:
-    return get_process_status(GENERAL_SIMULATOR_KEY)
+    """Running when any General simulator process runs; meta of the first (site_id, port ...)."""
+    sims = general_simulators()
+    if not sims:
+        return {"running": False, "pid": None, "started_at": None, "log_path": None, "meta": {}}
+    first = next(iter(sims.values()))
+    return {**first, "count": len(sims)}
 
 
-def start_site_simulator(site_id: str, site_path: str, port: int | None = None) -> dict:
-    """Generate generic simulator configs from an onboarded site and start the general simulator."""
-    state = _load_state()
-    existing = state.get(GENERAL_SIMULATOR_KEY)
-    if existing and is_pid_running(existing.get("pid")):
-        if existing.get("site_id") and existing.get("site_id") != site_id:
-            raise RuntimeError(
-                f"General simulator is already running for site '{existing.get('site_id')}'. "
-                "Stop it before starting another site.")
-        return existing
+def _port_open(port: int) -> bool:
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.settimeout(0.2)
+        return probe.connect_ex(("127.0.0.1", int(port))) == 0
 
+
+LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
+
+
+def start_site_simulator(cfg, device: str | None = None, port: int | None = None) -> dict:
+    """Start the General simulator for one DAS of a site (storage.site_config.SiteConfig),
+    on the port that DAS is configured with, so the collector (which reads the database
+    configuration) reads it. One site at a time; a site with several DAS units gets one
+    simulator process per DAS."""
+    from gateway.collector import device_profile
     from tools.build_site_sim import write_site_sim
 
-    if port is None:
-        port = _allocate_simulator_port(state=state)
-
-    sim = write_site_sim(site_path, port=int(port))
+    profile = device_profile(cfg, device)
+    conn = profile.connection
+    if conn.type != "tcp" or str(conn.host or "").strip().lower() not in LOCAL_HOSTS:
+        raise RuntimeError(f"DAS {profile.device} is not on this computer ({conn.type} "
+                           f"{conn.host or conn.serial_port}); only a local DAS can be simulated")
+    key = _sim_key(cfg.site_id, profile.device)
+    for k, stat in general_simulators().items():
+        site = (stat.get("meta") or {}).get("site_id")
+        if site and site != cfg.site_id:
+            raise RuntimeError(f"General simulator is already running for site '{site}'. "
+                               "Stop it before starting another site.")
+        if k == key:
+            return {**stat, "port": (stat.get("meta") or {}).get("port")}
+    port = int(port or conn.port)
+    if _port_open(port):
+        raise RuntimeError(f"port {port} is already in use (another simulator or program); "
+                           "stop it first, or give this DAS another port in onboarding Step 7")
+    sim = write_site_sim(cfg, port=port, device=profile.device)
     return start_managed_process(
-        key=GENERAL_SIMULATOR_KEY,
-        args=["-m", "das_simulator.run_site", "--config-dir", sim["config_dir"],
-              "--port", str(int(port))],
-        meta={
-            "simulator": "general",
-            "site_id": site_id,
-            "site_path": str(site_path),
-            "sim_site_path": sim["site_path"],
-            "sim_dir": sim["config_dir"],
-            "config_dir": sim["config_dir"],
-            "port": int(port),
-        },
-    )
+        key=key,
+        args=["-m", "das_simulator.run_site", "--config-dir", sim["config_dir"], "--port", str(port)],
+        meta={"simulator": "general", "site_id": cfg.site_id, "device": profile.device,
+              "config_dir": sim["config_dir"], "port": port})
 
 
-def stop_site_simulator(site_id: str | None = None) -> bool:
-    if site_id is None:
-        return stop_managed_process(GENERAL_SIMULATOR_KEY)
-    stat = get_process_status(GENERAL_SIMULATOR_KEY)
-    running_site = (stat.get("meta") or {}).get("site_id")
-    if stat.get("running") and running_site and running_site != site_id:
-        return False
-    return stop_managed_process(GENERAL_SIMULATOR_KEY)
+def stop_site_simulator(site_id: str | None = None, device: str | None = None) -> bool:
+    """Stop the General simulator processes (all, a site's, or one DAS's)."""
+    stopped = False
+    for key, stat in general_simulators().items():
+        meta = stat.get("meta") or {}
+        if site_id and meta.get("site_id") and meta.get("site_id") != site_id:
+            continue
+        if device and meta.get("device") and meta.get("device") != device:
+            continue
+        stopped = stop_managed_process(key) or stopped
+    return stopped
 
 
-def site_simulator_status(site_id: str) -> dict:
-    stat = get_process_status(GENERAL_SIMULATOR_KEY)
-    if not stat.get("running"):
-        return stat
-    if (stat.get("meta") or {}).get("site_id") != site_id:
-        return {"running": False, "pid": None, "started_at": None, "log_path": None, "meta": {}}
-    return stat
+def site_simulator_status(site_id: str, device: str | None = None) -> dict:
+    for key, stat in general_simulators().items():
+        meta = stat.get("meta") or {}
+        if meta.get("site_id") == site_id and (device is None or meta.get("device") in (device, None, "")):
+            return stat
+    return {"running": False, "pid": None, "started_at": None, "log_path": None, "meta": {}}

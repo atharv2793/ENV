@@ -127,6 +127,7 @@ _PIECES = """
            {bucket} AS p_start, {t} AS p_t
     FROM {table}
     WHERE site_id = %(site_id)s AND {t} >= %(start)s AND {t} < %(end)s {extra}
+      AND (station_id || '|' || parameter_code) = ANY(%(keys)s)
 """
 _AVG = """
     CASE WHEN {cond}
@@ -379,5 +380,11 @@ def _build(cur, profile: SiteProfile, rules: DataRules, step: Step, cutoff: date
         "site_id": profile.site_id, "code": code, "length": LENGTH_MINUTES[code],
         "min_valid": min_valid, "expected": expected, "built_from": built_from,
         "n": das_period_minutes(profile), "origin": origin, "tz": str(tz),
-        "start": start, "end": end})
+        "start": start, "end": end, "keys": channel_keys(profile)})
     return cur.rowcount
+
+
+def channel_keys(profile: SiteProfile) -> list:
+    """'station|parameter' of this DAS's channels: a factory with several DAS units runs one
+    collector per DAS, and each builds periods only from its own channels' values."""
+    return [f"{c.station_id}|{c.parameter}" for c in profile.channels]

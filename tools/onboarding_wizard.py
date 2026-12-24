@@ -29,18 +29,19 @@ import pandas as pd
 import streamlit as st
 import yaml
 
-from common.device_profile import list_site_paths, load_site_profile, site_label
 from onboarding import site_limits as sl
 from onboarding.device_mapping import (CHANNEL_FIELDS, add_channels_for_targets, apply_synthetic_layout,
-                                       export_legacy_files, measured_targets, remove_mappings,
-                                       unmonitored_mappings, unmonitored_targets)
-from onboarding.drafts import DRAFTS_DIR, draft_from_site, list_drafts, load_draft, save_draft
+                                       export_site_devices, measured_targets,
+                                       remove_mappings, runtime_profiles, unmonitored_mappings,
+                                       unmonitored_targets)
+from common.state_rules import load_data_rules
+from onboarding.drafts import DRAFTS_DIR, draft_from_database, list_drafts, load_draft, save_draft
 from common.periods import DAS_PERIOD_CHOICES, period_label
 from common.standards import list_standards, load_standard
 from onboarding.legacy_config import (DAS_TYPE_LABELS, DEFAULT_STATUS_MAP, TS_FORMAT_LABELS,
                                       VALID_WORD_ORDERS)
 from onboarding.models import (ADDRESS_SOURCES, MEDIA, MONITORING_METHODS, POINT_TYPES,
-                               blank_device, new_draft, normalize_draft, suggest_from_industry)
+                               blank_device, find, new_draft, normalize_draft, suggest_from_industry)
 from onboarding.validation import STEP_NAMES, attribute_value, validate_all
 from regulatory.catalogue import load_catalogue, option_labels, option_values
 from regulatory.fields import industry_fields
@@ -189,18 +190,23 @@ def _draft_bar(draft: dict) -> None:
             else:
                 st.write("No saved drafts yet.")
         with c3:
-            st.caption("Re-onboard an existing site")
-            sites = list_site_paths()
+            st.caption("Re-onboard an existing site (from the database)")
+            try:
+                from storage.site_config import list_sites
+                sites = [e for e in list_sites() if e.version_no is not None]
+            except Exception as exc:
+                sites = []
+                st.caption(f":orange[Database not reachable: {exc}]")
             if sites:
-                pick = st.selectbox("Site", sites, format_func=site_label, key="onb_site_pick",
+                labels = {e.site_id: f"{e.site_id} (v{e.version_no})" for e in sites}
+                pick = st.selectbox("Site", list(labels), format_func=labels.get, key="onb_site_pick",
                                     label_visibility="collapsed")
-                if st.button("Import site into a draft", key="onb_import"):
-                    cat, _ = _catalogue()
+                if st.button("Open its active configuration as a draft", key="onb_import"):
                     try:
-                        _replace_draft(draft_from_site(pick, cat))
+                        _replace_draft(draft_from_database(pick))
                         st.rerun()
                     except Exception as exc:
-                        st.error(f"Could not import: {exc}")
+                        st.error(f"Could not open: {exc}")
         if st.button("Save draft", key="onb_save_top", type="primary"):
             try:
                 path = save_draft(draft)
@@ -256,10 +262,10 @@ def step1_company(draft: dict) -> None:
     if chosen is not None:
         c2.caption(_standard_caption(chosen))
     c1, c2 = st.columns(2)
-    site["file_name"] = c1.text_input("Site file / folder name (config/sites)",
+    site["file_name"] = c1.text_input("View folder name (config/sites)",
                                       site.get("file_name") or site.get("site_id") or "", key=_k("file_name"))
-    site["factory_folder"] = c2.checkbox("Save as a per-factory folder (site.yaml + device file together)",
-                                         value=bool(site.get("factory_folder", True)), key=_k("folder"))
+    c2.caption("On activation the setup is stored in the database (the master). A copy is written to "
+               "config/sites/<folder> for viewing only: nothing reads it.")
 
 
 def step2_industry(draft: dict, cat) -> None:
@@ -586,6 +592,14 @@ def step7_devices(draft: dict, cat, assignments) -> None:
         draft["devices"] = [blank_device()]
         _reset_editor("devices")
         st.rerun()
+    if draft["devices"]:
+        st.caption("A factory can have any number of DAS units: one row each, every one with its own "
+                   "address (simulated ones: port 5020, 5021 ...). Each gets its own collector.")
+        if st.button("Add another DAS", key=_k("add_das")):
+            ids = [d.get("device_id") for d in draft["devices"]]
+            draft["devices"].append(blank_device(ids, devices=draft["devices"]))
+            _reset_editor("devices")
+            st.rerun()
     draft["devices"] = _editor("devices", draft["devices"], dev_schema, {
         "device_id": st.column_config.TextColumn("device_id", required=True),
         "simulated": st.column_config.CheckboxColumn("simulated", help="General simulator / test device"),
@@ -707,8 +721,7 @@ def _issue_table(issues, step: int | None = None) -> None:
 
 
 def step8_activate(draft: dict, cat, report, assignments, issues_no_review) -> None:
-    from tools.onboarding_ui import (_check_with_temp_general_simulator, _write_onboarded_site, fingerprint,
-                                     show_readings, validate_texts)
+    from tools.onboarding_ui import _check_with_temp_general_simulator, fingerprint, show_readings
 
     errors = [i for i in issues_no_review if i.severity == "error"]
     warnings = [i for i in issues_no_review if i.severity == "warning"]
@@ -718,108 +731,114 @@ def step8_activate(draft: dict, cat, report, assignments, issues_no_review) -> N
         st.error("Fix the errors above before testing and activation.")
         return
 
+    # Every DAS of the factory: one run-time profile each (stored in the database on activation).
     try:
-        device_name, device_dict, site_dict, export_warnings = export_legacy_files(draft, cat, assignments)
-        site_text = yaml.safe_dump(site_dict, sort_keys=False, allow_unicode=True)
-        device_text = yaml.safe_dump(device_dict, sort_keys=False, allow_unicode=True)
+        exports = export_site_devices(draft, cat, assignments)
+        profiles = runtime_profiles(exports)
     except Exception as exc:
-        st.error(f"Cannot build collector files: {exc}")
+        st.error(f"Cannot build the DAS configuration: {exc}")
         return
-    for w in export_warnings:
-        st.warning(w)
+    for _, _, _, export_warnings in exports:
+        for w in export_warnings:
+            st.warning(w)
+    texts = {name: yaml.safe_dump(dev, sort_keys=False, allow_unicode=True) for name, dev, _, _ in exports}
+    site_view = view_site_dict(exports)
+    site_text = yaml.safe_dump(site_view, sort_keys=False, allow_unicode=True)
     site = draft["site"]
-    folder = bool(site.get("factory_folder"))
     file_name = site.get("file_name") or site["site_id"]
-    site_rel = f"config/sites/{file_name}/site.yaml" if folder else f"config/sites/{file_name}.yaml"
-    dev_rel = f"config/sites/{file_name}/{device_name}.yaml" if folder else f"config/devices/{device_name}.yaml"
-    with st.expander("Preview collector files (existing site/device format)"):
-        st.write(f"**{dev_rel}** (device configuration only — no limits)")
-        st.code(device_text, language="yaml")
-        st.write(f"**{site_rel}**")
+    names = [p.device for p in profiles]
+    st.caption(f"{len(profiles)} DAS: " + ", ".join(
+        f"**{p.device}** ({len(p.channels)} channels, {p.connection.type} "
+        f"{p.connection.host + ':' + str(p.connection.port) if p.connection.type == 'tcp' else p.connection.serial_port})"
+        for p in profiles))
+    with st.expander("View the configuration as YAML (view only: the database is the master)"):
+        st.write(f"**config/sites/{file_name}/site.yaml**")
         st.code(site_text, language="yaml")
-    # Reviewer name/approval are written into the site file too; they must not invalidate the
-    # technical validation, so they are excluded from the fingerprint.
-    technical = copy.deepcopy(site_dict)
+        for name, text in texts.items():
+            st.write(f"**config/sites/{file_name}/{name}.yaml** (device configuration only, no limits)")
+            st.code(text, language="yaml")
+    # Reviewer name/approval and confirmed_at change on every redraw; they are not technical.
+    technical = copy.deepcopy(site_view)
     technical.get("onboarding", {}).pop("review", None)
-    # confirmed_at is stamped with the current time on every page redraw; it is not a
-    # technical change, so it must not make the validated files look different.
     for a in technical.get("onboarding", {}).get("compliance_assignments") or []:
         if isinstance(a, dict):
             a.pop("confirmed_at", None)
-    current = fingerprint(yaml.safe_dump(technical, sort_keys=False, allow_unicode=True), device_text)
+    current = fingerprint(yaml.safe_dump(technical, sort_keys=False, allow_unicode=True), *texts.values())
 
-    st.markdown("**1. Offline validation** (the collector's own loader)")
-    if st.button("Validate collector files"):
-        profile, errs = validate_texts(site_text, device_text, "", "")
+    st.markdown("**1. Offline validation** (the collector's own checks, every DAS)")
+    if st.button("Validate configuration"):
+        errs = offline_errors(profiles)
         if errs:
             st.session_state.pop("onb_validated", None)
             for e in errs:
                 st.error(e)
         else:
             st.session_state["onb_validated"] = current
-            st.success(f"Valid: {len(profile.channels)} channels, site_id {profile.site_id}, "
-                       f"profile v{profile.profile_version}.")
+            st.success("Valid: " + "; ".join(f"{p.device} {len(p.channels)} channels" for p in profiles)
+                       + f", site_id {profiles[0].site_id}.")
     validated = st.session_state.get("onb_validated") == current
 
-    st.markdown("**2. Communication test (read-only, optional)**")
-    device = draft["devices"][0]
+    st.markdown("**2. Communication test (read-only, optional, one DAS at a time)**")
+    test_name = st.selectbox("DAS to test", names, key=_k("test_das")) if len(names) > 1 else names[0]
+    device = find(draft["devices"], "device_id", test_name) or draft["devices"][0]
+    test_profile = next(p for p in profiles if p.device == test_name)
     target = st.radio("Test against", ["Real DAS (read-only)", "Temporary General simulator"], horizontal=True,
                       index=1 if device.get("simulated") else 0, key=_k("test_target"))
     if not validated:
-        st.caption("Click 'Validate collector files' first; the test uses the validated files.")
+        st.caption("Click 'Validate configuration' first; the test uses the validated configuration.")
     if st.button("Run communication test", disabled=not validated):
         temporary = target.startswith("Temporary")
         if temporary:
+            one_site = next(s for n, _, s, _ in exports if n == test_name)
             with st.spinner("Starting a temporary General simulator and waiting for the first 1-minute value "
                             "(up to about 1 minute)..."):
-                live, runtime_profile = _check_with_temp_general_simulator(site_text, device_text)
+                live, runtime_profile = _check_with_temp_general_simulator(
+                    yaml.safe_dump(one_site, sort_keys=False, allow_unicode=True), texts[test_name])
         else:
-            runtime_profile, _ = validate_texts(site_text, device_text, "", "")
-            live = None
-            if runtime_profile is not None:
-                from tools.validate_site import validate_live
-                live = validate_live(runtime_profile)
-        # Kept so the result stays on screen after the next click (until the files change).
-        st.session_state["onb_test_result"] = {"fp": current, "live": live, "profile": runtime_profile,
-                                               "temporary": temporary}
+            from tools.validate_site import validate_live
+            runtime_profile, live = test_profile, validate_live(test_profile)
+        st.session_state["onb_test_result"] = {"fp": current, "das": test_name, "live": live,
+                                               "profile": runtime_profile, "temporary": temporary}
         if live is not None and live.ok:
+            tested = set(st.session_state.get("onb_tested_das") or ()) if \
+                st.session_state.get("onb_tested") == current else set()
             st.session_state["onb_tested"] = current
+            st.session_state["onb_tested_das"] = sorted(tested | {test_name})
     result = st.session_state.get("onb_test_result")
-    if result and result.get("fp") == current:
+    if result and result.get("fp") == current and result.get("das") == test_name:
         live, runtime_profile = result.get("live"), result.get("profile")
         if runtime_profile is not None and live is not None:
             show_readings(runtime_profile, live, temporary=result.get("temporary", False))
         elif live is not None:
             for e in live.errors:
                 st.error(e)
-        else:
-            st.error("The collector files could not be loaded for the test.")
         if live is not None and live.ok:
-            st.success("Communication test passed: values decoded with timestamps and status flags.")
+            st.success(f"Communication test passed for {test_name}: values decoded with timestamps and "
+                       "status flags.")
     if st.session_state.get("onb_tested") == current:
-        st.caption("Communication tested for these exact files.")
+        st.caption("Communication tested for: " + ", ".join(st.session_state.get("onb_tested_das") or []))
 
     final = validate_all(draft, cat, report, required_attributes(cat, draft, _as_of(draft), _statuses(draft)),
                          missing_builtin_attributes(cat, draft, _as_of(draft), _statuses(draft)), assignments,
                          None)
     final_errors = [i for i in final if i.severity == "error"]
 
-    st.markdown("**3. Activate**")
-    target_path = ROOT / site_rel
-    exists = target_path.exists()
+    st.markdown("**3. Activate** (stored in the database; YAML written for viewing only)")
+    exists = _site_in_database(site["site_id"])
     points = {m["monitoring_point_id"] for m in draft["mappings"]}
     params = {(m["monitoring_point_id"], m["parameter"]) for m in draft["mappings"]}
-    simulated = bool(device.get("simulated"))
+    simulated = [d["device_id"] for d in draft["devices"] if d.get("simulated")]
     if exists:
-        st.caption(f"This site already exists. Activating replaces its current settings ({site_rel}).")
+        st.caption(f"Site {site['site_id']} already exists. Activating makes a new configuration version "
+                   "(the old one is kept as history).")
     else:
-        st.caption(f"Saves {len(params)} parameter(s) on {len(points)} monitoring point(s) to {site_rel}")
+        st.caption(f"Saves {len(params)} parameter(s) on {len(points)} monitoring point(s) and "
+                   f"{len(profiles)} DAS to the database.")
 
     confirm_key = _k("confirm_update")
     c1, c2 = st.columns([1.2, 2])
-    # Only a simulated device can get a simulator; it is made for THIS site only.
-    start_sim = c2.checkbox("Start simulator after activation", value=True, key=_k("start_sim")) \
-        if simulated else False
+    start_sim = c2.checkbox(f"Start simulator after activation ({', '.join(simulated)})", value=True,
+                            key=_k("start_sim")) if simulated else False
     if final_errors:
         c1.button("Update existing site" if exists else "Activate", type="primary", disabled=True,
                   key=_k("activate_off"))
@@ -831,7 +850,7 @@ def step8_activate(draft: dict, cat, report, assignments, issues_no_review) -> N
     else:
         go = False
         if exists:
-            st.warning(f"Are you sure? This replaces {site_rel}.")
+            st.warning(f"Are you sure? This replaces the active configuration of {site['site_id']}.")
             y, n, _ = st.columns([1, 1, 3])
             go = y.button("Yes, update", type="primary", key=_k("yes_update"))
             if n.button("Cancel", key=_k("cancel_update")):
@@ -841,99 +860,162 @@ def step8_activate(draft: dict, cat, report, assignments, issues_no_review) -> N
             go = c1.button("Activate", type="primary", key=_k("activate"))
         if go:
             st.session_state.pop(confirm_key, None)
-            _, check_errors = validate_texts(site_text, device_text, "", "")
+            check_errors = offline_errors(profiles)
             if check_errors:
-                st.error("The collector files did not pass the check, nothing was saved:")
+                st.error("The configuration did not pass the check, nothing was saved:")
                 for e in check_errors:
                     st.caption(f":red[{e}]")
             else:
                 st.session_state[_k("act_result")] = _activate(
-                    draft, cat, report, assignments, site_text, device_text, device_name, folder,
-                    file_name, final, start_sim, _write_onboarded_site)
+                    draft, cat, report, assignments, exports, profiles, file_name, final, start_sim)
                 st.rerun()
 
     result = st.session_state.get(_k("act_result"))
     if result:
-        lines = [f"Activated: {result['site']} — {result['params']} parameter(s) on "
-                 f"{result['points']} monitoring point(s).",
-                 "Next: start the collector from page 3. Collector & Simulator."]
-        if result.get("sim_port"):
-            lines.insert(1, f"Simulator started on port {result['sim_port']}.")
-        st.success("  \n".join(lines))
-        if result.get("sim_error"):
-            st.warning(f"Simulator not started: {result['sim_error']}")
-    if draft.get("status") == "activated" and draft.get("db_pending"):
-        st.warning(f"Files saved, but the database was not updated ({draft.get('db_error') or 'not reachable'}).")
-        if st.button("Retry database", key=_k("retry_db")):
-            if _persist(draft, cat, assignments, final, report) is None:
-                st.success("Database updated.")
-            else:
-                st.rerun()
+        if result.get("db_error"):
+            st.error(f"Not activated: the database could not be updated ({result['db_error']}). "
+                     "Nothing was changed; the draft is kept. Check the database and press Activate again.")
+        else:
+            lines = [f"Activated: {result['site']} configuration v{result['version_no']} — {result['params']} "
+                     f"parameter(s) on {result['points']} monitoring point(s), {result['das']} DAS.",
+                     "Next: start the collector from page 3. Collector & Simulator."]
+            if result.get("sim_ports"):
+                lines.insert(1, "Simulator started: " + ", ".join(f"{d} on port {p}"
+                                                                  for d, p in result["sim_ports"].items()))
+            st.success("  \n".join(lines))
+            if result.get("view_error"):
+                st.caption(f"View files not written: {result['view_error']}")
+            for d, msg in (result.get("sim_errors") or {}).items():
+                st.warning(f"Simulator for {d} not started: {msg}")
 
 
-def _activate(draft, cat, report, assignments, site_text, device_text, device_name, folder, file_name,
-              issues, start_sim, write_fn) -> dict:
-    """Write the files, persist to the database, save the draft. Returns a short result for the page."""
-    saved = write_fn(folder, file_name, device_name, site_text, device_text)
+def view_site_dict(exports: list) -> dict:
+    """The site as one YAML for viewing. One DAS: exactly the site file it always was.
+    Several: `devices:` and a `device:` on every channel (view only; never read back)."""
+    if len(exports) == 1:
+        return exports[0][2]
+    first = copy.deepcopy(exports[0][2])
+    first["site"].pop("device", None)
+    first["site"]["devices"] = [name for name, _, _, _ in exports]
+    first["channels"] = [{"device": name, **ch} for name, _, site_dict, _ in exports
+                         for ch in site_dict["channels"]]
+    return first
+
+
+def offline_errors(profiles: list) -> list:
+    from tools.validate_site import validate_profile
+    errors = []
+    try:
+        load_data_rules()
+    except Exception as exc:
+        errors.append(f"data rules: {exc}")
+    for p in profiles:
+        errors += [f"DAS {p.device}: {e}" for e in validate_profile(p)]
+    return errors
+
+
+def _site_in_database(site_id: str) -> bool:
+    try:
+        import psycopg
+        from gateway.settings import Settings
+        with psycopg.connect(Settings().db_dsn, connect_timeout=3) as conn, conn.cursor() as cur:
+            cur.execute("SELECT active_config_version_id FROM sites WHERE site_id = %s", (site_id,))
+            row = cur.fetchone()
+        return bool(row and row[0])
+    except Exception:
+        return False
+
+
+def _write_view_files(file_name: str, exports: list) -> Path:
+    """config/sites/<site>/site.yaml + one file per DAS, for reading only (nothing loads them)."""
+    folder = ROOT / "config" / "sites" / file_name
+    folder.mkdir(parents=True, exist_ok=True)
+    note = "# View only: the database is the master for this site; this file is never read.\n"
+    (folder / "site.yaml").write_text(
+        note + yaml.safe_dump(view_site_dict(exports), sort_keys=False, allow_unicode=True), encoding="utf-8")
+    for name, device_dict, _, _ in exports:
+        (folder / f"{name}.yaml").write_text(
+            note + yaml.safe_dump(device_dict, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    return folder / "site.yaml"
+
+
+def _activate(draft, cat, report, assignments, exports, profiles, file_name, issues, start_sim) -> dict:
+    """Store in the database (the master), then write the view files, save the draft and start
+    the simulators. Nothing is activated when the database cannot be updated."""
     now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
-    draft["assignments"] = assignments
-    draft["status"] = "activated"
-    draft["review"].update(approved=True, approved_at=now)
-    draft["review"]["reviewer"] = (draft["review"].get("reviewer") or "").strip() or "onboarding user"
-    draft["activated_files"] = {"site": str(saved.relative_to(ROOT)) if str(saved).startswith(str(ROOT))
-                                else str(saved)}
+    trial = copy.deepcopy(draft)
+    trial["assignments"] = assignments
+    trial["status"] = "activated"
+    trial["review"].update(approved=True, approved_at=now)
+    trial["review"]["reviewer"] = (trial["review"].get("reviewer") or "").strip() or "onboarding user"
+    result = {"site": draft["site"].get("site_id") or file_name, "das": len(profiles),
+              "params": len({(m["monitoring_point_id"], m["parameter"]) for m in draft["mappings"]}),
+              "points": len({m["monitoring_point_id"] for m in draft["mappings"]})}
+    onboarding = exports[0][2].get("onboarding") or {}
+    stored = _persist(trial, cat, assignments, issues, report, profiles, onboarding)
+    if isinstance(stored, str):
+        result["db_error"] = stored
+        return result
+    draft.clear()
+    draft.update(trial)
+    result["version_no"] = stored["config_version"]["version_no"]
+    try:
+        saved = _write_view_files(file_name, exports)
+        draft["activated_files"] = {"site": str(saved.relative_to(ROOT)), "view_only": True}
+    except OSError as exc:
+        result["view_error"] = str(exc)
+    draft["db_pending"] = False
     draft.setdefault("history", []).append({"at": now, "event": "activated",
                                             "note": f"by {draft['review'].get('reviewer')}; "
-                                                    f"{len(draft.get('site_limits') or [])} limit(s)"})
-    result = {"site": draft["site"].get("site_id") or file_name,
-              "params": len({(m["monitoring_point_id"], m["parameter"]) for m in draft["mappings"]}),
-              "points": len({m["monitoring_point_id"] for m in draft["mappings"]}),
-              "file": draft["activated_files"]["site"]}
-    _persist(draft, cat, assignments, issues, report)
+                                                    f"{len(draft.get('site_limits') or [])} limit(s); "
+                                                    f"{len(profiles)} DAS; configuration v{result['version_no']}"})
     save_draft(draft)
     if start_sim:
+        from tools.process_control import start_site_simulator
+        from storage.site_config import load_site_config
+        result["sim_ports"], result["sim_errors"] = {}, {}
         try:
-            from tools.process_control import start_site_simulator
-            entry = start_site_simulator(load_site_profile(saved).site_id, str(saved))
-            result["sim_port"] = entry.get("port")
+            cfg = load_site_config(result["site"])
         except Exception as exc:
-            msg = str(exc)
-            if "already running for site" in msg:
-                running = msg.split("'")[1] if "'" in msg else "another site"
-                msg = (f"it is already running for {running}. "
-                       "Stop it on page 3, then start it again.")
-            result["sim_error"] = msg
+            result["sim_errors"]["all"] = str(exc)
+            return result
+        for d in draft["devices"]:
+            if not d.get("simulated"):
+                continue
+            try:
+                entry = start_site_simulator(cfg, d["device_id"])
+                result["sim_ports"][d["device_id"]] = entry.get("port")
+            except Exception as exc:
+                result["sim_errors"][d["device_id"]] = str(exc)
     return result
 
 
-def _persist(draft, cat, assignments, issues, report) -> str | None:
-    """Store the activation in PostgreSQL. Returns None, or the error text (files stay saved)."""
+def _persist(draft, cat, assignments, issues, report, profiles, onboarding):
+    """Store the activation in PostgreSQL (with each DAS's run-time setup). Returns the
+    persistence result, or the error text (nothing stored)."""
     try:
         import psycopg
 
         from gateway.settings import Settings
         from onboarding.persistence import persist_activation
+        from storage.site_config import runtime_section
 
-        site_path = ROOT / draft["activated_files"]["site"]
-        profile = load_site_profile(site_path)
         snapshot = {"draft": copy.deepcopy(draft), "applicability": [c.to_dict() for c in report.candidates],
                     "conflicts": report.conflicts, "gaps": report.gaps, "as_of": report.as_of,
-                    "catalogue_fingerprint": report.catalogue_fingerprint}
+                    "catalogue_fingerprint": report.catalogue_fingerprint,
+                    "runtime": runtime_section(profiles, onboarding)}
         with psycopg.connect(Settings().db_dsn, connect_timeout=3) as conn:
             result = persist_activation(conn, draft=draft, catalogue=cat, assignments=assignments,
-                                        profile=profile, config_snapshot=snapshot,
+                                        profile=profiles[0], config_snapshot=snapshot,
                                         issues=[i.to_dict() for i in issues])
-        draft["db_pending"] = False
-        draft.pop("db_error", None)
         draft.setdefault("history", []).append({
             "at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(), "event": "database",
             "note": f"configuration version {result['config_version']['version_no']}, "
                     f"{result['assignments']} assignment(s)"})
-        return None
+        return result
     except Exception as exc:
-        draft["db_pending"] = True
-        draft["db_error"] = str(exc).strip().splitlines()[0][:200] if str(exc).strip() else type(exc).__name__
-        return draft["db_error"]
+        text = str(exc).strip()
+        return text.splitlines()[0][:200] if text else type(exc).__name__
 
 
 # ---- page --------------------------------------------------------------------------------------------

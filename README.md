@@ -31,7 +31,8 @@ Everything that differs between factories is configuration:
 |---|---|---|
 | `config/data_rules.yaml` | Universal data rules (any country): status flags, 75 % thresholds, 15-min block, grace | Rarely (same for every site) |
 | `config/devices/` | How to read one DAS model: addresses, datatypes, word order, status codes | A new DAS model |
-| `config/sites/` | One customer: device, connection, channel-to-station mapping, labels | Every new factory |
+| PostgreSQL (`config_versions`) | One customer: every DAS, connection, channel-to-station mapping, labels, limits (the master; written by onboarding) | Every new factory |
+| `config/sites/` | A copy of each activated site, **for viewing only**: nothing reads it | Written on activation |
 
 No Python changes are needed for a standard DAS.
 
@@ -101,28 +102,25 @@ migration instead (no data is dropped):
 
 Run every command from the project root.
 
-    # 1. Generate generic simulator config from an onboarded site and start it
-    python -m tools.build_site_sim config/sites/<site>/site.yaml --port 5030
-    python -m das_simulator.run_site --config-dir .runtime/sim/<site_id> --port 5030
+Sites come from the database (see "Sites live in the database" below), so every command
+takes a `site_id`, never a file.
 
-    # 2. Collect from the generated runtime site file (Terminal 2)
+    # 1. Simulator for one DAS of an activated site (listens on the DAS's own port, e.g. 5020)
+    python -m tools.build_site_sim <site_id> [--device DAS2]
+    python -m das_simulator.run_site --config-dir .runtime/sim/<site_id>__<DAS> --port 5020
+
+    # 2. Collector for that DAS (Terminal 2); one collector per DAS
     $env:DB_DSN="postgresql://ocems:ocems@localhost:5432/ocems"
-    python -m gateway.collector .runtime/sim/<site_id>/site.yaml
+    python -m gateway.collector <site_id> [--device DAS2] [--once]
 
     # 3. Unified console (Terminal 3)
     streamlit run app.py
 
-The generated runtime site file under `.runtime/sim/<site_id>/site.yaml` points at the
-simulator's assigned port, so the simulator and collector stay consistent. In the UI
-(**Collector & Simulator** page), the **Simulators** section shows exactly three
-simulators: **Sugar**, **Distillery** and **General** (parameter-driven from an onboarded
-site).
+The simulator publishes exactly at the registers configured for the DAS, and the collector
+reads the same configuration from the database. In the UI (**Collector & Simulator**) each
+site has one row per DAS (collector, simulator, health, buffer) and **Start all / Stop all**.
 
-To test another host/port, edit the device connection or override it in the site file:
-
-    connection:
-      host: 192.168.1.50
-      port: 502
+To use a real DAS, set its host / port in onboarding Step 7 and activate again.
 
 ## Onboarding a factory (rule-driven, env-14)
 
@@ -177,17 +175,48 @@ used by the collector to flag faulty readings. Old `min` / `max` keys on channel
 tags are ignored, so a reading above a legal limit is recorded as an exceedance instead
 of being dropped as a fault.
 
+## Sites live in the database (env-22)
+
+The database is the master configuration. Activating a site in onboarding stores a new
+configuration version (`config_versions`) holding the run-time setup of **every DAS** of
+the factory, and points `sites.active_config_version_id` at it. The collector, simulator,
+live monitor, dashboard, reports and limits all load the site from there
+(`storage/site_config.py`). `config/sites/<site>/` is written at the same time **for
+viewing only** (each file starts with `# View only`); nothing reads it, and deleting it
+changes nothing.
+
+- **Any number of DAS per factory.** Onboarding Step 7 has **Add another DAS**; a further
+  simulated DAS gets the next port (5020, 5021 ...). DAS units of different kinds can be
+  mixed (e.g. averages + 1-second instant), and one station's parameters may be split over
+  several DAS. Refused: two DAS with the same name or the same address, and the same
+  station + parameter on two DAS.
+- **One collector per DAS:** `python -m gateway.collector <site_id> --device <DAS>` (the
+  `--device` can be left out when the site has one DAS). Each has its own buffer
+  (`.runtime/buffer/<site>.jsonl` for the first DAS, `<site>__<DAS>.jsonl` for others) and
+  stores under the one `site_id`. One DAS going down never stops the others.
+- **Database down at start:** the collector uses the last configuration it loaded
+  (`.runtime/config_cache/<site_id>.json`) and buffers readings until the database is back.
+- **New configuration activated:** a running collector checks every 60 s and reloads by
+  itself; a collector whose DAS was removed stops.
+- **Changing a site:** Onboarding -> Re-onboard opens the active database version as a
+  draft; activating it makes the next version.
+- **Older sites:** sites activated before env-22 are listed as *setup incomplete* until they
+  are activated again, or imported once from their YAML (the only time YAML is read):
+
+      python -m tools.import_sites            # show what would be imported
+      python -m tools.import_sites --apply    # [--site <site_id>] [--force]
+
 ## General simulator from an onboarded site
 
 The simulator is parameter-driven, not industry-driven. Simulation reference values live
 in `config/compliance/parameters.yaml`; when a channel has a catalogue limit
 (`regulatory/limits.py`) the simulation is centred on it.
 
-    # Generate per-site simulator configs under .runtime/sim/<site_id>/
-    python -m tools.build_site_sim config/sites/<site>/site.yaml --port 5030
+    # Generate the simulator config of one DAS under .runtime/sim/<site_id>__<DAS>/
+    python -m tools.build_site_sim <site_id> [--device DAS2] [--port 5021]
 
     # Run that generated simulator (same DAS engine and Modbus registers)
-    python -m das_simulator.run_site --config-dir .runtime/sim/<site_id> --port 5030
+    python -m das_simulator.run_site --config-dir .runtime/sim/<site_id>__<DAS> --port 5021
 
 In the unified console (`streamlit run app.py`, **Collector & Simulator**) there is one
 simulator card, **General**: choose an onboarded site and it builds and runs a simulated
@@ -200,10 +229,11 @@ uint32/int32, all four float32 word orders (ABCD, CDAB, BADC, DCBA).
 
 The same checks are available from the command line:
 
-    python -m tools.validate_site config/sites/<site>.yaml --offline
-    python -m tools.validate_site config/sites/<site>.yaml
+    python -m tools.validate_site <site_id> [--device DAS2] --offline
+    python -m tools.validate_site <site_id> [--device DAS2]
 
-Exit code 0 means the DAS is readable and usable values match the site file. Visit
+Without `--device` every DAS of the site is checked. Exit code 0 means each DAS is readable
+and its usable values match the configuration. Visit
 `station_metadata` for the labels (always from the labels typed in the site file during
 onboarding; they are never read from DAS registers).
 
@@ -257,8 +287,8 @@ block where both are valid, so they need exactly one **FLOW** channel at the sam
 
 Test data (clearly marked, removable):
 
-    python -m tools.seed_demo_history --site config/sites/<site> --days 400
-    python -m tools.seed_demo_history --site config/sites/<site> --clear
+    python -m tools.seed_demo_history --site <site_id> --days 400
+    python -m tools.seed_demo_history --site <site_id> --clear
 
 The script only fills empty 15-minute blocks and tags its rows with
 `computed_at = 2000-01-01`, which is how `--clear` deletes exactly those rows.
@@ -459,7 +489,7 @@ A minute is valid when valid samples / expected samples >= the minute threshold
 
 ## Uploader (MPCB / CPCB portal)
 
-    python -m gateway.uploader config/sites/<site>.yaml [--once] [--dry-run]
+    python -m gateway.uploader <site_id> [--once] [--dry-run]
 
 Submits `das_block_values` (the DAS's own completed 15-minute values, never recomputed)
 as JSON to the portal endpoint. Each block is retried until accepted or

@@ -161,9 +161,26 @@ def blank_monitoring_point(existing=(), process_unit_id: str = "") -> dict:
             "monitoring_method": "CEMS", "attributes": {}}
 
 
-def blank_device(existing=()) -> dict:
+def next_simulator_port(devices) -> int:
+    """5020 for the first local DAS, then 5021, 5022 ...: each simulated DAS listens on its own."""
+    used = set()
+    for d in devices or []:
+        try:
+            used.add(int(d.get("port")))
+        except (TypeError, ValueError):
+            pass
+    port = 5020
+    while port in used:
+        port += 1
+    return port
+
+
+def blank_device(existing=(), devices=None) -> dict:
+    """A new DAS. The first gets port 502 (a real DAS); a further one on this computer gets the
+    next free simulator port so two DAS units never share an address."""
+    port = next_simulator_port(devices) if devices else 502
     return {"device_id": slug_id("DAS", existing, upper=True), "name": "Factory DAS",
-            "model": "", "simulated": False, "protocol": "tcp", "host": "127.0.0.1", "port": 502,
+            "model": "", "simulated": False, "protocol": "tcp", "host": "127.0.0.1", "port": port,
             "serial_port": "COM1", "baudrate": 9600, "parity": "N", "stopbits": 1,
             "unit_id": 1, "timeout_s": 3.0, "register": "holding", "address_base": 0,
             "interval_s": 10.0, "retries": 3, "backoff_s": 1.0,

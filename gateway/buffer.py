@@ -123,13 +123,16 @@ class ReadingBuffer:
         self._oldest = min((r.start for r in keep), default=None)
 
 
-def buffer_path(buffer_dir, site_id: str) -> Path:
-    return Path(buffer_dir) / f"{site_id}.jsonl"
+def buffer_path(buffer_dir, site_id: str, device: str | None = None) -> Path:
+    """<site>.jsonl for a site with one DAS (the name it always had, so nothing waiting is
+    lost); <site>__<device>.jsonl for each DAS of a site with several."""
+    name = f"{site_id}__{device}" if device else site_id
+    return Path(buffer_dir) / f"{name}.jsonl"
 
 
-def buffer_size(buffer_dir, site_id: str) -> int:
-    """Readings waiting in a site's buffer file (for the UI); 0 when there is none."""
-    p = buffer_path(buffer_dir, site_id)
+def buffer_size(buffer_dir, site_id: str, device: str | None = None) -> int:
+    """Readings waiting in a buffer file (for the UI); 0 when there is none."""
+    p = buffer_path(buffer_dir, site_id, device)
     if not p.exists():
         return 0
     with p.open("r", encoding="utf-8") as f:

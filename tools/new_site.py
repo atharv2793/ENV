@@ -1,10 +1,9 @@
 """Reads a site once and prints what the DAS publishes. Stores nothing.
 
-    python -m tools.new_site config/sites/<site>.yaml
+    python -m tools.new_site <site_id> [--device <DAS>]      (the site comes from the database)
 """
 import sys
 
-from common.device_profile import load_site_profile
 from common.state_rules import load_data_rules
 from gateway.modbus_source import ModbusSource
 
@@ -18,11 +17,14 @@ def _t(dt) -> str:
 
 
 def main() -> None:
-    if len(sys.argv) < 2:
-        print("usage: python -m tools.new_site config/sites/<site>.yaml")
+    from gateway.collector import device_profile
+    from storage.site_config import load_site_config
+    args = sys.argv[1:]
+    if not args:
+        print("usage: python -m tools.new_site <site_id> [--device <DAS>]")
         sys.exit(1)
-
-    site = load_site_profile(sys.argv[1])
+    device = args[args.index("--device") + 1] if "--device" in args else None
+    site = device_profile(load_site_config(args[0]), device)
     rules = load_data_rules(site.timezone)
     c = site.connection
 

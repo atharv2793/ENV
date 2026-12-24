@@ -1,6 +1,6 @@
 """Uploads the DAS's completed 15-minute values to the state board portal (MPCB / CPCB).
 
-    python -m gateway.uploader config/sites/<site>.yaml [--once] [--dry-run]
+    python -m gateway.uploader <site_id> [--once] [--dry-run]     (site from the database)
 
 The uploader never computes values: it submits rows from das_block_values, the exact
 15-minute values the DAS published. Each block is attempted until the portal accepts
@@ -40,7 +40,7 @@ from zoneinfo import ZoneInfo
 
 import psycopg
 
-from common.device_profile import SiteProfile, load_site_profile
+from common.device_profile import SiteProfile
 from gateway.settings import Settings
 
 log = logging.getLogger("uploader")
@@ -163,10 +163,11 @@ def upload_once(conn, site: SiteProfile, cfg: Settings, dry_run: bool = False) -
     return {"batches": 1, "sent": 0, "failed": len(rows), "error": error}
 
 
-def run(site_path: str, once: bool = False, dry_run: bool = False) -> None:
+def run(site_id: str, once: bool = False, dry_run: bool = False) -> None:
+    from storage.site_config import load_site_config
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     cfg = Settings()
-    site = load_site_profile(site_path)
+    site = load_site_config(site_id, cfg.db_dsn).profile
     log.info("Uploader started: site %s (%s) | every %gs | url %s",
              site.site_id, site.name, cfg.upload_interval_s,
              cfg.upload_url or "(not configured)")
@@ -211,6 +212,6 @@ def run(site_path: str, once: bool = False, dry_run: bool = False) -> None:
 if __name__ == "__main__":
     args = sys.argv[1:]
     if not args:
-        print("usage: python -m gateway.uploader config/sites/<site>.yaml [--once] [--dry-run]")
+        print("usage: python -m gateway.uploader <site_id> [--once] [--dry-run]")
         sys.exit(1)
     run(args[0], once="--once" in args[1:], dry_run="--dry-run" in args[1:])

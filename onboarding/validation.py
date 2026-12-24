@@ -253,9 +253,23 @@ def validate_step7(draft: dict, catalogue, assignments: list[dict]) -> list[Issu
             out.append(Issue(7, "error", f"Device {did}: serial port is required for Modbus RTU"))
         if d.get("register") not in VALID_REGISTERS:
             out.append(Issue(7, "error", f"Device {did}: register type must be holding or input"))
+    # Several DAS units in one factory: each gets its own collector, so each needs its own address.
+    seen_addr = {}
+    for d in devices:
+        if d.get("protocol") == "rtu":
+            addr = f"{d.get('serial_port')} unit {d.get('unit_id') or 1}"
+        else:
+            addr = f"{d.get('host')}:{d.get('port') or 502} unit {d.get('unit_id') or 1}"
+        if addr in seen_addr and d.get("device_id"):
+            out.append(Issue(7, "error", f"Devices {seen_addr[addr]} and {d.get('device_id')} use the same address "
+                                         f"({addr}); simulated DAS units need their own port (5020, 5021 ...)"))
+        seen_addr.setdefault(addr, d.get("device_id"))
     if len(devices) > 1:
-        out.append(Issue(7, "warning", "Only the first device is exported to the collector files "
-                                       "(one device per collector today)"))
+        mapped_devices = {m.get("device_id") for m in draft.get("mappings") or []}
+        for d in devices:
+            if d.get("device_id") and d["device_id"] not in mapped_devices:
+                out.append(Issue(7, "error", f"Device {d['device_id']} has no mapped channel: map one or "
+                                             "remove the device"))
 
     dev_options = {}
     for d in devices:
