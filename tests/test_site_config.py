@@ -353,6 +353,56 @@ class SimulatorAndOnboardingTest(unittest.TestCase):
             self.assertTrue(pc.start_das_collector(two, "DAS2", "dsn"))
             start.assert_called_once_with(d1.site_id, "dsn", "DAS2")
 
+    def test_collector_page_header_follows_state(self):
+        from tools.collector_ui import header_actions
+
+        def s(dev, on):
+            return {"device": dev, "collector": {"running": on}}
+        none = header_actions([s("DAS1", False), s("DAS2", False)])
+        self.assertEqual((none["start"], none["stop"]), ("Start all", False))
+        some = header_actions([s("DAS1", True), s("DAS2", False)])
+        self.assertEqual((some["start"], some["stop"]), ("Start the rest (DAS2)", True))
+        self.assertIn("1 of 2", some["label"])
+        every = header_actions([s("DAS1", True), s("DAS2", True)])
+        self.assertEqual((every["start"], every["stop"]), (None, True))      # no Start when all run
+        self.assertIn("2 of 2", every["label"])
+
+    def test_collector_page_next_action(self):
+        from tools import collector_ui as ui
+        d1, d2 = _two_das()
+        draft = {"devices": [{"device_id": "DAS1", "simulated": True}, {"device_id": "DAS2", "simulated": False}]}
+        cfg = sc.SiteConfig(d1.site_id, "n", 1, 1, (d1, d2), {}, draft)
+
+        def state(dev, collector, sim):
+            with mock.patch.object(ui, "das_collector_status", return_value={"running": collector}), \
+                    mock.patch.object(ui, "site_simulator_status", return_value={"running": sim}):
+                return ui.das_state(cfg, cfg.device(dev))
+        self.assertEqual(state("DAS1", False, False)["next"], "simulator")   # simulated: simulator first
+        self.assertEqual(state("DAS1", False, True)["next"], "collector")
+        self.assertIsNone(state("DAS1", True, True)["next"])                 # all running: nothing red
+        real = state("DAS2", False, False)
+        self.assertFalse(real["simulated"])                                  # real DAS: no simulator
+        self.assertEqual(real["next"], "collector")
+
+    def test_simulators_of_several_sites_only_port_clash_refused(self):
+        from tools import process_control as pc
+        p = _base()
+        cfg = sc.SiteConfig(p.site_id, "n", 1, 1, (p,))
+        other = {"simulator:general:other_site:DAS1": {"meta": {"site_id": "other_site", "device": "DAS1",
+                                                                "port": p.connection.port}}}
+        with mock.patch.object(pc, "general_simulators", return_value=other):
+            self.assertEqual(pc.simulator_on_port(p.connection.port), ("other_site", "DAS1"))
+            with self.assertRaisesRegex(RuntimeError, "used by the simulator of other_site DAS DAS1"):
+                pc.start_site_simulator(cfg)
+        moved = {"simulator:general:other_site:DAS1": {"meta": {"site_id": "other_site", "device": "DAS1",
+                                                                "port": 5999}}}
+        with mock.patch.object(pc, "general_simulators", return_value=moved), \
+                mock.patch.object(pc, "_port_open", return_value=False), \
+                mock.patch("tools.build_site_sim.write_site_sim", return_value={"config_dir": "x"}), \
+                mock.patch.object(pc, "start_managed_process", return_value={"pid": 1}) as start:
+            pc.start_site_simulator(cfg)                       # another site running is no reason to refuse
+        start.assert_called_once()
+
     def test_draft_from_database(self):
         from onboarding import drafts
         p = _base()

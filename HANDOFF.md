@@ -311,7 +311,11 @@ is for viewing only).
   DAS's port; files in `.runtime/sim/<site>__<DAS>/`. `process_control.start_site_simulator(cfg,
   device)`.
 - **Screens:** one site picker (`tools/site_picker.py`) on Live monitor, Reports, Dashboard;
-  sites listed from the database. Collector page: one row per DAS, Start all / Stop all,
+  sites listed from the database. Collector page: one row per DAS (Start / Stop collector,
+  Start / Stop simulator, only the next action highlighted, no simulator buttons for a real
+  DAS); site header "N of M collectors running" with Start all / Start the rest / Stop all
+  as fits (`collector_ui.header_actions`, `das_state`); simulators of several sites at once,
+  only a port clash refused, naming the holder (`process_control.simulator_on_port`);
   "setup incomplete" list. Reports: a DAS selector only when the DAS periods differ.
 - **Onboarding:** Step 7 "Add another DAS" (ports 5020, 5021 ... for simulated DAS); errors for
   a duplicate address and for a DAS with no mapped channel. Step 8 per-DAS YAML view,
@@ -341,9 +345,9 @@ is for viewing only).
   parameters); both collectors stored under one site_id; DAS2 simulator stopped -> DAS1 kept
   storing, DAS2 retried. Every page ran (AppTest) with `config/sites` renamed away: no
   exceptions; the reports for zz_two_das show the stacks (Air) and the ETP (Water, 1-minute).
-- **Tests:** `tests/test_site_config.py` (29: 3 DAS, database down -> cache, reload on new
+- **Tests:** `tests/test_site_config.py` (32: 3 DAS, database down -> cache, reload on new
   version, DAS removed -> stop, activation writes no file, change list, DAS table, collector of
-  a DAS). Full suite 245 OK.
+  a DAS, Collector page header / next action, simulators of several sites). Full suite 248 OK.
 
 ## 3. Important invariants / constraints
 

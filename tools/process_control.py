@@ -298,11 +298,20 @@ def _port_open(port: int) -> bool:
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
 
 
+def simulator_on_port(port: int) -> tuple | None:
+    """(site_id, device) of the running simulator listening on this port, or None."""
+    for stat in general_simulators().values():
+        meta = stat.get("meta") or {}
+        if str(meta.get("port")) == str(port):
+            return meta.get("site_id") or "?", meta.get("device") or "-"
+    return None
+
+
 def start_site_simulator(cfg, device: str | None = None, port: int | None = None) -> dict:
     """Start the General simulator for one DAS of a site (storage.site_config.SiteConfig),
     on the port that DAS is configured with, so the collector (which reads the database
-    configuration) reads it. One site at a time; a site with several DAS units gets one
-    simulator process per DAS."""
+    configuration) reads it. One simulator process per DAS; any number of sites at once, as
+    long as no two use the same port."""
     from gateway.collector import device_profile
     from tools.build_site_sim import write_site_sim
 
@@ -312,17 +321,17 @@ def start_site_simulator(cfg, device: str | None = None, port: int | None = None
         raise RuntimeError(f"DAS {profile.device} is not on this computer ({conn.type} "
                            f"{conn.host or conn.serial_port}); only a local DAS can be simulated")
     key = _sim_key(cfg.site_id, profile.device)
-    for k, stat in general_simulators().items():
-        site = (stat.get("meta") or {}).get("site_id")
-        if site and site != cfg.site_id:
-            raise RuntimeError(f"General simulator is already running for site '{site}'. "
-                               "Stop it before starting another site.")
-        if k == key:
-            return {**stat, "port": (stat.get("meta") or {}).get("port")}
+    mine = general_simulators().get(key)
+    if mine:
+        return {**mine, "port": (mine.get("meta") or {}).get("port")}
     port = int(port or conn.port)
+    holder = simulator_on_port(port)
+    if holder:
+        raise RuntimeError(f"port {port} is used by the simulator of {holder[0]} DAS {holder[1]}: stop that "
+                           "simulator first, or give this DAS another port in onboarding Step 7")
     if _port_open(port):
-        raise RuntimeError(f"port {port} is already in use (another simulator or program); "
-                           "stop it first, or give this DAS another port in onboarding Step 7")
+        raise RuntimeError(f"port {port} is already in use by another program: stop it first, or give "
+                           "this DAS another port in onboarding Step 7")
     sim = write_site_sim(cfg, port=port, device=profile.device)
     return start_managed_process(
         key=key,

@@ -118,7 +118,12 @@ takes a `site_id`, never a file.
 
 The simulator publishes exactly at the registers configured for the DAS, and the collector
 reads the same configuration from the database. In the UI (**Collector & Simulator**) each
-site has one row per DAS (collector, simulator, health, buffer) and **Start all / Stop all**.
+site has one row per DAS: collector and simulator state, last value stored, **Start / Stop
+collector** and **Start / Stop simulator** (a real DAS has no simulator buttons). The button to
+press next is the highlighted one. A site with several DAS shows "N of M collectors running"
+with **Start all** (nothing running), **Start the rest** (some running) and **Stop all**.
+Simulators of several sites can run at once; only a port already in use is refused, with
+the site and DAS holding it.
 
 To use a real DAS, set its host / port in onboarding Step 7 and activate again.
 
@@ -227,10 +232,10 @@ in `config/compliance/parameters.yaml`; when a channel has a catalogue limit
     # Run that generated simulator (same DAS engine and Modbus registers)
     python -m das_simulator.run_site --config-dir .runtime/sim/<site_id>__<DAS> --port 5021
 
-In the unified console (`streamlit run app.py`, **Collector & Simulator**) there is one
-simulator card, **General**: choose an onboarded site and it builds and runs a simulated
-DAS for it (the former Sugar/Distillery scenario simulators were removed; the General
-simulator covers every industry).
+In the unified console (`streamlit run app.py`, **Collector & Simulator**) every simulated
+DAS row has **Start simulator**: it builds and runs a General simulator for that DAS on its
+own port (the former Sugar/Distillery scenario simulators were removed; the General
+simulator covers every industry). **Simulators running** at the bottom lists them all by port.
 
 The sidebar **Register scanner** reads holding (FC3) or input (FC4) registers, honours
 the documented address base (0, 1, 40001), and shows raw words plus interpretations for
