@@ -1,0 +1,566 @@
+# View only: the database is the master for this site; this file is never read.
+site:
+  site_id: zz_two_das
+  name: Test factory with 2 DAS
+  timezone: Asia/Kolkata
+  industries:
+  - SUGAR
+  industry_name: Sugar Industry
+  attributes: {}
+  address: MIDC Road
+  city: Pune
+  district: Pune
+  state_name: Maharashtra
+  devices:
+  - DAS1
+  - DAS2
+channels:
+- device: DAS1
+  index: 0
+  station: STACK_1
+  type: STACK
+  process: Boiler 1 (bagasse)
+  parameter: PM
+  pollutant: PM
+  unit: mg/Nm3
+  limit_ref:
+  - STACK_1|LEGACY-SUGAR-STACK_EMISSION_MONITORING-PM|v1|R1
+- device: DAS1
+  index: 1
+  station: STACK_2
+  type: STACK
+  process: Boiler 2 (bagasse)
+  parameter: PM
+  pollutant: PM
+  unit: mg/Nm3
+  limit_ref:
+  - STACK_2|LEGACY-SUGAR-STACK_EMISSION_MONITORING-PM|v1|R1
+- device: DAS2
+  station: ETP_OUTLET
+  type: EFFLUENT
+  process: Effluent treatment plant
+  parameter: BOD
+  pollutant: BOD
+  unit: mg/L
+  minute: ch01_minute
+  limit_ref:
+  - ETP_OUTLET|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-BOD-DISPOSAL_IN_SURFACE_WATER|v1|R1
+- device: DAS2
+  station: ETP_OUTLET
+  type: EFFLUENT
+  process: Effluent treatment plant
+  parameter: OIL_GREASE
+  pollutant: OIL_GREASE
+  unit: mg/L
+  minute: ch02_minute
+  limit_ref:
+  - ETP_OUTLET|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-OIL_GREASE|v1|R1
+- device: DAS2
+  station: ETP_OUTLET
+  type: EFFLUENT
+  process: Effluent treatment plant
+  parameter: TDS
+  pollutant: TDS
+  unit: mg/L
+  minute: ch03_minute
+  limit_ref:
+  - ETP_OUTLET|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-TDS|v1|R1
+- device: DAS2
+  station: ETP_OUTLET
+  type: EFFLUENT
+  process: Effluent treatment plant
+  parameter: TSS
+  pollutant: TSS
+  unit: mg/L
+  minute: ch04_minute
+  limit_ref:
+  - ETP_OUTLET|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-TSS-DISPOSAL_IN_SURFACE_WATER|v1|R1
+- device: DAS2
+  station: ETP_OUTLET
+  type: EFFLUENT
+  process: Effluent treatment plant
+  parameter: pH
+  pollutant: pH
+  unit: pH
+  minute: ch05_minute
+  limit_ref:
+  - ETP_OUTLET|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-PH|v1|R1
+onboarding:
+  schema_version: 1
+  company:
+    company_id: TEST_SUGARS
+    name: Test Sugars Ltd
+    identifiers: {}
+  site:
+    geographic_state: Maharashtra
+    authority: Maharashtra Pollution Control Board
+    identifiers: {}
+    consents: []
+  industry:
+    industry_code: SUGAR
+    industry_name: ''
+    plant_category: ''
+    production_capacity: null
+    production_capacity_unit: ''
+    commissioning_date: null
+    operating_notes: ''
+  site_attributes: {}
+  process_units:
+  - process_unit_id: BOILER1
+    name: Boiler 1 (bagasse)
+    process_category: STACK
+    attributes: {}
+    capacity: null
+    capacity_unit: ''
+  - process_unit_id: BOILER2
+    name: Boiler 2 (bagasse)
+    process_category: STACK
+    attributes: {}
+    capacity: null
+    capacity_unit: ''
+  - process_unit_id: ETP
+    name: Effluent treatment plant
+    process_category: ETP
+    attributes: {}
+    capacity: null
+    capacity_unit: ''
+  monitoring_points:
+  - monitoring_point_id: STACK_1
+    name: Boiler 1 stack
+    medium: AIR
+    point_type: stack
+    process_unit_id: BOILER1
+    location: ''
+    monitoring_method: OCEMS
+    attributes: {}
+    discharge_destination: ''
+  - monitoring_point_id: STACK_2
+    name: Boiler 2 stack
+    medium: AIR
+    point_type: stack
+    process_unit_id: BOILER2
+    location: ''
+    monitoring_method: OCEMS
+    attributes: {}
+    discharge_destination: ''
+  - monitoring_point_id: ETP_OUTLET
+    name: Final treated effluent outlet
+    medium: EFFLUENT
+    point_type: outlet
+    process_unit_id: ETP
+    location: ''
+    monitoring_method: OCEMS
+    attributes:
+      discharge_type: Disposal in Surface Water
+    discharge_destination: ''
+  devices:
+  - device_id: DAS1
+    name: Sugar mill DAS
+    model: ''
+    simulated: true
+    protocol: tcp
+    host: 127.0.0.1
+    port: 5020
+    serial_port: COM1
+    baudrate: 9600
+    parity: N
+    stopbits: 1
+    unit_id: 1
+    timeout_s: 3.0
+    register: holding
+    address_base: 0
+    interval_s: 10.0
+    retries: 3
+    backoff_s: 1.0
+    das_type: das_averages
+    status_type: code
+    status_bits: ''
+    ts_format: unix
+    period_minutes: ''
+  - device_id: DAS2
+    name: ETP DAS (instant)
+    model: ''
+    simulated: true
+    protocol: tcp
+    host: 127.0.0.1
+    port: 5021
+    serial_port: COM1
+    baudrate: 9600
+    parity: N
+    stopbits: 1
+    unit_id: 1
+    timeout_s: 3.0
+    register: holding
+    address_base: 0
+    interval_s: 1.0
+    retries: 3
+    backoff_s: 1.0
+    das_type: instant
+    period_minutes: ''
+    status_type: code
+    status_bits: ''
+    ts_format: unix
+  channel_mappings:
+  - device_id: DAS1
+    channel_id: STACK_1_PM
+    monitoring_point_id: STACK_1
+    parameter: PM
+    unit: mg/Nm3
+  - device_id: DAS1
+    channel_id: STACK_2_PM
+    monitoring_point_id: STACK_2
+    parameter: PM
+    unit: mg/Nm3
+  - device_id: DAS2
+    channel_id: ETP_OUTLET_BOD
+    monitoring_point_id: ETP_OUTLET
+    parameter: BOD
+    unit: mg/L
+  - device_id: DAS2
+    channel_id: ETP_OUTLET_OIL_GREASE
+    monitoring_point_id: ETP_OUTLET
+    parameter: OIL_GREASE
+    unit: mg/L
+  - device_id: DAS2
+    channel_id: ETP_OUTLET_TDS
+    monitoring_point_id: ETP_OUTLET
+    parameter: TDS
+    unit: mg/L
+  - device_id: DAS2
+    channel_id: ETP_OUTLET_TSS
+    monitoring_point_id: ETP_OUTLET
+    parameter: TSS
+    unit: mg/L
+  - device_id: DAS2
+    channel_id: ETP_OUTLET_PH
+    monitoring_point_id: ETP_OUTLET
+    parameter: pH
+    unit: pH
+  channels:
+  - device_id: DAS1
+    channel_id: STACK_1_PM
+    address_source: synthetic_simulator
+  - device_id: DAS1
+    channel_id: STACK_2_PM
+    address_source: synthetic_simulator
+  - device_id: DAS2
+    channel_id: ETP_OUTLET_BOD
+    address_source: synthetic_simulator
+  - device_id: DAS2
+    channel_id: ETP_OUTLET_OIL_GREASE
+    address_source: synthetic_simulator
+  - device_id: DAS2
+    channel_id: ETP_OUTLET_TDS
+    address_source: synthetic_simulator
+  - device_id: DAS2
+    channel_id: ETP_OUTLET_TSS
+    address_source: synthetic_simulator
+  - device_id: DAS2
+    channel_id: ETP_OUTLET_PH
+    address_source: synthetic_simulator
+  not_monitored: {}
+  site_limits:
+  - monitoring_point_id: STACK_1
+    parameter: PM
+    limit_type: max
+    min: null
+    max: 150.0
+    unit: mg/Nm3
+    averaging: ''
+    source: Sugar Industry â€” Stack Emission Monitoring â€” Particulate Matter
+    rule_code: LEGACY-SUGAR-STACK_EMISSION_MONITORING-PM
+    version_no: 1
+    monitored: true
+  - monitoring_point_id: STACK_2
+    parameter: PM
+    limit_type: max
+    min: null
+    max: 150.0
+    unit: mg/Nm3
+    averaging: ''
+    source: Sugar Industry â€” Stack Emission Monitoring â€” Particulate Matter
+    rule_code: LEGACY-SUGAR-STACK_EMISSION_MONITORING-PM
+    version_no: 1
+    monitored: true
+  - monitoring_point_id: ETP_OUTLET
+    parameter: BOD
+    limit_type: max
+    min: null
+    max: 30.0
+    unit: mg/L
+    averaging: ''
+    source: Sugar Industry â€” Final Treated Effluent Outlet â€” Biochemical Oxygen
+      Demand (Disposal in Surface Water)
+    rule_code: LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-BOD-DISPOSAL_IN_SURFACE_WATER
+    version_no: 1
+    monitored: true
+  - monitoring_point_id: ETP_OUTLET
+    parameter: OIL_GREASE
+    limit_type: max
+    min: null
+    max: 10.0
+    unit: mg/L
+    averaging: ''
+    source: Sugar Industry â€” Final Treated Effluent Outlet â€” Oil and Grease
+    rule_code: LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-OIL_GREASE
+    version_no: 1
+    monitored: true
+  - monitoring_point_id: ETP_OUTLET
+    parameter: TDS
+    limit_type: max
+    min: null
+    max: 2100.0
+    unit: mg/L
+    averaging: ''
+    source: Sugar Industry â€” Final Treated Effluent Outlet â€” Total Dissolved Solids
+    rule_code: LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-TDS
+    version_no: 1
+    monitored: true
+  - monitoring_point_id: ETP_OUTLET
+    parameter: TSS
+    limit_type: max
+    min: null
+    max: 30.0
+    unit: mg/L
+    averaging: ''
+    source: Sugar Industry â€” Final Treated Effluent Outlet â€” Total Suspended Solids
+      (Disposal in Surface Water)
+    rule_code: LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-TSS-DISPOSAL_IN_SURFACE_WATER
+    version_no: 1
+    monitored: true
+  - monitoring_point_id: ETP_OUTLET
+    parameter: pH
+    limit_type: range
+    min: 5.5
+    max: 8.5
+    unit: pH
+    averaging: ''
+    source: Sugar Industry â€” Final Treated Effluent Outlet â€” pH
+    rule_code: LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-PH
+    version_no: 1
+    monitored: true
+  custom_parameters: []
+  compliance_assignments:
+  - assignment_id: STACK_1|LEGACY-SUGAR-STACK_EMISSION_MONITORING-PM|v1|R1
+    monitoring_point_id: STACK_1
+    parameter: PM
+    rule_code: LEGACY-SUGAR-STACK_EMISSION_MONITORING-PM
+    version_no: 1
+    verification_status: legacy_unverified
+    authority_level: central_statutory
+    requirement:
+      kind: limit
+      operator: LT
+      value: 150.0
+      min: null
+      max: null
+      min_inclusive: true
+      max_inclusive: true
+      unit: mg/Nm3
+      averaging_period: null
+      reference_conditions: &id001 {}
+      monitoring_method: null
+      limit_text: < 150 mg/Nm3
+      requirement_type: fixed limit
+    condition_text: always applies
+    references:
+      clause_ref: null
+      table_ref: null
+      page_ref: null
+      publication_date: null
+      reviewed_by: null
+      reviewed_at: null
+    confirmed_by: onboarding user
+    confirmed_at: '2026-12-24T05:29:03+00:00'
+  - assignment_id: STACK_2|LEGACY-SUGAR-STACK_EMISSION_MONITORING-PM|v1|R1
+    monitoring_point_id: STACK_2
+    parameter: PM
+    rule_code: LEGACY-SUGAR-STACK_EMISSION_MONITORING-PM
+    version_no: 1
+    verification_status: legacy_unverified
+    authority_level: central_statutory
+    requirement:
+      kind: limit
+      operator: LT
+      value: 150.0
+      min: null
+      max: null
+      min_inclusive: true
+      max_inclusive: true
+      unit: mg/Nm3
+      averaging_period: null
+      reference_conditions: *id001
+      monitoring_method: null
+      limit_text: < 150 mg/Nm3
+      requirement_type: fixed limit
+    condition_text: always applies
+    references:
+      clause_ref: null
+      table_ref: null
+      page_ref: null
+      publication_date: null
+      reviewed_by: null
+      reviewed_at: null
+    confirmed_by: onboarding user
+    confirmed_at: '2026-12-24T05:29:03+00:00'
+  - assignment_id: ETP_OUTLET|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-BOD-DISPOSAL_IN_SURFACE_WATER|v1|R1
+    monitoring_point_id: ETP_OUTLET
+    parameter: BOD
+    rule_code: LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-BOD-DISPOSAL_IN_SURFACE_WATER
+    version_no: 1
+    verification_status: legacy_unverified
+    authority_level: central_statutory
+    requirement:
+      kind: limit
+      operator: LTE
+      value: 30.0
+      min: null
+      max: null
+      min_inclusive: true
+      max_inclusive: true
+      unit: mg/L
+      averaging_period: null
+      reference_conditions: {}
+      monitoring_method: null
+      limit_text: ≤ 30 mg/L
+      requirement_type: fixed limit
+    condition_text: discharge_type = Disposal in Surface Water
+    references:
+      clause_ref: null
+      table_ref: null
+      page_ref: null
+      publication_date: null
+      reviewed_by: null
+      reviewed_at: null
+    confirmed_by: onboarding user
+    confirmed_at: '2026-12-24T05:29:03+00:00'
+  - assignment_id: ETP_OUTLET|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-OIL_GREASE|v1|R1
+    monitoring_point_id: ETP_OUTLET
+    parameter: OIL_GREASE
+    rule_code: LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-OIL_GREASE
+    version_no: 1
+    verification_status: legacy_unverified
+    authority_level: central_statutory
+    requirement:
+      kind: limit
+      operator: LTE
+      value: 10.0
+      min: null
+      max: null
+      min_inclusive: true
+      max_inclusive: true
+      unit: mg/L
+      averaging_period: null
+      reference_conditions: {}
+      monitoring_method: null
+      limit_text: ≤ 10 mg/L
+      requirement_type: fixed limit
+    condition_text: always applies
+    references:
+      clause_ref: null
+      table_ref: null
+      page_ref: null
+      publication_date: null
+      reviewed_by: null
+      reviewed_at: null
+    confirmed_by: onboarding user
+    confirmed_at: '2026-12-24T05:29:03+00:00'
+  - assignment_id: ETP_OUTLET|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-TDS|v1|R1
+    monitoring_point_id: ETP_OUTLET
+    parameter: TDS
+    rule_code: LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-TDS
+    version_no: 1
+    verification_status: legacy_unverified
+    authority_level: central_statutory
+    requirement:
+      kind: limit
+      operator: LTE
+      value: 2100.0
+      min: null
+      max: null
+      min_inclusive: true
+      max_inclusive: true
+      unit: mg/L
+      averaging_period: null
+      reference_conditions: {}
+      monitoring_method: null
+      limit_text: ≤ 2100 mg/L
+      requirement_type: fixed limit
+    condition_text: always applies
+    references:
+      clause_ref: null
+      table_ref: null
+      page_ref: null
+      publication_date: null
+      reviewed_by: null
+      reviewed_at: null
+    confirmed_by: onboarding user
+    confirmed_at: '2026-12-24T05:29:03+00:00'
+  - assignment_id: ETP_OUTLET|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-TSS-DISPOSAL_IN_SURFACE_WATER|v1|R1
+    monitoring_point_id: ETP_OUTLET
+    parameter: TSS
+    rule_code: LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-TSS-DISPOSAL_IN_SURFACE_WATER
+    version_no: 1
+    verification_status: legacy_unverified
+    authority_level: central_statutory
+    requirement:
+      kind: limit
+      operator: LTE
+      value: 30.0
+      min: null
+      max: null
+      min_inclusive: true
+      max_inclusive: true
+      unit: mg/L
+      averaging_period: null
+      reference_conditions: {}
+      monitoring_method: null
+      limit_text: ≤ 30 mg/L
+      requirement_type: fixed limit
+    condition_text: discharge_type = Disposal in Surface Water
+    references:
+      clause_ref: null
+      table_ref: null
+      page_ref: null
+      publication_date: null
+      reviewed_by: null
+      reviewed_at: null
+    confirmed_by: onboarding user
+    confirmed_at: '2026-12-24T05:29:03+00:00'
+  - assignment_id: ETP_OUTLET|LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-PH|v1|R1
+    monitoring_point_id: ETP_OUTLET
+    parameter: pH
+    rule_code: LEGACY-SUGAR-FINAL_TREATED_EFFLUENT_OUTLET-PH
+    version_no: 1
+    verification_status: legacy_unverified
+    authority_level: central_statutory
+    requirement:
+      kind: range
+      operator: null
+      value: null
+      min: 5.5
+      max: 8.5
+      min_inclusive: true
+      max_inclusive: true
+      unit: pH
+      averaging_period: null
+      reference_conditions: {}
+      monitoring_method: null
+      limit_text: '[5.5 – 8.5] pH'
+      requirement_type: fixed range
+    condition_text: always applies
+    references:
+      clause_ref: null
+      table_ref: null
+      page_ref: null
+      publication_date: null
+      reviewed_by: null
+      reviewed_at: null
+    confirmed_by: onboarding user
+    confirmed_at: '2026-12-24T05:29:03+00:00'
+  review:
+    reviewer: onboarding user
+    role: ''
+    approved: true
+    approved_at: '2026-12-22T11:08:45+00:00'
+    notes: ''

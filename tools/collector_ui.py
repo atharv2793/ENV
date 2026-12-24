@@ -14,14 +14,14 @@ import streamlit as st
 from gateway.buffer import buffer_size
 from gateway.settings import Settings
 from tools.process_control import (
-    collector_status,
+    das_collector_status,
     general_simulator_status,
     general_simulators,
     read_log_tail,
     site_simulator_status,
-    start_collector,
+    start_das_collector,
     start_site_simulator,
-    stop_collector,
+    stop_das_collector,
     stop_site_simulator,
 )
 
@@ -94,14 +94,8 @@ def _general_simulator_card() -> None:
             st.caption("⚪ Stopped")
 
 
-def _collector_key(cfg, device: str):
-    """(device argument for the collector, ...): a site with one DAS keeps its single collector."""
-    return device if len(cfg.devices) > 1 else None
-
-
 def _das_row(cfg, profile, health_map, db_dsn, other_site_sim) -> None:
-    dev_arg = _collector_key(cfg, profile.device)
-    status = collector_status(cfg.site_id, dev_arg)
+    status = das_collector_status(cfg, profile.device)
     running = status["running"]
     sim = site_simulator_status(cfg.site_id, profile.device)
     sim_meta = sim.get("meta") or {}
@@ -155,10 +149,10 @@ def _das_row(cfg, profile, health_map, db_dsn, other_site_sim) -> None:
     with c4:
         if running:
             if st.button("Stop", key=f"stop_{key}", use_container_width=True):
-                stop_collector(cfg.site_id, dev_arg)
+                stop_das_collector(cfg, profile.device)
                 st.rerun()
         elif st.button("Start", key=f"start_{key}", type="primary", use_container_width=True):
-            start_collector(cfg.site_id, db_dsn, dev_arg)
+            start_das_collector(cfg, profile.device, db_dsn)
             st.rerun()
     sim_err = st.session_state.get(f"sim_err_{key}")
     if sim_err:
@@ -213,11 +207,11 @@ def page_collector_control() -> None:
                     if h2.button("Start all", key=f"start_all_{cfg.site_id}", type="primary",
                                  use_container_width=True):
                         for d in cfg.devices:
-                            start_collector(cfg.site_id, db_dsn, d.device)
+                            start_das_collector(cfg, d.device, db_dsn)
                         st.rerun()
                     if h3.button("Stop all", key=f"stop_all_{cfg.site_id}", use_container_width=True):
                         for d in cfg.devices:
-                            stop_collector(cfg.site_id, d.device)
+                            stop_das_collector(cfg, d.device)
                         st.rerun()
                 gaps = gap_counts.get(cfg.site_id)
                 if gaps:

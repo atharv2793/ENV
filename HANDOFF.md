@@ -316,8 +316,20 @@ is for viewing only).
 - **Onboarding:** Step 7 "Add another DAS" (ports 5020, 5021 ... for simulated DAS); errors for
   a duplicate address and for a DAS with no mapped channel. Step 8 per-DAS YAML view,
   validation and live test; activation stores to the database first (nothing is activated
-  if that fails), then writes view files (`# View only` header) and starts one simulator per
+  if that fails); no site file is written (Step 8 shows the YAML with Download buttons;
+  owner's decision 2026-12-24, the Step 1 folder-name field was removed); then starts one simulator per
   simulated DAS. Re-onboard opens the active database version (`draft_from_database`).
+- **Step 8 for the database setup (2026-12-24, owner's go):** a table with one row per DAS
+  (`das_rows`: kind, address, poll, channels, stations, simulated or real); communication test
+  per DAS or **Test every DAS**, against the real DAS or temporary simulators built in memory
+  from the draft (`onboarding_ui.check_with_temp_simulators`: one per DAS, all started
+  together, ~1 minute; live check: zz_two_das DAS1 + DAS2 passed in 41 s); before updating a
+  site, **What changes from vN** (`storage.site_config.config_changes`: DAS added / removed /
+  connection / settings, channels added / removed / moved / registers, limits); after
+  activation **Start collectors** for DAS without one (running collectors reload by
+  themselves). `process_control.das_collector_status` / `start_das_collector` /
+  `stop_das_collector` (also used by the Collector page) count a collector started before
+  the site had several DAS for its first DAS, so it is never started twice.
 - **Import of older sites:** `python -m tools.import_sites [--apply] [--site] [--force]`. Run
   with `--apply` on 2026-12-24: danone_test_01 v2, Food v4, stone_test_02 v4, zz_dash_sugar
   v1, zz_dash_test v1, zz_instant_1s v2, zz_sugar_two_stacks v2 (previous versions retired).
@@ -329,8 +341,9 @@ is for viewing only).
   parameters); both collectors stored under one site_id; DAS2 simulator stopped -> DAS1 kept
   storing, DAS2 retried. Every page ran (AppTest) with `config/sites` renamed away: no
   exceptions; the reports for zz_two_das show the stacks (Air) and the ETP (Water, 1-minute).
-- **Tests:** `tests/test_site_config.py` (25, incl. 3 DAS, database down -> cache, reload on new
-  version, DAS removed -> stop). Full suite 241 OK.
+- **Tests:** `tests/test_site_config.py` (29: 3 DAS, database down -> cache, reload on new
+  version, DAS removed -> stop, activation writes no file, change list, DAS table, collector of
+  a DAS). Full suite 245 OK.
 
 ## 3. Important invariants / constraints
 

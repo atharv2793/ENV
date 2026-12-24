@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 
 from common.device_profile import SiteProfile, das_period_minutes
@@ -152,6 +152,95 @@ def config_from_runtime(site_id: str, name: str, version_id: int, version_no: in
     return SiteConfig(site_id=site_id, name=name or devices[0].name, config_version_id=int(version_id),
                       version_no=int(version_no), devices=devices,
                       onboarding=dict(runtime.get("onboarding") or {}), draft=draft, from_cache=from_cache)
+
+
+# ---- what a new version changes ---------------------------------------------------------------
+
+REGISTER_FIELDS = ("minute", "minute_ts", "block", "block_ts", "hour", "hour_ts", "register",
+                   "span_start", "span_count", "spans")
+
+
+def _diff(old, new, names) -> list:
+    return [f"{n} {getattr(old, n)!r} -> {getattr(new, n)!r}" for n in names if getattr(old, n) != getattr(new, n)]
+
+
+def _limit_text(row: dict) -> str:
+    parts = []
+    if row.get("min") is not None:
+        parts.append(f"min {row['min']}")
+    if row.get("max") is not None:
+        parts.append(f"max {row['max']}")
+    return (" ".join(parts) or "no number") + (f" {row['unit']}" if row.get("unit") else "")
+
+
+def _limits(onboarding: dict | None) -> dict:
+    return {(r.get("monitoring_point_id"), r.get("parameter")): _limit_text(r)
+            for r in (onboarding or {}).get("site_limits") or [] if r.get("monitored", True)}
+
+
+def config_changes(old: SiteConfig, new_devices, new_onboarding: dict | None = None) -> list:
+    """What activating new_devices (+ new_onboarding) changes against the active version old:
+    DAS added / removed / changed, channels added / removed / moved to another DAS / with new
+    registers or settings, limits added / removed / changed. Empty when nothing technical changes."""
+    out = []
+    old_by = {d.device: d for d in old.devices}
+    new_by = {d.device: d for d in new_devices}
+    for n, d in new_by.items():
+        if n not in old_by:
+            out.append(f"DAS {n} added ({len(d.channels)} channels)")
+    for n, d in old_by.items():
+        if n not in new_by:
+            out.append(f"DAS {n} removed (its collector stops; {len(d.channels)} channels)")
+    for n, d in new_by.items():
+        o = old_by.get(n)
+        if o is None:
+            continue
+        conn = _diff(o.connection, d.connection, [f.name for f in fields(d.connection)])
+        if conn:
+            out.append(f"DAS {n} connection: " + ", ".join(conn))
+        kind = _diff(o, d, ("das_type", "period_minutes")) + _diff(o.polling, d.polling,
+                                                                  [f.name for f in fields(d.polling)])
+        if kind:
+            out.append(f"DAS {n} settings: " + ", ".join(kind))
+
+    def channels(devs):
+        return {(c.station_id, c.parameter): (d.device, c) for d in devs for c in d.channels}
+
+    oc, nc = channels(old.devices), channels(new_devices)
+    for key, (dev, _) in nc.items():
+        if key not in oc:
+            out.append(f"{key[0]} {key[1]} added on DAS {dev}")
+    for key, (dev, _) in oc.items():
+        if key not in nc:
+            out.append(f"{key[0]} {key[1]} removed (was on DAS {dev})")
+    for key, (dev, ch) in nc.items():
+        if key not in oc:
+            continue
+        odev, och = oc[key]
+        if odev != dev:
+            out.append(f"{key[0]} {key[1]} moved from DAS {odev} to DAS {dev}")
+        regs = [n for n in REGISTER_FIELDS if getattr(och, n) != getattr(ch, n)]
+        other = [f.name for f in fields(ch)
+                 if f.name not in REGISTER_FIELDS and f.name != "index" and getattr(och, f.name) != getattr(ch, f.name)]
+        if regs:
+            out.append(f"{key[0]} {key[1]} registers changed ({', '.join(regs)})")
+        if other:
+            out.append(f"{key[0]} {key[1]} changed: " + ", ".join(_diff(och, ch, other)))
+
+    if new_devices:
+        site = _diff(old.devices[0], new_devices[0], ("name", "timezone", "standard"))
+        if site:
+            out.append("Site: " + ", ".join(site))
+    ol, nl = _limits(old.onboarding), _limits(new_onboarding)
+    for key, text in nl.items():
+        if key not in ol:
+            out.append(f"Limit {key[0]} {key[1]} added: {text}")
+        elif ol[key] != text:
+            out.append(f"Limit {key[0]} {key[1]} changed: {ol[key]} -> {text}")
+    for key, text in ol.items():
+        if key not in nl:
+            out.append(f"Limit {key[0]} {key[1]} removed (was {text})")
+    return out
 
 
 # ---- loading ---------------------------------------------------------------------------------

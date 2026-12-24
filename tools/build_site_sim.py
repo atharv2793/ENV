@@ -465,10 +465,14 @@ def build_sim_configs(site, port: int = 5020, device: str | None = None) -> dict
     }
 
 
-def write_site_sim(site, port: int = 5020, out_dir=None, device: str | None = None) -> dict:
+def write_site_sim(site, port: int = 5020, out_dir=None, device: str | None = None,
+                   poll_seconds: float | None = None) -> dict:
     """Write generated simulator configs for one DAS of a site and return their paths (these
-    files are the simulator's own; the collector never reads them)."""
+    files are the simulator's own; the collector never reads them). poll_seconds: faster
+    sampling for a short test (the DAS logic is unchanged)."""
     built = build_sim_configs(site, port=port, device=device)
+    if poll_seconds is not None:
+        built["plant"]["simulation"]["poll_seconds"] = poll_seconds
     das = built["provenance"]["das"]
     sim_dir = Path(out_dir) if out_dir is not None else RUNTIME_DIR / f"{built['site_id']}__{das}"
     sim_dir.mkdir(parents=True, exist_ok=True)
@@ -492,6 +496,7 @@ def write_site_sim(site, port: int = 5020, out_dir=None, device: str | None = No
         "source": built["provenance"]["source_site_file"],
         "das": das,
         "provenance": built["provenance"],
+        "built": built,
     }
 
 

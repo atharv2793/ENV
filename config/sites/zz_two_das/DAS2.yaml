@@ -1,0 +1,93 @@
+# View only: the database is the master for this site; this file is never read.
+device:
+  name: ETP DAS (instant)
+  connection:
+    type: tcp
+    timeout_s: 3.0
+    unit_id: 1
+    address_base: 0
+    register: holding
+    host: 127.0.0.1
+    port: 5021
+  polling:
+    interval_s: 1.0
+    retries: 3
+    backoff_s: 1.0
+  das_type: instant
+  simulated: true
+tags:
+- key: ch01_minute
+  address: 0
+  count: 2
+  datatype: float32
+  word_order: ABCD
+  scale: 1.0
+  offset: 0.0
+  status_address: 2
+  status_map:
+    0: U
+    1: C
+    2: M
+    3: F
+    4: Z
+    5: D
+- key: ch02_minute
+  address: 10
+  count: 2
+  datatype: float32
+  word_order: ABCD
+  scale: 1.0
+  offset: 0.0
+  status_address: 12
+  status_map:
+    0: U
+    1: C
+    2: M
+    3: F
+    4: Z
+    5: D
+- key: ch03_minute
+  address: 20
+  count: 2
+  datatype: float32
+  word_order: ABCD
+  scale: 1.0
+  offset: 0.0
+  status_address: 22
+  status_map:
+    0: U
+    1: C
+    2: M
+    3: F
+    4: Z
+    5: D
+- key: ch04_minute
+  address: 30
+  count: 2
+  datatype: float32
+  word_order: ABCD
+  scale: 1.0
+  offset: 0.0
+  status_address: 32
+  status_map:
+    0: U
+    1: C
+    2: M
+    3: F
+    4: Z
+    5: D
+- key: ch05_minute
+  address: 40
+  count: 2
+  datatype: float32
+  word_order: ABCD
+  scale: 1.0
+  offset: 0.0
+  status_address: 42
+  status_map:
+    0: U
+    1: C
+    2: M
+    3: F
+    4: Z
+    5: D

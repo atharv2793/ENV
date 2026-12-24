@@ -11,8 +11,8 @@ Written 2026-12-24.
 | D | done, see notes | zz_two_das activated through the wizard's activation code (scripted, not clicked through the UI) and shown in reports |
 | E | done | `tests/test_site_config.py` (25); full suite 241 OK; README, HANDOFF section J |
 
-Notes: no separate "Export to YAML" button: Step 8 shows each DAS's YAML, and activation
-writes the view copy to `config/sites/<site>/`. The order "A -> B, then stop for the owner
+Notes: later on 2026-12-24 the owner decided the view copy is unnecessary: activation writes
+no file at all; Step 8 shows each DAS's YAML with Download buttons. The order "A -> B, then stop for the owner
 to test" was replaced by the owner's "do start complete all phase".
 
 **Owner decisions (2026-12-24): all five as recommended.** (1) local cache of the last good

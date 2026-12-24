@@ -105,8 +105,6 @@ def draft_from_site(site_path, catalogue) -> dict:
         "site_id": profile.site_id, "name": profile.name, "address": profile.address,
         "city": profile.city, "district": profile.district, "geographic_state": profile.state_name,
         "timezone": profile.timezone, "standard": profile.standard,
-        "file_name": path.parent.name if path.name == "site.yaml" else path.stem,
-        "factory_folder": path.name == "site.yaml",
     })
     industry = next((i for i in profile.industries if i in catalogue.industries), "")
     draft["industry"]["industry_code"] = industry

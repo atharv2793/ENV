@@ -9,7 +9,7 @@ site's run-time setup (one profile per DAS + its onboarding section), copied fro
 current active version (draft, applicability) when there is one. The previous version is
 retired, never deleted. A site whose active version already holds a run-time setup is
 skipped (--force imports it again). After this, nothing reads the YAML files at run time
-(storage/site_config.py); they stay in config/sites for viewing.
+(storage/site_config.py); the YAML files are not needed after the import.
 """
 from __future__ import annotations
 

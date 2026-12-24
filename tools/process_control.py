@@ -213,6 +213,39 @@ def collector_status(site_id: str, device: str | None = None) -> dict:
     return get_process_status(collector_key(site_id, device))
 
 
+def das_collector_device(cfg, device: str) -> str | None:
+    """The --device argument of a DAS's collector: none for a site with one DAS (its single
+    collector, as before), the DAS name when there are several."""
+    return device if len(cfg.devices) > 1 else None
+
+
+def das_collector_status(cfg, device: str) -> dict:
+    """Status of the collector reading this DAS. A collector started while the site had one
+    DAS (no --device) keeps reading its first DAS after a reload, so it counts for that DAS."""
+    status = collector_status(cfg.site_id, das_collector_device(cfg, device))
+    if status["running"] or len(cfg.devices) == 1 or device != cfg.devices[0].device:
+        return status
+    single = collector_status(cfg.site_id, None)
+    return single if single["running"] else status
+
+
+def start_das_collector(cfg, device: str, db_dsn: str) -> bool:
+    """Start the collector of one DAS unless one already reads it. True when started."""
+    if das_collector_status(cfg, device)["running"]:
+        return False
+    start_collector(cfg.site_id, db_dsn, das_collector_device(cfg, device))
+    return True
+
+
+def stop_das_collector(cfg, device: str) -> bool:
+    """Stop the collector reading this DAS (also one started before the site had several)."""
+    if stop_collector(cfg.site_id, das_collector_device(cfg, device)):
+        return True
+    if len(cfg.devices) > 1 and device == cfg.devices[0].device:
+        return stop_collector(cfg.site_id, None)
+    return False
+
+
 def _running_simulator_ports(state: dict | None = None) -> set[int]:
     state = _load_state() if state is None else state
     used: set[int] = set()

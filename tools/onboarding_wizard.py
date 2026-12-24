@@ -65,7 +65,7 @@ def _rev() -> int:
 def _replace_draft(draft: dict) -> None:
     st.session_state["onb_draft"] = normalize_draft(draft)
     st.session_state["onb_rev"] = _rev() + 1
-    for k in [k for k in st.session_state if str(k).startswith(("base_", "onb_tested", "onb_validated"))]:
+    for k in [k for k in st.session_state if str(k).startswith(("base_", "onb_test", "onb_validated"))]:
         del st.session_state[k]
 
 
@@ -261,11 +261,6 @@ def step1_company(draft: dict) -> None:
     chosen = next((s for s in standards if s.code == site["standard"]), None)
     if chosen is not None:
         c2.caption(_standard_caption(chosen))
-    c1, c2 = st.columns(2)
-    site["file_name"] = c1.text_input("View folder name (config/sites)",
-                                      site.get("file_name") or site.get("site_id") or "", key=_k("file_name"))
-    c2.caption("On activation the setup is stored in the database (the master). A copy is written to "
-               "config/sites/<folder> for viewing only: nothing reads it.")
 
 
 def step2_industry(draft: dict, cat) -> None:
@@ -721,7 +716,8 @@ def _issue_table(issues, step: int | None = None) -> None:
 
 
 def step8_activate(draft: dict, cat, report, assignments, issues_no_review) -> None:
-    from tools.onboarding_ui import _check_with_temp_general_simulator, fingerprint, show_readings
+    from storage.site_config import SiteConfig
+    from tools.onboarding_ui import fingerprint, show_readings
 
     errors = [i for i in issues_no_review if i.severity == "error"]
     warnings = [i for i in issues_no_review if i.severity == "warning"]
@@ -745,17 +741,24 @@ def step8_activate(draft: dict, cat, report, assignments, issues_no_review) -> N
     site_view = view_site_dict(exports)
     site_text = yaml.safe_dump(site_view, sort_keys=False, allow_unicode=True)
     site = draft["site"]
-    file_name = site.get("file_name") or site["site_id"]
+    site_id = site["site_id"]
     names = [p.device for p in profiles]
-    st.caption(f"{len(profiles)} DAS: " + ", ".join(
-        f"**{p.device}** ({len(p.channels)} channels, {p.connection.type} "
-        f"{p.connection.host + ':' + str(p.connection.port) if p.connection.type == 'tcp' else p.connection.serial_port})"
-        for p in profiles))
-    with st.expander("View the configuration as YAML (view only: the database is the master)"):
-        st.write(f"**config/sites/{file_name}/site.yaml**")
+    onboarding = exports[0][2].get("onboarding") or {}
+    # The draft as the database would hold it (not stored yet): the simulator test, the
+    # comparison with the active version and activation all use this, no file.
+    draft_cfg = SiteConfig(site_id=site_id, name=site.get("name") or site_id, config_version_id=0,
+                           version_no=0, devices=tuple(profiles), onboarding=onboarding, draft=draft)
+    st.markdown(f"**{len(profiles)} DAS** (one collector each; stored in the database on activation)")
+    st.dataframe(pd.DataFrame(das_rows(profiles, draft["devices"])), hide_index=True, use_container_width=True)
+    with st.expander("View the configuration as YAML (the database is the master; no file is written)"):
+        st.write("**Site** (every DAS, channels and limits)")
+        st.download_button("Download site YAML", site_text, file_name=f"{site_id}_site.yaml",
+                           mime="text/yaml", key=_k("dl_site"))
         st.code(site_text, language="yaml")
         for name, text in texts.items():
-            st.write(f"**config/sites/{file_name}/{name}.yaml** (device configuration only, no limits)")
+            st.write(f"**DAS {name}** (device configuration only, no limits)")
+            st.download_button(f"Download {name} YAML", text, file_name=f"{site_id}_{name}.yaml",
+                               mime="text/yaml", key=_k(f"dl_{name}"))
             st.code(text, language="yaml")
     # Reviewer name/approval and confirmed_at change on every redraw; they are not technical.
     technical = copy.deepcopy(site_view)
@@ -778,52 +781,61 @@ def step8_activate(draft: dict, cat, report, assignments, issues_no_review) -> N
                        + f", site_id {profiles[0].site_id}.")
     validated = st.session_state.get("onb_validated") == current
 
-    st.markdown("**2. Communication test (read-only, optional, one DAS at a time)**")
-    test_name = st.selectbox("DAS to test", names, key=_k("test_das")) if len(names) > 1 else names[0]
+    st.markdown("**2. Communication test** (read-only, optional)")
+    c1, c2 = st.columns([1, 2])
+    test_name = c1.selectbox("DAS to test", names, key=_k("test_das")) if len(names) > 1 else names[0]
     device = find(draft["devices"], "device_id", test_name) or draft["devices"][0]
-    test_profile = next(p for p in profiles if p.device == test_name)
-    target = st.radio("Test against", ["Real DAS (read-only)", "Temporary General simulator"], horizontal=True,
-                      index=1 if device.get("simulated") else 0, key=_k("test_target"))
+    target = c2.radio("Test against", ["Real DAS (read-only)", "Temporary simulator"], horizontal=True,
+                      index=1 if device.get("simulated") else 0, key=_k("test_target"),
+                      help="Temporary simulator: one per DAS, built from this configuration in memory, "
+                           "stopped after the test.")
     if not validated:
         st.caption("Click 'Validate configuration' first; the test uses the validated configuration.")
-    if st.button("Run communication test", disabled=not validated):
+    b1, b2, _ = st.columns([1.3, 1.3, 2])
+    run_one = b1.button(f"Test {test_name}", disabled=not validated, key=_k("test_one"))
+    run_all = len(names) > 1 and b2.button(f"Test every DAS ({len(names)})", disabled=not validated,
+                                           key=_k("test_all"))
+    if run_one or run_all:
         temporary = target.startswith("Temporary")
-        if temporary:
-            one_site = next(s for n, _, s, _ in exports if n == test_name)
-            with st.spinner("Starting a temporary General simulator and waiting for the first 1-minute value "
-                            "(up to about 1 minute)..."):
-                live, runtime_profile = _check_with_temp_general_simulator(
-                    yaml.safe_dump(one_site, sort_keys=False, allow_unicode=True), texts[test_name])
-        else:
-            from tools.validate_site import validate_live
-            runtime_profile, live = test_profile, validate_live(test_profile)
-        st.session_state["onb_test_result"] = {"fp": current, "das": test_name, "live": live,
-                                               "profile": runtime_profile, "temporary": temporary}
-        if live is not None and live.ok:
-            tested = set(st.session_state.get("onb_tested_das") or ()) if \
-                st.session_state.get("onb_tested") == current else set()
-            st.session_state["onb_tested"] = current
-            st.session_state["onb_tested_das"] = sorted(tested | {test_name})
-    result = st.session_state.get("onb_test_result")
-    if result and result.get("fp") == current and result.get("das") == test_name:
-        live, runtime_profile = result.get("live"), result.get("profile")
-        if runtime_profile is not None and live is not None:
-            show_readings(runtime_profile, live, temporary=result.get("temporary", False))
-        elif live is not None:
-            for e in live.errors:
-                st.error(e)
-        if live is not None and live.ok:
-            st.success(f"Communication test passed for {test_name}: values decoded with timestamps and "
-                       "status flags.")
-    if st.session_state.get("onb_tested") == current:
-        st.caption("Communication tested for: " + ", ".join(st.session_state.get("onb_tested_das") or []))
+        chosen = names if run_all else [test_name]
+        with st.spinner("Testing " + ", ".join(chosen)
+                        + (" against temporary simulators (up to about 1 minute)..." if temporary else "...")):
+            found = communication_test(draft_cfg, chosen, temporary)
+        stored = st.session_state.get("onb_test_results") or {}
+        if stored.get("fp") != current:
+            stored = {"fp": current, "results": {}}
+        for name, (live, runtime_profile) in found.items():
+            stored["results"][name] = {"live": live, "profile": runtime_profile, "temporary": temporary}
+        st.session_state["onb_test_results"] = stored
+    stored = st.session_state.get("onb_test_results") or {}
+    results = stored.get("results") if stored.get("fp") == current else {}
+    if results:
+        st.dataframe(pd.DataFrame([
+            {"DAS": n, "Against": "temporary simulator" if r["temporary"] else "real DAS",
+             "Result": "passed" if r["live"] is not None and r["live"].ok else "failed",
+             "Errors": "; ".join((r["live"].errors if r["live"] is not None else [])[:3])}
+            for n, r in results.items()]), hide_index=True, use_container_width=True)
+        shown = results.get(test_name)
+        if shown:
+            live, runtime_profile = shown["live"], shown["profile"]
+            if runtime_profile is not None and live is not None:
+                show_readings(runtime_profile, live, temporary=shown["temporary"])
+            elif live is not None:
+                for e in live.errors:
+                    st.error(e)
+            if live is not None and live.ok:
+                st.success(f"Communication test passed for {test_name}: values decoded with timestamps and "
+                           "status flags.")
+        untested = [n for n in names if n not in results]
+        if untested:
+            st.caption("Not tested yet: " + ", ".join(untested))
 
     final = validate_all(draft, cat, report, required_attributes(cat, draft, _as_of(draft), _statuses(draft)),
                          missing_builtin_attributes(cat, draft, _as_of(draft), _statuses(draft)), assignments,
                          None)
     final_errors = [i for i in final if i.severity == "error"]
 
-    st.markdown("**3. Activate** (stored in the database; YAML written for viewing only)")
+    st.markdown("**3. Activate** (stored in the database)")
     exists = _site_in_database(site["site_id"])
     points = {m["monitoring_point_id"] for m in draft["mappings"]}
     params = {(m["monitoring_point_id"], m["parameter"]) for m in draft["mappings"]}
@@ -831,6 +843,7 @@ def step8_activate(draft: dict, cat, report, assignments, issues_no_review) -> N
     if exists:
         st.caption(f"Site {site['site_id']} already exists. Activating makes a new configuration version "
                    "(the old one is kept as history).")
+        _show_changes(site_id, profiles, onboarding)
     else:
         st.caption(f"Saves {len(params)} parameter(s) on {len(points)} monitoring point(s) and "
                    f"{len(profiles)} DAS to the database.")
@@ -867,7 +880,7 @@ def step8_activate(draft: dict, cat, report, assignments, issues_no_review) -> N
                     st.caption(f":red[{e}]")
             else:
                 st.session_state[_k("act_result")] = _activate(
-                    draft, cat, report, assignments, exports, profiles, file_name, final, start_sim)
+                    draft, cat, report, assignments, exports, profiles, final, start_sim)
                 st.rerun()
 
     result = st.session_state.get(_k("act_result"))
@@ -877,21 +890,104 @@ def step8_activate(draft: dict, cat, report, assignments, issues_no_review) -> N
                      "Nothing was changed; the draft is kept. Check the database and press Activate again.")
         else:
             lines = [f"Activated: {result['site']} configuration v{result['version_no']} — {result['params']} "
-                     f"parameter(s) on {result['points']} monitoring point(s), {result['das']} DAS.",
-                     "Next: start the collector from page 3. Collector & Simulator."]
+                     f"parameter(s) on {result['points']} monitoring point(s), {result['das']} DAS."]
             if result.get("sim_ports"):
                 lines.insert(1, "Simulator started: " + ", ".join(f"{d} on port {p}"
                                                                   for d, p in result["sim_ports"].items()))
             st.success("  \n".join(lines))
-            if result.get("view_error"):
-                st.caption(f"View files not written: {result['view_error']}")
             for d, msg in (result.get("sim_errors") or {}).items():
                 st.warning(f"Simulator for {d} not started: {msg}")
+            _collector_panel(result["site"], result["version_no"])
+
+
+def _show_changes(site_id: str, profiles: list, onboarding: dict) -> None:
+    """What activating this draft changes against the active database version."""
+    from storage.site_config import SiteNotReady, config_changes, load_site_config
+    try:
+        old = load_site_config(site_id, use_cache=False)
+    except SiteNotReady:
+        st.caption("The active version holds no run-time setup yet (listed as setup incomplete): "
+                   "this activation completes it.")
+        return
+    except Exception as exc:
+        st.caption(f"Cannot compare with the active version: {exc}")
+        return
+    changes = config_changes(old, profiles, onboarding)
+    with st.expander(f"What changes from v{old.version_no}: "
+                     + (f"{len(changes)} change(s)" if changes else "no change to DAS, channels or limits"),
+                     expanded=bool(changes)):
+        if not changes:
+            st.write("DAS units, channels, registers and limits are the same as the active version "
+                     "(names, company or review details may differ).")
+        for line in changes:
+            st.markdown(f"- {line}")
+
+
+def _collector_panel(site_id: str, version_no: int) -> None:
+    """After activation: the collector of each DAS (running ones reload by themselves)."""
+    from gateway.settings import Settings
+    from storage.site_config import load_site_config
+    from tools.process_control import das_collector_status, start_das_collector
+    try:
+        cfg = load_site_config(site_id, use_cache=False)
+    except Exception as exc:
+        st.caption(f"Collector status not available: {exc}")
+        return
+    running = [d for d in cfg.device_names if das_collector_status(cfg, d)["running"]]
+    stopped = [d for d in cfg.device_names if d not in running]
+    if running:
+        st.info(f"Collector running for {', '.join(running)}: it loads configuration v{version_no} by itself "
+                "within about 60 s (no restart needed).")
+    if stopped:
+        if st.button(f"Start collector{'s' if len(stopped) > 1 else ''} ({', '.join(stopped)})", type="primary",
+                     key=_k("start_collectors")):
+            dsn = Settings().db_dsn
+            for d in stopped:
+                start_das_collector(cfg, d, dsn)
+            st.rerun()
+    else:
+        st.caption("Every DAS has a collector running.")
+    st.caption("Collectors keep running in the background; see and stop them on page 3. Collector & Simulator.")
+
+
+DAS_KIND_SHORT = {"das_averages": "1-min + 15-min averages", "instant": "live values (we average)",
+                  "period_15m": "15-min values", "period_1h": "1-hour values"}
+
+
+def das_rows(profiles: list, devices: list) -> list:
+    """Step 8 table: one row per DAS."""
+    rows = []
+    for p in profiles:
+        d = find(devices, "device_id", p.device) or {}
+        c = p.connection
+        kind = (f"{p.period_minutes}-min values" if p.das_type == "period_n"
+                else DAS_KIND_SHORT.get(p.das_type, p.das_type))
+        rows.append({"DAS": p.device, "Name": d.get("name") or "", "Sends": kind,
+                     "Address": (f"{c.host}:{c.port}" if c.type == "tcp" else f"{c.serial_port} {c.baudrate}")
+                                + f" unit {c.unit_id}",
+                     "Poll every": f"{p.polling.interval_s:g} s", "Channels": len(p.channels),
+                     "Stations": ", ".join(dict.fromkeys(ch.station_id for ch in p.channels)),
+                     "DAS kind": "simulated" if d.get("simulated") else "real"})
+    return rows
+
+
+def communication_test(cfg, names: list, temporary: bool) -> dict:
+    """{DAS: (LiveCheck, profile)}: read-only, against the real DAS units or one temporary
+    simulator each (all started together, so testing every DAS takes about 1 minute)."""
+    if temporary:
+        from tools.onboarding_ui import check_with_temp_simulators
+        return check_with_temp_simulators(cfg, names)
+    from tools.validate_site import validate_live
+    out = {}
+    for n in names:
+        profile = cfg.device(n)
+        out[n] = (validate_live(profile), profile)
+    return out
 
 
 def view_site_dict(exports: list) -> dict:
-    """The site as one YAML for viewing. One DAS: exactly the site file it always was.
-    Several: `devices:` and a `device:` on every channel (view only; never read back)."""
+    """The site as one YAML to view or download (Step 8). One DAS: the site file layout it always
+    had. Several: `devices:` and a `device:` on every channel. Never written or read by the project."""
     if len(exports) == 1:
         return exports[0][2]
     first = copy.deepcopy(exports[0][2])
@@ -926,29 +1022,16 @@ def _site_in_database(site_id: str) -> bool:
         return False
 
 
-def _write_view_files(file_name: str, exports: list) -> Path:
-    """config/sites/<site>/site.yaml + one file per DAS, for reading only (nothing loads them)."""
-    folder = ROOT / "config" / "sites" / file_name
-    folder.mkdir(parents=True, exist_ok=True)
-    note = "# View only: the database is the master for this site; this file is never read.\n"
-    (folder / "site.yaml").write_text(
-        note + yaml.safe_dump(view_site_dict(exports), sort_keys=False, allow_unicode=True), encoding="utf-8")
-    for name, device_dict, _, _ in exports:
-        (folder / f"{name}.yaml").write_text(
-            note + yaml.safe_dump(device_dict, sort_keys=False, allow_unicode=True), encoding="utf-8")
-    return folder / "site.yaml"
-
-
-def _activate(draft, cat, report, assignments, exports, profiles, file_name, issues, start_sim) -> dict:
-    """Store in the database (the master), then write the view files, save the draft and start
-    the simulators. Nothing is activated when the database cannot be updated."""
+def _activate(draft, cat, report, assignments, exports, profiles, issues, start_sim) -> dict:
+    """Store in the database (the master), then save the draft and start the simulators.
+    Nothing is activated when the database cannot be updated. No site file is written."""
     now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     trial = copy.deepcopy(draft)
     trial["assignments"] = assignments
     trial["status"] = "activated"
     trial["review"].update(approved=True, approved_at=now)
     trial["review"]["reviewer"] = (trial["review"].get("reviewer") or "").strip() or "onboarding user"
-    result = {"site": draft["site"].get("site_id") or file_name, "das": len(profiles),
+    result = {"site": draft["site"]["site_id"], "das": len(profiles),
               "params": len({(m["monitoring_point_id"], m["parameter"]) for m in draft["mappings"]}),
               "points": len({m["monitoring_point_id"] for m in draft["mappings"]})}
     onboarding = exports[0][2].get("onboarding") or {}
@@ -959,11 +1042,7 @@ def _activate(draft, cat, report, assignments, exports, profiles, file_name, iss
     draft.clear()
     draft.update(trial)
     result["version_no"] = stored["config_version"]["version_no"]
-    try:
-        saved = _write_view_files(file_name, exports)
-        draft["activated_files"] = {"site": str(saved.relative_to(ROOT)), "view_only": True}
-    except OSError as exc:
-        result["view_error"] = str(exc)
+    draft.pop("activated_files", None)          # older drafts: files are no longer written
     draft["db_pending"] = False
     draft.setdefault("history", []).append({"at": now, "event": "activated",
                                             "note": f"by {draft['review'].get('reviewer')}; "

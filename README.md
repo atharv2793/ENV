@@ -32,7 +32,7 @@ Everything that differs between factories is configuration:
 | `config/data_rules.yaml` | Universal data rules (any country): status flags, 75 % thresholds, 15-min block, grace | Rarely (same for every site) |
 | `config/devices/` | How to read one DAS model: addresses, datatypes, word order, status codes | A new DAS model |
 | PostgreSQL (`config_versions`) | One customer: every DAS, connection, channel-to-station mapping, labels, limits (the master; written by onboarding) | Every new factory |
-| `config/sites/` | A copy of each activated site, **for viewing only**: nothing reads it | Written on activation |
+| `config/sites/` | Older sites' YAML, read only by the one-time import (`tools.import_sites`) | Not any more (no file is written) |
 
 No Python changes are needed for a standard DAS.
 
@@ -181,9 +181,18 @@ The database is the master configuration. Activating a site in onboarding stores
 configuration version (`config_versions`) holding the run-time setup of **every DAS** of
 the factory, and points `sites.active_config_version_id` at it. The collector, simulator,
 live monitor, dashboard, reports and limits all load the site from there
-(`storage/site_config.py`). `config/sites/<site>/` is written at the same time **for
-viewing only** (each file starts with `# View only`); nothing reads it, and deleting it
-changes nothing.
+(`storage/site_config.py`). No site file is written: onboarding Step 8 shows each DAS's
+setup as YAML, with a **Download** button when a file is wanted (it is never saved into the
+project).
+
+Onboarding Step 8 works on the whole factory:
+- a table of every DAS (what it sends, address, poll interval, channels, real or simulated);
+- a read-only communication test of one DAS or **Test every DAS**, against the real DAS or
+  temporary simulators built from the draft (about 1 minute however many DAS);
+- for a site already in the database, **What changes** against the active version (DAS,
+  channels, registers, limits) before you update it;
+- after activation, **Start collectors** for every DAS that has none (running collectors pick
+  up the new version by themselves within about 60 s).
 
 - **Any number of DAS per factory.** Onboarding Step 7 has **Add another DAS**; a further
   simulated DAS gets the next port (5020, 5021 ...). DAS units of different kinds can be

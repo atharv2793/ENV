@@ -35,7 +35,6 @@ def new_draft() -> dict:
             "site_id": "", "name": "", "address": "", "city": "", "district": "",
             "geographic_state": "",
             "timezone": "Asia/Kolkata", "standard": "india_cpcb", "identifiers": {}, "consents": [],
-            "file_name": "", "factory_folder": True,
         },
         "industry": {
             "industry_code": "", "industry_name": "", "plant_category": "", "production_capacity": None,

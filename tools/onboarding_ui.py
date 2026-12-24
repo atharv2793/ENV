@@ -1,5 +1,5 @@
 """Factory onboarding UI: the rule-driven guided wizard (tools/onboarding_wizard.py) plus
-shared helpers (validation, read-only connection test, file writing).
+shared helpers (read-only connection test with temporary simulators, live readings).
 
 Compliance limits are never entered here; they come from the regulatory catalogue.
 
@@ -29,10 +29,8 @@ if str(ROOT) not in sys.path:
 
 import pandas as pd
 import streamlit as st
-import yaml
 
 from common import device_profile as dp
-from common.device_profile import load_site_profile
 from tools.validate_site import LiveCheck, main_period, main_value, validate_live
 
 SITES_DIR = dp.SITES_DIR
@@ -141,80 +139,81 @@ def report_periods_text(profile) -> str:
     return text
 
 
-def _check_with_temp_general_simulator(site_text: str, device_text: str) -> tuple:
-    """Start a temporary General simulator from the form configs, test Modbus, then stop it.
+def check_with_temp_simulators(cfg, devices: list) -> dict:
+    """Start one temporary General simulator per DAS (built in memory from the configuration,
+    as the real simulator is), test each over Modbus read-only, then stop them.
 
-    Prints/returns (LiveCheck, runtime_profile_or_None). Takes up to ~1 minute because the
-    unchanged DAS engine publishes its first 1-minute values just after a minute boundary.
+    cfg is a storage.site_config.SiteConfig (the database's, or the draft's not yet stored).
+    Returns {device: (LiveCheck, runtime_profile_or_None)}. Takes up to about 1 minute
+    however many DAS are tested: the DAS engine publishes its first 1-minute values just
+    after a minute boundary, and all simulators wait for the same one.
     """
+    from common.device_profile import profile_from_raw
     from tools.build_site_sim import find_free_port, write_site_sim
 
     runtime_root = ROOT / ".runtime"
     runtime_root.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix="onb_sim_", dir=str(runtime_root)))
-    proc = None
+    results, running = {}, {}           # running: device -> (proc, port, built, log_path)
     try:
-        site_obj = yaml.safe_load(site_text) or {}
-        device_name = str((site_obj.get("site") or {}).get("device") or "device")
-        (tmp / "site.yaml").write_text(site_text, encoding="utf-8")
-        (tmp / f"{device_name}.yaml").write_text(device_text, encoding="utf-8")
-        port = find_free_port(5400, 5600)
-        sim = write_site_sim(tmp / "site.yaml", port=port, out_dir=tmp / "sim")
-
-        # Faster polling only inside this temporary test config (DAS logic unchanged).
-        plant_path = Path(sim["plant_config"])
-        plant_raw = yaml.safe_load(plant_path.read_text(encoding="utf-8")) or {}
-        plant_raw.setdefault("simulation", {})["poll_seconds"] = 1
-        plant_path.write_text(yaml.safe_dump(plant_raw, sort_keys=False, allow_unicode=True),
-                              encoding="utf-8")
-
-        log_path = tmp / "sim.log"
-        log_file = open(log_path, "w", encoding="utf-8")
-        kwargs: dict = {"cwd": str(ROOT), "stdout": log_file, "stderr": subprocess.STDOUT}
-        if os.name == "nt":
-            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
-        proc = subprocess.Popen(
-            [sys.executable, "-m", "das_simulator.run_site",
-             "--config-dir", sim["config_dir"], "--port", str(port)],
-            **kwargs,
-        )
-        log_file.close()
+        used = set()
+        for device in devices:
+            try:
+                port = find_free_port(5400, 5600)
+                while port in used:
+                    port = find_free_port(port + 1, 5600)
+                used.add(port)
+                sim = write_site_sim(cfg, port=port, out_dir=tmp / device, device=device, poll_seconds=1)
+                log_path = tmp / f"{device}.log"
+                with open(log_path, "w", encoding="utf-8") as log_file:
+                    kwargs: dict = {"cwd": str(ROOT), "stdout": log_file, "stderr": subprocess.STDOUT}
+                    if os.name == "nt":
+                        kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+                    proc = subprocess.Popen([sys.executable, "-m", "das_simulator.run_site",
+                                             "--config-dir", sim["config_dir"], "--port", str(port)], **kwargs)
+                running[device] = (proc, port, sim["built"], log_path)
+            except Exception as exc:
+                results[device] = (LiveCheck(False, [f"temporary simulator for {device} not built: {exc}"]), None)
 
         deadline = time.time() + 15
-        ready = False
-        while time.time() < deadline:
-            if proc.poll() is not None:
-                break
-            with socket.socket() as s:
-                s.settimeout(0.3)
-                if s.connect_ex(("127.0.0.1", int(port))) == 0:
-                    if proc.poll() is not None:
-                        break
-                    ready = True
-                    break
+        waiting = dict(running)
+        while waiting and time.time() < deadline:
+            for device, (proc, port, _, _) in list(waiting.items()):
+                if proc.poll() is not None:
+                    waiting.pop(device)
+                    continue
+                with socket.socket() as s:
+                    s.settimeout(0.3)
+                    if s.connect_ex(("127.0.0.1", int(port))) == 0:
+                        waiting.pop(device)
             time.sleep(0.2)
-        if not ready:
-            tail = ""
-            try:
-                tail = "\n".join(
-                    log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-10:])
-            except Exception:
-                pass
-            return LiveCheck(False, [f"temporary General simulator did not start: {tail or 'port not open'}"]), None
+        for device, (proc, port, _, log_path) in list(running.items()):
+            if proc.poll() is not None or device in waiting:
+                tail = ""
+                try:
+                    tail = "\n".join(log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-10:])
+                except Exception:
+                    pass
+                results[device] = (LiveCheck(False, [f"temporary simulator for {device} did not start: "
+                                                     f"{tail or 'port not open'}"]), None)
+                running.pop(device)
+        if not running:
+            return results
 
         # The DAS engine publishes the first 1-minute value just after the next minute boundary.
         now = datetime.now()
         next_boundary = now.replace(second=0, microsecond=0) + timedelta(minutes=1)
-        wait_s = max(0.0, (next_boundary - now).total_seconds()) + 3.0
-        time.sleep(wait_s)
+        time.sleep(max(0.0, (next_boundary - now).total_seconds()) + 3.0)
 
-        profile = load_site_profile(sim["site_path"])
-        live = validate_live(profile, fresh_simulator=True)
-        return live, profile
-    except Exception as exc:
-        return LiveCheck(False, [f"temporary General simulator test failed: {exc}"]), None
+        for device, (_, _, built, _) in running.items():
+            try:
+                profile = profile_from_raw(built["site"], built["device"], built["device_name"])
+                results[device] = (validate_live(profile, fresh_simulator=True), profile)
+            except Exception as exc:
+                results[device] = (LiveCheck(False, [f"temporary simulator test of {device} failed: {exc}"]), None)
+        return results
     finally:
-        if proc is not None:
+        for proc, _, _, _ in running.values():
             try:
                 proc.terminate()
                 proc.wait(timeout=5)

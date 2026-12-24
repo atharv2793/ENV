@@ -275,6 +275,84 @@ class SimulatorAndOnboardingTest(unittest.TestCase):
         self.assertEqual([c["device"] for c in view["channels"]], ["DAS1", "DAS2"])
         self.assertEqual(one["site"]["device"], "DAS1")           # inputs untouched
 
+    def test_activation_writes_no_site_file(self):
+        from tools import onboarding_wizard as w
+        site_id = "zz_test_no_files_written"
+        draft = {"site": {"site_id": site_id}, "mappings": [], "devices": [], "status": "draft",
+                 "review": {}, "history": [], "activated_files": {"site": "old"}}
+        exports = [("DAS1", {}, {"onboarding": {}}, [])]
+        stored = {"config_version": {"version_no": 1}}
+        with mock.patch.object(w, "_persist", return_value=stored), \
+                mock.patch.object(w, "save_draft") as save, \
+                mock.patch("pathlib.Path.write_text", side_effect=AssertionError("file written")), \
+                mock.patch("pathlib.Path.mkdir", side_effect=AssertionError("folder made")):
+            result = w._activate(draft, None, None, [], exports, [_base()], [], False)
+        self.assertEqual(result["version_no"], 1)
+        self.assertNotIn("activated_files", draft)
+        save.assert_called_once()
+        self.assertFalse((ROOT / "config" / "sites" / site_id).exists())
+
+    def test_config_changes(self):
+        d1, d2 = _two_das()
+        limits = {"site_limits": [{"monitoring_point_id": "STACK_1", "parameter": "PM", "max": 150, "unit": "mg/Nm3"},
+                                  {"monitoring_point_id": "STACK_2", "parameter": "PM", "max": 150, "unit": "mg/Nm3"}]}
+        old = sc.config_from_runtime(d1.site_id, "n", 1, 3, sc.runtime_section([d1, d2], limits))
+        self.assertEqual(sc.config_changes(old, [d1, d2], limits), [])
+        ch = d2.channels[0]
+        moved = d1.channels[0]
+        new1 = replace(d1, channels=d1.channels[1:])
+        new2 = replace(d2, connection=replace(d2.connection, port=5022),
+                       channels=(replace(ch, minute=replace(ch.minute, address=ch.minute.address + 10)),)
+                       + d2.channels[1:] + (moved,))
+        new3 = replace(d1, device="DAS3", connection=replace(d1.connection, port=5030), channels=())
+        new_limits = {"site_limits": [{"monitoring_point_id": "STACK_1", "parameter": "PM", "max": 100,
+                                       "unit": "mg/Nm3"}]}
+        text = "\n".join(sc.config_changes(old, [new1, new2, new3], new_limits))
+        self.assertIn("DAS DAS3 added", text)
+        self.assertIn("DAS DAS2 connection: port 5021 -> 5022", text)
+        self.assertIn(f"{moved.station_id} {moved.parameter} moved from DAS DAS1 to DAS DAS2", text)
+        self.assertIn(f"{ch.station_id} {ch.parameter} registers changed (minute)", text)
+        self.assertIn("Limit STACK_1 PM changed: max 150 mg/Nm3 -> max 100 mg/Nm3", text)
+        self.assertIn("Limit STACK_2 PM removed", text)
+        text = "\n".join(sc.config_changes(old, [d1], limits))
+        self.assertIn("DAS DAS2 removed", text)
+        self.assertIn("removed (was on DAS DAS2)", text)
+
+    def test_das_rows_and_real_das_test(self):
+        from tools import onboarding_wizard as w
+        d1, d2 = _two_das()
+        rows = w.das_rows([d1, d2], [{"device_id": "DAS1", "name": "Stacks", "simulated": True}])
+        self.assertEqual([r["DAS"] for r in rows], ["DAS1", "DAS2"])
+        self.assertEqual(rows[0]["Name"], "Stacks")
+        self.assertEqual(rows[0]["DAS kind"], "simulated")
+        self.assertEqual(rows[1]["DAS kind"], "real")
+        self.assertIn(":5021 unit", rows[1]["Address"])
+        self.assertEqual(rows[1]["Sends"], "live values (we average)")
+        cfg = sc.SiteConfig(d1.site_id, "n", 0, 0, (d1, d2))
+        with mock.patch("tools.validate_site.validate_live", side_effect=lambda p: p.device) as live:
+            out = w.communication_test(cfg, ["DAS1", "DAS2"], temporary=False)
+        self.assertEqual(live.call_count, 2)
+        self.assertEqual(out["DAS2"], ("DAS2", d2))
+
+    def test_collector_of_a_das(self):
+        from tools import process_control as pc
+        d1, d2 = _two_das()
+        two = sc.SiteConfig(d1.site_id, "n", 1, 1, (d1, d2))
+        one = sc.SiteConfig(d1.site_id, "n", 1, 1, (d1,))
+        self.assertIsNone(pc.das_collector_device(one, "DAS1"))
+        self.assertEqual(pc.das_collector_device(two, "DAS2"), "DAS2")
+        running = set()
+        with mock.patch.object(pc, "collector_status",
+                               side_effect=lambda s, d=None: {"running": pc.collector_key(s, d) in running}), \
+                mock.patch.object(pc, "start_collector") as start:
+            # a collector started when the site had one DAS still reads DAS1
+            running.add(pc.collector_key(d1.site_id))
+            self.assertTrue(pc.das_collector_status(two, "DAS1")["running"])
+            self.assertFalse(pc.das_collector_status(two, "DAS2")["running"])
+            self.assertFalse(pc.start_das_collector(two, "DAS1", "dsn"))       # not started twice
+            self.assertTrue(pc.start_das_collector(two, "DAS2", "dsn"))
+            start.assert_called_once_with(d1.site_id, "dsn", "DAS2")
+
     def test_draft_from_database(self):
         from onboarding import drafts
         p = _base()
