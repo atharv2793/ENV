@@ -79,6 +79,16 @@ attributes:
     - Sea
     - Public Sewer
 
+  # ---- used by TEXTILE rules (G.S.R. 978(E), 10.10.2016, note 7) ----
+  intake_water_tds:
+    label: "TDS of the intake (fresh) water"
+    unit: "mg/L"
+    scope: site
+    data_type: number
+    min: 0
+    max: 100000
+    help: "Total dissolved solids of the water the factory takes in. Above 1100 mg/L the treated-effluent TDS limit is intake + 1000, at most 3100 mg/L."
+
   # ---- used by THERMAL_POWER rules (EP Rules Schedule I, S.No. 25) ----
   unit_installation_date:
     label: "Unit installation date"

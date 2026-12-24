@@ -4,8 +4,9 @@ Regulatory data names an implementation by id and supplies typed constants and
 inputs; it never contains a formula string that is executed. Adding a formula means
 adding a reviewed function here and registering it with an id and version.
 
-No catalogue rule uses a calculation at present (the stack-height rule was removed: the
-platform checks measured emission values only). Example rule data (illustrative):
+Used by: TEXTILE-TDS (intake_increment_cap_v1, G.S.R. 978(E) note 7). The stack-height
+rule was removed: the platform checks measured emission values only. Example rule data
+(illustrative):
 
     calculation:
       implementation: power_law_v1
@@ -80,6 +81,20 @@ def _fixed_minimum(inputs: dict, constants: dict) -> float:
     return constants["value"]
 
 
+def _intake_increment_cap(inputs: dict, constants: dict) -> float:
+    """y = base when x <= threshold, otherwise x + increment, never above cap.
+
+    Textile TDS (G.S.R. 978(E), note 7): 2100 mg/l, or intake TDS + 1000 mg/l when the
+    intake is above 1100 mg/l, at most 3100 mg/l.
+    """
+    (x,) = inputs.values()
+    if x < 0:
+        raise ValueError("input must not be negative")
+    if x <= constants["threshold"]:
+        return constants["base"]
+    return min(x + constants["increment"], constants["cap"])
+
+
 REGISTRY: dict[str, Implementation] = {
     "power_law_v1": Implementation(
         id="power_law_v1", version="1",
@@ -90,6 +105,11 @@ REGISTRY: dict[str, Implementation] = {
         id="fixed_minimum_v1", version="1",
         description="fixed minimum requirement",
         input_keys=(), constant_keys=("value",), optional_constants=(), func=_fixed_minimum),
+    "intake_increment_cap_v1": Implementation(
+        id="intake_increment_cap_v1", version="1",
+        description="base when x <= threshold, else x + increment, at most cap (single input)",
+        input_keys=("x",), constant_keys=("base", "threshold", "increment", "cap"),
+        optional_constants=(), func=_intake_increment_cap),
 }
 
 

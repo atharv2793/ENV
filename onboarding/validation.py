@@ -1,8 +1,12 @@
 """Validation of an onboarding draft, grouped by wizard step.
 
 Severity:
-    error    blocks activation
+    error    blocks activation (only for real mistakes)
     warning  allowed, but shown to the reviewer
+    info     for information (e.g. an "Other" answer the catalogue does not know)
+
+Missing catalogue knowledge (a plant category or answer that is not listed) is never an
+error: the catalogue only suggests; the limits entered in Step 6 decide the results.
 """
 from __future__ import annotations
 
@@ -15,7 +19,8 @@ from onboarding import site_limits as sl
 from onboarding.device_mapping import DB_LIMITS
 from onboarding.legacy_config import (DAS_TYPE_LABELS, _word_order, das_options, default_options,
                                       parse_status_map, required_addresses)
-from onboarding.models import ADDRESS_SOURCES, ID_RE, MEDIA, POINT_TYPES
+from onboarding.models import (ADDRESS_SOURCES, ID_RE, MEDIA, OTHER_CHOICE, OTHER_NAME_MAX, POINT_TYPES,
+                               other_key)
 from regulatory.conditions import to_date, to_number
 from regulatory.fields import OPTIONAL_FIELDS, industry_fields
 from regulatory.rule_matcher import ApplicabilityReport
@@ -101,10 +106,23 @@ def validate_step2(draft: dict, catalogue) -> list[Issue]:
         return out
     fields = industry_fields(catalogue, code)
     cats = [p["code"] for p in catalogue.plant_categories(code)] if "plant_category" in fields else []
-    if cats and _blank(ind.get("plant_category")):
-        out.append(Issue(2, "warning", "Plant category is empty: rules scoped by plant category stay unresolved"))
-    elif ind.get("plant_category") and cats and ind["plant_category"] not in cats:
-        out.append(Issue(2, "error", f"Plant category '{ind['plant_category']}' is not defined for {code}"))
+    pc = ind.get("plant_category")
+    if pc == OTHER_CHOICE:
+        name = (ind.get("plant_category_other") or "").strip()
+        if not name:
+            out.append(Issue(2, "error", "Plant category is 'Other': type its name (e.g. Dairy)"))
+        elif len(name) > OTHER_NAME_MAX:
+            out.append(Issue(2, "error", f"Plant category name: at most {OTHER_NAME_MAX} characters"))
+        elif cats:
+            out.append(Issue(2, "info", f"Plant category '{name}' is not in the catalogue: library limits "
+                                        "that depend on the category are not suggested; enter them in Step 6 "
+                                        "from the factory's consent"))
+    elif cats and _blank(pc):
+        out.append(Issue(2, "warning", "Plant category is empty: choose one, or 'Other' and type it "
+                                       "(library limits that depend on it are not suggested until then)"))
+    elif pc and cats and pc not in cats:
+        out.append(Issue(2, "warning", f"Plant category '{pc}' is no longer in the catalogue for {code}: "
+                                       "choose one again, or 'Other'"))
     if "production_capacity" in fields:
         try:
             cap = to_number(ind.get("production_capacity"))
@@ -199,6 +217,15 @@ def validate_step5(requests: list[dict], draft: dict, missing_builtin: list[dict
             out.append(Issue(5, "warning", f"{r['entity_label']}: '{d['label']}' is not provided "
                                            f"(needed by {', '.join(r['rules'])})"))
             continue
+        if value == OTHER_CHOICE or (isinstance(value, list) and OTHER_CHOICE in value):
+            typed = attribute_value(draft, r["scope"], r["entity_id"], other_key(r["attribute"]))
+            if _blank(typed):
+                out.append(Issue(5, "warning", f"{r['entity_label']}: '{d['label']}' is 'Other': type what it is"))
+            else:
+                out.append(Issue(5, "info", f"{r['entity_label']}: '{d['label']}' = {typed} (not in the "
+                                            f"catalogue): {', '.join(r['rules'])} not suggested if they need "
+                                            "a listed answer"))
+            continue
         try:
             if d["data_type"] == "number":
                 v = to_number(value)
@@ -226,10 +253,12 @@ def attribute_value(draft: dict, scope: str, entity_id: str, key: str):
 
 
 def validate_step6(draft: dict, report: ApplicabilityReport, catalogue=None) -> list[Issue]:
-    """The site's limits: complete, with a source, physically possible, one per point + parameter."""
+    """The site's limits: complete, physically possible, one per point + parameter."""
     if catalogue is None or draft.get("site_limits") is None:
         return []
-    return [Issue(6, sev, msg) for sev, msg in sl.issues(draft, catalogue)]
+    out = [Issue(6, sev, msg) for sev, msg in sl.issues(draft, catalogue)]
+    out += [Issue(6, sev, msg) for sev, msg in sl.cross_check(draft, report)]
+    return out
 
 
 def validate_step7(draft: dict, catalogue, assignments: list[dict]) -> list[Issue]:

@@ -7,7 +7,7 @@ Eight steps; the draft is plain JSON in st.session_state["onb_draft"] and can be
 to config/onboarding/<site_id>.json at any time:
 
     1 Company & factory      2 Industry & plant       3 Processes
-    4 Monitoring points      5 Applicability info     6 Limits (with their source)
+    4 Monitoring points      5 Applicability info     6 Limits
     7 Devices & mappings     8 Test & activate
 
 All logic lives in the pure `regulatory` and `onboarding` packages; this module only
@@ -40,8 +40,8 @@ from common.periods import DAS_PERIOD_CHOICES, period_label
 from common.standards import list_standards, load_standard
 from onboarding.legacy_config import (DAS_TYPE_LABELS, DEFAULT_STATUS_MAP, TS_FORMAT_LABELS,
                                       VALID_WORD_ORDERS)
-from onboarding.models import (ADDRESS_SOURCES, MEDIA, MONITORING_METHODS, POINT_TYPES,
-                               blank_device, find, new_draft, normalize_draft, suggest_from_industry)
+from onboarding.models import (ADDRESS_SOURCES, MEDIA, MONITORING_METHODS, OTHER_CHOICE, OTHER_NAME_MAX, POINT_TYPES,
+                               blank_device, find, new_draft, normalize_draft, other_key, suggest_from_industry)
 from onboarding.validation import STEP_NAMES, attribute_value, validate_all
 from regulatory.catalogue import load_catalogue, option_labels, option_values
 from regulatory.fields import industry_fields
@@ -279,21 +279,39 @@ def step2_industry(draft: dict, cat) -> None:
     current = ind.get("industry_code") or ""
     ind["industry_code"] = c1.selectbox("Industry", options, index=options.index(current) if current in options else 0,
                                         format_func=fmt, key=_k("industry"))
-    if ind["industry_code"] == sl.CUSTOM_INDUSTRY:
+    custom = ind["industry_code"] == sl.CUSTOM_INDUSTRY
+    if custom:
         ind["industry_name"] = c2.text_input("Industry name", ind.get("industry_name") or "",
-                                             key=_k("industry_name"), help="e.g. Waste incinerator")
-        st.caption("Limits for this factory are entered in Step 6 from its permit or consent.")
-        return
-    ind["industry_name"] = ""
-    fields = industry_fields(cat, ind["industry_code"])
+                                             key=_k("industry_name"), help="e.g. Waste incinerator, Dairy")
+        st.caption("Not in the standards library: nothing is suggested. Enter this factory's limits in Step 6 "
+                   "from its consent; everything else (points, channels, reports) works as for any industry.")
+        ind["plant_category"], ind["plant_category_other"] = "", ""
+        fields = {"production_capacity", "plant_commissioning_date"}      # for the record only
+    else:
+        ind["industry_name"] = ""
+        fields = industry_fields(cat, ind["industry_code"])
     pcs = cat.plant_categories(ind["industry_code"]) if "plant_category" in fields else []
-    pc_codes = [""] + [p["code"] for p in pcs]
+    pc_codes = [""] + [p["code"] for p in pcs] + [OTHER_CHOICE]
     pc_names = {p["code"]: p["name"] for p in pcs}
+    pc_names[OTHER_CHOICE] = "Other (not in the list)"
     if pcs:
         cur = ind.get("plant_category") or ""
+        if cur and cur not in pc_codes:          # no longer in the catalogue: keep it visible
+            pc_codes.insert(1, cur)
+            pc_names[cur] = f"{cur} (no longer in the catalogue)"
         ind["plant_category"] = c2.selectbox(
             "Plant category / subcategory", pc_codes, index=pc_codes.index(cur) if cur in pc_codes else 0,
-            format_func=lambda c: pc_names.get(c, "(not specified)"), key=_k("plant_cat"))
+            format_func=lambda c: pc_names.get(c, "(not specified)"), key=_k("plant_cat"),
+            help="Only helps: it decides which library limits are suggested in Step 6. Results always "
+                 "use the limits entered in Step 6.")
+        if ind["plant_category"] == OTHER_CHOICE:
+            ind["plant_category_other"] = c2.text_input(
+                "Plant category name", ind.get("plant_category_other") or "", max_chars=OTHER_NAME_MAX,
+                key=_k("plant_cat_other"), help="e.g. Dairy, Malt, Edible oil").strip()
+            c2.caption("Not in the catalogue: library limits that depend on the category are not "
+                       "suggested. Enter this factory's limits in Step 6 from its consent.")
+        else:
+            ind["plant_category_other"] = ""
 
     # Only the plant details this industry's rules use are asked (regulatory.fields).
     c1, c2, c3 = st.columns(3)
@@ -313,6 +331,8 @@ def step2_industry(draft: dict, cat) -> None:
         picked = c3.date_input("Plant commissioning date", value=cd, min_value=date(1900, 1, 1),
                                max_value=date(2100, 12, 31), key=_k("commissioned"), format="YYYY-MM-DD")
         ind["commissioning_date"] = picked.isoformat() if picked else None
+    if custom:
+        return
     if ind["industry_code"] and not fields & {"plant_category", "production_capacity", "plant_commissioning_date"}:
         st.info("No plant details (category, capacity, commissioning date) are needed: none of this "
                 "industry's rules depend on them.")
@@ -389,8 +409,8 @@ def _attribute_widget(definition: dict, value, key: str):
     help_text = definition.get("help") or None
     dt = definition["data_type"]
     if dt in ("category", "multi_category") and definition.get("options"):
-        values = option_values(definition)
-        labels = option_labels(definition)
+        values = option_values(definition) + [OTHER_CHOICE]
+        labels = {**option_labels(definition), OTHER_CHOICE: "Other (not in the list)"}
         if dt == "multi_category":
             cur = [v for v in (value or []) if v in values]
             return st.multiselect(label, values, default=cur, format_func=lambda v: labels.get(v, v),
@@ -461,6 +481,17 @@ def step5_applicability(draft: dict, cat, as_of: date, statuses) -> None:
                 value = attribute_value(draft, scope, entity_id, r["attribute"])
                 new = _attribute_widget(r["definition"], value, _k(f"attr_{scope}_{entity_id}_{r['attribute']}"))
                 _set_attribute(draft, scope, entity_id, r["attribute"], new)
+                okey = other_key(r["attribute"])
+                if new == OTHER_CHOICE or (isinstance(new, list) and OTHER_CHOICE in new):
+                    typed = st.text_input(f"{r['definition']['label']}: what is it?",
+                                          attribute_value(draft, scope, entity_id, okey) or "",
+                                          max_chars=OTHER_NAME_MAX,
+                                          key=_k(f"attr_{scope}_{entity_id}_{okey}")).strip()
+                    _set_attribute(draft, scope, entity_id, okey, typed or None)
+                    st.caption("Not in the catalogue: library limits that need one of the listed answers "
+                               "are not suggested. Enter them in Step 6 from the factory's consent.")
+                else:
+                    _set_attribute(draft, scope, entity_id, okey, None)
 
 
 MEDIUM_WORD = {"AIR": "Air", "EFFLUENT": "Water"}
@@ -495,12 +526,11 @@ def _library_panel(draft: dict, cat, report) -> None:
                 c2.caption(f"Library limit depends on {asked}: answer it in Step 5")
                 continue
             for o in x["options"]:
-                label = f"{sl.limit_text(o)}  ·  {o['source']}"
+                label = sl.limit_text(o)
                 if have:
                     c2.caption(f"{label}  ·  " + ("added" if have[0].get("rule_code") == o["rule_code"]
                                                    else "a limit is already entered"))
-                elif c2.button(f"Use {sl.limit_text(o)} ({o['rule_code']})", key=_k(f"lib_{where}_{o['rule_code']}"),
-                               help=o["source"]):
+                elif c2.button(f"Use {sl.limit_text(o)} ({o['rule_code']})", key=_k(f"lib_{where}_{o['rule_code']}")):
                     sl.add_row(draft, o)
                     _reset_editor("site_limits")
                     st.rerun()
@@ -528,9 +558,12 @@ def _new_parameter_form(draft: dict, cat) -> None:
 
 
 def step6_limits(draft: dict, cat, report) -> None:
-    st.caption("One row per monitoring point and parameter: the limit this factory must meet. Untick "
-               "**monitor** for a parameter this factory does not monitor: its limit is kept, but it gets no "
-               "channel in Step 7 and is left out of reports.")
+    if (draft["industry"].get("plant_category") == OTHER_CHOICE
+            or draft["industry"].get("industry_code") == sl.CUSTOM_INDUSTRY):
+        what = (draft["industry"].get("plant_category_other") or draft["industry"].get("industry_name")
+                or "this factory")
+        st.info(f"**{what}** is not in the standards library: limits that depend on it are not suggested. "
+                "Enter them below from the factory's consent (Consent to Operate).")
     _library_panel(draft, cat, report)
     _new_parameter_form(draft, cat)
     mp_ids = [m["monitoring_point_id"] for m in draft["monitoring_points"] if m.get("monitoring_point_id")]
@@ -549,7 +582,7 @@ def step6_limits(draft: dict, cat, report) -> None:
         "max": st.column_config.NumberColumn("max", help="for max / range"),
         "unit": st.column_config.TextColumn("unit", help="blank = the parameter's usual unit"),
         "averaging": None,      # kept for library rows, not asked
-        "source": None,
+        "source": None,         # stored (library rows keep their table reference), not shown
         "rule_code": None,
         "version_no": None,
     })
@@ -571,6 +604,9 @@ def step6_limits(draft: dict, cat, report) -> None:
         st.markdown(f"**{len(on)} monitored**" + (f" ({off} not monitored)" if off else "") + ": " + "  ·  ".join(
             f"{r['monitoring_point_id']} {sl.parameter_name(cat, draft, r['parameter'])} {sl.limit_text(r)}"
             for r in on))
+        # Entered limits that differ from a library suggestion: shown, never changed.
+        for sev, msg in sl.cross_check(draft, report):
+            (st.warning if sev == "warning" else st.caption)(msg)
 
 
 def step7_devices(draft: dict, cat, assignments) -> None:

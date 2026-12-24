@@ -31,3 +31,11 @@ process_categories:
     media: [AIR]
     point_types: [stack]
     industries: [THERMAL_POWER]
+  # ---- Battery manufacturing (EP Rules Schedule I, S.No. 81) ----
+  BATTERY_GRID_CASTING: {name: "Grid casting (lead acid battery)", media: [AIR], point_types: [stack], industries: [BATTERY]}
+  BATTERY_OXIDE_MFG:    {name: "Oxide manufacturing (lead acid battery)", media: [AIR], point_types: [stack], industries: [BATTERY]}
+  BATTERY_PASTE_MIXING: {name: "Paste mixing (lead acid battery)", media: [AIR], point_types: [stack], industries: [BATTERY]}
+  BATTERY_ASSEMBLING:   {name: "Assembling (lead acid battery)", media: [AIR], point_types: [stack], industries: [BATTERY]}
+  BATTERY_PVC_SECTION:  {name: "PVC section (lead acid battery)", media: [AIR], point_types: [stack], industries: [BATTERY]}
+  DRY_CELL_PROCESS:     {name: "Dry cell process emissions (hood + stack)", media: [AIR], point_types: [stack], industries: [BATTERY]}
+  LEAD_SMELTING:        {name: "Lead smelting furnace (secondary lead smelter)", media: [AIR], point_types: [stack], industries: [BATTERY]}

@@ -1,0 +1,128 @@
+# Textile industry - treated effluent.
+# Source: G.S.R. 978(E), 10.10.2016, amending the Environment (Protection) Rules, 1986,
+# Schedule I: S.No. 6 substituted ("Textile Industry"); S.No. 7 and S.No. 92 omitted.
+# status: draft until each row is checked against the official text.
+#
+# One set of standards for all units: integrated textile units, cotton / woollen / carpet /
+# polyester units, units with printing / dyeing / bleaching, and garment units. So the rules
+# do not depend on a plant category.
+#
+# Encoded: pH, suspended solids, BOD, oil and grease, COD and TDS (the parameters an online
+# monitoring system measures). Left out by the owner's decision, because they are tested in the
+# lab and not by OCEMS: colour, total chromium, sulphide, total phenolic compounds, SAR (land
+# disposal) and ammoniacal nitrogen.
+#
+# Notes of the notification not encoded (they set no number the online data can check):
+#   note 1 - the SPCB / PCC may set stricter limits in the consent (enter them in Step 6),
+#   note 3 - units sending effluent to a CETP follow the CETP inlet norms (S.No. 55),
+#   note 4 - zero liquid discharge where the SPCB requires it,
+#   notes 5, 6 - information and record keeping.
+# Note 2 - TDS does not apply to discharge into the sea (condition on receiving_environment).
+# Note 7 - TDS 2100 mg/l; if the intake water TDS is above 1100 mg/l, the limit is intake TDS
+#          + 1000 mg/l, at most 3100 mg/l (calculation intake_increment_cap_v1).
+#
+# Concentrations are mg/l except pH. BOD is BOD (3 days at 27 C).
+
+rules:
+  - rule_code: TEXTILE-PH
+    title: "Textile industry - treated effluent - pH"
+    rule_type: discharge_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [TEXTILE], process_categories: [ETP], media: [EFFLUENT], point_types: [outlet]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "G.S.R. 978(E), 10.10.2016, E(P) Rules 1986 Sch. I S.No. 6 (Textile Industry): pH 6.5-8.5"
+        effective_from: null
+        conditions: {all: []}
+        requirements:
+          - {parameter: pH, kind: range, min: 6.5, max: 8.5, unit: pH}
+
+  - rule_code: TEXTILE-TSS
+    title: "Textile industry - treated effluent - Suspended solids"
+    rule_type: discharge_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [TEXTILE], process_categories: [ETP], media: [EFFLUENT], point_types: [outlet]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "G.S.R. 978(E), 10.10.2016, E(P) Rules 1986 Sch. I S.No. 6 (Textile Industry): Suspended solids 100 mg/l"
+        effective_from: null
+        conditions: {all: []}
+        requirements:
+          - {parameter: TSS, kind: limit, operator: LTE, value: 100, unit: mg/L}
+
+  - rule_code: TEXTILE-BOD
+    title: "Textile industry - treated effluent - BOD (3 days at 27 C)"
+    rule_type: discharge_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [TEXTILE], process_categories: [ETP], media: [EFFLUENT], point_types: [outlet]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "G.S.R. 978(E), 10.10.2016, E(P) Rules 1986 Sch. I S.No. 6 (Textile Industry): BOD3 at 27 C 30 mg/l"
+        effective_from: null
+        conditions: {all: []}
+        requirements:
+          - {parameter: BOD, kind: limit, operator: LTE, value: 30, unit: mg/L}
+
+  - rule_code: TEXTILE-OIL-GREASE
+    title: "Textile industry - treated effluent - Oil and grease"
+    rule_type: discharge_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [TEXTILE], process_categories: [ETP], media: [EFFLUENT], point_types: [outlet]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "G.S.R. 978(E), 10.10.2016, E(P) Rules 1986 Sch. I S.No. 6 (Textile Industry): Oil and grease 10 mg/l"
+        effective_from: null
+        conditions: {all: []}
+        requirements:
+          - {parameter: OIL_GREASE, kind: limit, operator: LTE, value: 10, unit: mg/L}
+
+  - rule_code: TEXTILE-COD
+    title: "Textile industry - treated effluent - COD"
+    rule_type: discharge_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [TEXTILE], process_categories: [ETP], media: [EFFLUENT], point_types: [outlet]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "G.S.R. 978(E), 10.10.2016, E(P) Rules 1986 Sch. I S.No. 6 (Textile Industry): COD 250 mg/l"
+        effective_from: null
+        conditions: {all: []}
+        requirements:
+          - {parameter: COD, kind: limit, operator: LTE, value: 250, unit: mg/L}
+
+  - rule_code: TEXTILE-TDS
+    title: "Textile industry - treated effluent - Total dissolved solids"
+    rule_type: discharge_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [TEXTILE], process_categories: [ETP], media: [EFFLUENT], point_types: [outlet]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "G.S.R. 978(E), 10.10.2016, E(P) Rules 1986 Sch. I S.No. 6 (Textile Industry): TDS 2100 mg/l, notes 2 and 7"
+        effective_from: null
+        conditions:
+          all:
+            - {attribute: receiving_environment, op: NOT_IN, values: [Sea],
+               source_ref: "Note 2: the TDS limit does not apply to discharge into the sea"}
+        requirements:
+          - parameter: TDS
+            kind: calculated
+            operator: LTE
+            unit: mg/L
+            calculation:
+              implementation: intake_increment_cap_v1
+              inputs:
+                - {key: intake_tds, attribute: intake_water_tds, unit: mg/L}
+              constants: {base: 2100, threshold: 1100, increment: 1000, cap: 3100}
+              output_unit: mg/L
+              formula_text: "2100 mg/l; if intake water TDS is above 1100 mg/l: intake TDS + 1000 mg/l, at most 3100 mg/l (note 7)"

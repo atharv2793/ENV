@@ -1,0 +1,452 @@
+{
+  "schema_version": 1,
+  "status": "activated",
+  "company": {
+    "company_id": "xyz",
+    "name": "xyz",
+    "identifiers": {}
+  },
+  "site": {
+    "site_id": "xyz",
+    "name": "xyz",
+    "address": "xyz",
+    "city": "xyz",
+    "district": "xyz",
+    "geographic_state": "Maharashtra",
+    "timezone": "Asia/Kolkata",
+    "standard": "india_cpcb",
+    "identifiers": {},
+    "consents": []
+  },
+  "industry": {
+    "industry_code": "BATTERY",
+    "industry_name": "",
+    "plant_category": "DRY_CELL",
+    "plant_category_other": "",
+    "production_capacity": null,
+    "production_capacity_unit": "",
+    "commissioning_date": null,
+    "operating_notes": ""
+  },
+  "site_attributes": {},
+  "process_units": [
+    {
+      "process_unit_id": "EFFLUENT_TREATMENT_PLANT",
+      "name": "Effluent treatment plant",
+      "process_category": "ETP",
+      "attributes": {},
+      "capacity": null,
+      "capacity_unit": ""
+    },
+    {
+      "process_unit_id": "Stack",
+      "name": "stack",
+      "process_category": "BOILER",
+      "attributes": {},
+      "capacity": null,
+      "capacity_unit": null
+    }
+  ],
+  "monitoring_points": [
+    {
+      "monitoring_point_id": "FINAL_TREATED_EFFLUENT_OUTLET",
+      "name": "Final treated effluent outlet",
+      "medium": "EFFLUENT",
+      "point_type": "outlet",
+      "process_unit_id": "EFFLUENT_TREATMENT_PLANT",
+      "location": "a",
+      "monitoring_method": "OCEMS",
+      "attributes": {},
+      "discharge_destination": ""
+    },
+    {
+      "monitoring_point_id": "stack_1",
+      "name": "stack_1",
+      "medium": "AIR",
+      "point_type": "stack",
+      "process_unit_id": "Stack",
+      "location": "b",
+      "monitoring_method": "CEMS",
+      "attributes": {},
+      "discharge_destination": null
+    }
+  ],
+  "evaluation": {
+    "as_of": "2026-12-24",
+    "include_statuses": null
+  },
+  "decisions": {},
+  "not_monitored": {},
+  "limit_choice": {},
+  "confirmed_limits": {},
+  "limit_changes": {},
+  "assignments": [
+    {
+      "assignment_id": "FINAL_TREATED_EFFLUENT_OUTLET|BATT-DC-TSS|v1|R1",
+      "site_id": "xyz",
+      "monitoring_point_id": "FINAL_TREATED_EFFLUENT_OUTLET",
+      "process_unit_id": "EFFLUENT_TREATMENT_PLANT",
+      "parameter": "TSS",
+      "rule_code": "BATT-DC-TSS",
+      "rule_title": "Battery manufacturing - Dry cell - effluent - Total suspended solids",
+      "version_no": 1,
+      "verification_status": "draft",
+      "authority_level": "central_statutory",
+      "jurisdiction": "IN",
+      "requirement": {
+        "requirement_id": "R1",
+        "parameter": "TSS",
+        "kind": "limit",
+        "operator": "LTE",
+        "value": 100,
+        "min": null,
+        "max": null,
+        "min_inclusive": true,
+        "max_inclusive": true,
+        "unit": "mg/L",
+        "averaging_period": null,
+        "reference_conditions": {},
+        "monitoring_method": null,
+        "calculation": null,
+        "notes": "",
+        "parameter_name": "Total Suspended Solids",
+        "parameter_kind": "measured",
+        "calculation_result": null,
+        "resolved": true,
+        "missing_inputs": [],
+        "requirement_type": "fixed limit",
+        "limit_text": "≤ 100 mg/L"
+      },
+      "condition_text": "always applies",
+      "matched_conditions": [
+        {
+          "attribute": "industry",
+          "op": "IN",
+          "expected": "[BATTERY]",
+          "actual": "BATTERY",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: industries"
+        },
+        {
+          "attribute": "plant_category",
+          "op": "IN",
+          "expected": "[DRY_CELL]",
+          "actual": "DRY_CELL",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: plant_categories"
+        },
+        {
+          "attribute": "process_category",
+          "op": "IN",
+          "expected": "[ETP]",
+          "actual": "ETP",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: process_categories"
+        },
+        {
+          "attribute": "medium",
+          "op": "IN",
+          "expected": "[EFFLUENT]",
+          "actual": "EFFLUENT",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: media"
+        },
+        {
+          "attribute": "point_type",
+          "op": "IN",
+          "expected": "[outlet]",
+          "actual": "outlet",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: point_types"
+        }
+      ],
+      "references": {
+        "clause_ref": null,
+        "table_ref": "E(P) Rules 1986, Sch. I, S.No. 81 (Battery manufacturing industry, inserted by G.S.R. 7(E), 22.12.1998), (ii) Dry cell, effluent standards: Total suspended solids 100 mg/l",
+        "page_ref": null,
+        "publication_date": null,
+        "reviewed_by": null,
+        "reviewed_at": null
+      },
+      "effective_from": null,
+      "effective_to": null,
+      "confirmed_by": "onboarding user",
+      "confirmed_at": "2026-12-24T10:15:18+00:00",
+      "acknowledged_unverified": false,
+      "note": "",
+      "candidate_fingerprint": "8db059dcc5af438e",
+      "catalogue_fingerprint": "58f962c5c0220f23ff339f2c1cfd4e10483394e7ce2b264db99f6f446af22e87",
+      "evaluated_as_of": "2026-12-24"
+    },
+    {
+      "assignment_id": "FINAL_TREATED_EFFLUENT_OUTLET|BATT-DC-PH|v1|R1",
+      "site_id": "xyz",
+      "monitoring_point_id": "FINAL_TREATED_EFFLUENT_OUTLET",
+      "process_unit_id": "EFFLUENT_TREATMENT_PLANT",
+      "parameter": "pH",
+      "rule_code": "BATT-DC-PH",
+      "rule_title": "Battery manufacturing - Dry cell - effluent - pH",
+      "version_no": 1,
+      "verification_status": "draft",
+      "authority_level": "central_statutory",
+      "jurisdiction": "IN",
+      "requirement": {
+        "requirement_id": "R1",
+        "parameter": "pH",
+        "kind": "range",
+        "operator": null,
+        "value": null,
+        "min": 6.5,
+        "max": 8.5,
+        "min_inclusive": true,
+        "max_inclusive": true,
+        "unit": "pH",
+        "averaging_period": null,
+        "reference_conditions": {},
+        "monitoring_method": null,
+        "calculation": null,
+        "notes": "",
+        "parameter_name": "pH",
+        "parameter_kind": "measured",
+        "calculation_result": null,
+        "resolved": true,
+        "missing_inputs": [],
+        "requirement_type": "fixed range",
+        "limit_text": "[6.5 – 8.5] pH"
+      },
+      "condition_text": "always applies",
+      "matched_conditions": [
+        {
+          "attribute": "industry",
+          "op": "IN",
+          "expected": "[BATTERY]",
+          "actual": "BATTERY",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: industries"
+        },
+        {
+          "attribute": "plant_category",
+          "op": "IN",
+          "expected": "[DRY_CELL]",
+          "actual": "DRY_CELL",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: plant_categories"
+        },
+        {
+          "attribute": "process_category",
+          "op": "IN",
+          "expected": "[ETP]",
+          "actual": "ETP",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: process_categories"
+        },
+        {
+          "attribute": "medium",
+          "op": "IN",
+          "expected": "[EFFLUENT]",
+          "actual": "EFFLUENT",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: media"
+        },
+        {
+          "attribute": "point_type",
+          "op": "IN",
+          "expected": "[outlet]",
+          "actual": "outlet",
+          "result": "TRUE",
+          "reason": "",
+          "source_ref": "rule scope: point_types"
+        }
+      ],
+      "references": {
+        "clause_ref": null,
+        "table_ref": "E(P) Rules 1986, Sch. I, S.No. 81 (Battery manufacturing industry, inserted by G.S.R. 7(E), 22.12.1998), (ii) Dry cell, effluent standards: pH 6.5-8.5",
+        "page_ref": null,
+        "publication_date": null,
+        "reviewed_by": null,
+        "reviewed_at": null
+      },
+      "effective_from": null,
+      "effective_to": null,
+      "confirmed_by": "onboarding user",
+      "confirmed_at": "2026-12-24T10:15:18+00:00",
+      "acknowledged_unverified": false,
+      "note": "",
+      "candidate_fingerprint": "201366d15c9806de",
+      "catalogue_fingerprint": "58f962c5c0220f23ff339f2c1cfd4e10483394e7ce2b264db99f6f446af22e87",
+      "evaluated_as_of": "2026-12-24"
+    }
+  ],
+  "site_limits": [
+    {
+      "monitoring_point_id": "FINAL_TREATED_EFFLUENT_OUTLET",
+      "parameter": "TSS",
+      "limit_type": "max",
+      "min": null,
+      "max": 100.0,
+      "unit": "mg/L",
+      "averaging": "",
+      "source": "E(P) Rules 1986, Sch. I, S.No. 81 (Battery manufacturing industry, inserted by G.S.R. 7(E), 22.12.1998), (ii) Dry cell, effluent standards: Total suspended solids 100 mg/l",
+      "rule_code": "BATT-DC-TSS",
+      "version_no": 1,
+      "monitored": true
+    },
+    {
+      "monitoring_point_id": "FINAL_TREATED_EFFLUENT_OUTLET",
+      "parameter": "pH",
+      "limit_type": "range",
+      "min": 6.5,
+      "max": 8.5,
+      "unit": "pH",
+      "averaging": "",
+      "source": "E(P) Rules 1986, Sch. I, S.No. 81 (Battery manufacturing industry, inserted by G.S.R. 7(E), 22.12.1998), (ii) Dry cell, effluent standards: pH 6.5-8.5",
+      "rule_code": "BATT-DC-PH",
+      "version_no": 1,
+      "monitored": true
+    },
+    {
+      "monitoring_point_id": "stack_1",
+      "parameter": "PM",
+      "limit_type": "max",
+      "min": null,
+      "max": 200.0,
+      "unit": "mg/Nm3",
+      "averaging": "",
+      "source": "",
+      "rule_code": "",
+      "version_no": null,
+      "monitored": true
+    }
+  ],
+  "custom_parameters": [],
+  "devices": [
+    {
+      "device_id": "DAS",
+      "name": "Factory DAS",
+      "model": "",
+      "simulated": true,
+      "protocol": "tcp",
+      "host": "127.0.0.1",
+      "port": 5020,
+      "serial_port": "COM1",
+      "baudrate": 9600,
+      "parity": "N",
+      "stopbits": 1,
+      "unit_id": 1,
+      "timeout_s": 3.0,
+      "register": "holding",
+      "address_base": 0,
+      "interval_s": 10.0,
+      "retries": 3,
+      "backoff_s": 1.0,
+      "das_type": "das_averages",
+      "period_minutes": "",
+      "status_type": "code",
+      "status_bits": "",
+      "ts_format": "unix"
+    }
+  ],
+  "channels": [
+    {
+      "device_id": "DAS",
+      "channel_id": "FINAL_TREATED_EFFLUENT_OUTLET_TSS",
+      "minute_addr": 0,
+      "minute_status_addr": 2,
+      "minute_ts_addr": 3,
+      "block_addr": 5,
+      "block_status_addr": 7,
+      "block_ts_addr": 8,
+      "datatype": "float32",
+      "word_order": "ABCD",
+      "status_map": "0:U,1:C,2:M,3:F,4:Z,5:D",
+      "scale": 1.0,
+      "offset": 0.0,
+      "address_source": "synthetic_simulator"
+    },
+    {
+      "device_id": "DAS",
+      "channel_id": "FINAL_TREATED_EFFLUENT_OUTLET_PH",
+      "minute_addr": 10,
+      "minute_status_addr": 12,
+      "minute_ts_addr": 13,
+      "block_addr": 15,
+      "block_status_addr": 17,
+      "block_ts_addr": 18,
+      "datatype": "float32",
+      "word_order": "ABCD",
+      "status_map": "0:U,1:C,2:M,3:F,4:Z,5:D",
+      "scale": 1.0,
+      "offset": 0.0,
+      "address_source": "synthetic_simulator"
+    },
+    {
+      "device_id": "DAS",
+      "channel_id": "STACK_1_PM",
+      "minute_addr": 20,
+      "minute_status_addr": 22,
+      "minute_ts_addr": 23,
+      "block_addr": 25,
+      "block_status_addr": 27,
+      "block_ts_addr": 28,
+      "datatype": "float32",
+      "word_order": "ABCD",
+      "status_map": "0:U,1:C,2:M,3:F,4:Z,5:D",
+      "scale": 1.0,
+      "offset": 0.0,
+      "address_source": "synthetic_simulator"
+    }
+  ],
+  "mappings": [
+    {
+      "device_id": "DAS",
+      "channel_id": "FINAL_TREATED_EFFLUENT_OUTLET_TSS",
+      "monitoring_point_id": "FINAL_TREATED_EFFLUENT_OUTLET",
+      "parameter": "TSS",
+      "unit": "mg/L"
+    },
+    {
+      "device_id": "DAS",
+      "channel_id": "FINAL_TREATED_EFFLUENT_OUTLET_PH",
+      "monitoring_point_id": "FINAL_TREATED_EFFLUENT_OUTLET",
+      "parameter": "pH",
+      "unit": "pH"
+    },
+    {
+      "device_id": "DAS",
+      "channel_id": "STACK_1_PM",
+      "monitoring_point_id": "stack_1",
+      "parameter": "PM",
+      "unit": "mg/Nm3"
+    }
+  ],
+  "review": {
+    "reviewer": "onboarding user",
+    "role": "",
+    "approved": true,
+    "approved_at": "2026-12-24T10:15:18+00:00",
+    "notes": ""
+  },
+  "history": [
+    {
+      "at": "2026-12-24T10:15:18+00:00",
+      "event": "database",
+      "note": "configuration version 1, 2 assignment(s)"
+    },
+    {
+      "at": "2026-12-24T10:15:18+00:00",
+      "event": "activated",
+      "note": "by onboarding user; 3 limit(s); 1 DAS; configuration v1"
+    }
+  ],
+  "db_pending": false,
+  "saved_at": "2026-12-24T10:15:18+00:00"
+}

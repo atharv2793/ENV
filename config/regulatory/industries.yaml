@@ -71,3 +71,34 @@ industries:
         name: "Effluent treatment plant"
         points:
           - {name: "Final treated effluent outlet", medium: EFFLUENT, point_type: outlet}
+
+  TEXTILE:
+    name: "Textile Industry"
+    # E(P) Rules 1986, Sch. I, S.No. 6, as substituted by G.S.R. 978(E), 10.10.2016: one set of
+    # treated-effluent standards for all integrated textile units, cotton / woollen / carpet /
+    # polyester units, units with printing / dyeing / bleaching, and garment units, so no plant
+    # category is needed (the rules do not depend on it).
+    plant_categories: []
+    process_categories: [ETP]
+    templates:
+      - process_category: ETP
+        name: "Effluent treatment plant"
+        points:
+          - {name: "Final treated effluent outlet", medium: EFFLUENT, point_type: outlet}
+
+  BATTERY:
+    name: "Battery Manufacturing Industry"
+    # E(P) Rules 1986, Sch. I, S.No. 81 (inserted by G.S.R. 7(E), 22.12.1998).
+    plant_categories:
+      - {code: LEAD_ACID, name: "Lead acid battery manufacturing"}
+      - {code: DRY_CELL, name: "Dry cell manufacturing"}
+      - {code: SECONDARY_LEAD_SMELTER, name: "Secondary lead smelter"}
+    process_categories: [BATTERY_GRID_CASTING, BATTERY_OXIDE_MFG, BATTERY_PASTE_MIXING,
+                         BATTERY_ASSEMBLING, BATTERY_PVC_SECTION, DRY_CELL_PROCESS,
+                         LEAD_SMELTING, ETP, BOILER, DG_SET]
+    # Suggestions only (Step 3): remove what the factory does not have.
+    templates:
+      - process_category: ETP
+        name: "Effluent treatment plant"
+        points:
+          - {name: "Final treated effluent outlet", medium: EFFLUENT, point_type: outlet}

@@ -35,6 +35,24 @@ vegetables, bakery, confectioneries; selected by plant category and production c
 MT/day) are in `rules/rules_food_processing.yaml` with status `draft`. The "disposal via
 septic tank" bands set no numeric limit and are not encoded.
 
+TEXTILE effluent limits (G.S.R. 978(E), 10.10.2016: E(P) Rules 1986 Sch. I S.No. 6
+substituted, S.No. 7 and 92 omitted) are in `rules/rules_textile.yaml` with status `draft`:
+pH, suspended solids, BOD, oil & grease, COD and TDS at the final treated effluent outlet,
+the same for every textile unit (no plant category). The lab-tested parameters (colour, total
+chromium, sulphide, phenolic compounds, SAR, ammoniacal nitrogen) are left out by the owner's
+decision, because OCEMS does not measure them. TDS does not apply to discharge into the sea
+(note 2, Step 5 *receiving environment*) and is worked out from the intake water TDS (note 7,
+Step 5 *TDS of the intake water*): 2100 mg/l, or intake + 1000 above 1100 mg/l, at most 3100.
+
+BATTERY limits (E(P) Rules 1986 Sch. I S.No. 81, G.S.R. 7(E), 22.12.1998) are in
+`rules/rules_battery.yaml` with status `draft`, by plant category: LEAD_ACID (PM 25 mg/Nm3 at
+grid casting, oxide manufacturing, paste mixing and assembling stacks, 150 at the PVC section;
+effluent pH 6.5-8.5, suspended solids 50), DRY_CELL (PM 50; effluent pH, TSS 100) and
+SECONDARY_LEAD_SMELTER (PM 50; no effluent standard in the notification). Each emission source
+is its own process category (`BATTERY_*`, `DRY_CELL_PROCESS`, `LEAD_SMELTING`). Lead,
+manganese, mercury and zinc are lab tests and are left out by the owner's decision; the 30 m
+minimum stack height is not assessed.
+
 Coal / lignite THERMAL_POWER limits (EP Rules Sch. I S.No. 25: PM, SO2, NOx, Hg by unit
 installation date and MW, SO2 applicability by location category A/B/C, retirement
 exemptions) are in `rules/rules_thermal_power.yaml` with status `draft`. Each generating unit
@@ -59,8 +77,10 @@ never implied.
 ## Calculations
 
 Formula requirements name an approved implementation in `regulatory/calculations.py`
-(`power_law_v1`, `fixed_minimum_v1`) and supply typed constants and inputs. Formula strings
-are documentation only and are never executed. No rule uses a formula at present.
+(`power_law_v1`, `fixed_minimum_v1`, `intake_increment_cap_v1`) and supply typed constants
+and inputs. Formula strings are documentation only and are never executed. Used by
+TEXTILE-TDS (`intake_increment_cap_v1`); Step 6 suggests the worked-out value as a plain
+limit, so reports compare against a number, never a formula.
 
 Stack height is not part of the platform: it checks measured emission values against
 limits, and a chimney's physical height (a consent / construction matter) is never asked,

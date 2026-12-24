@@ -1,0 +1,362 @@
+{
+  "schema_version": 1,
+  "status": "draft",
+  "company": {
+    "company_id": "ZZ_DAIRY",
+    "name": "ZZ Test Dairy Ltd (test)",
+    "identifiers": {}
+  },
+  "site": {
+    "site_id": "zz_dairy_other",
+    "name": "ZZ test dairy plant - Other category (delete me)",
+    "address": "Test address",
+    "city": "Pune",
+    "district": "Pune",
+    "geographic_state": "Maharashtra",
+    "timezone": "Asia/Kolkata",
+    "standard": "india_cpcb",
+    "identifiers": {},
+    "consents": []
+  },
+  "industry": {
+    "industry_code": "FOOD_FRUIT_PROCESSING",
+    "industry_name": "",
+    "plant_category": "OTHER",
+    "plant_category_other": "Dairy (milk processing)",
+    "production_capacity": 50.0,
+    "production_capacity_unit": "KL/day",
+    "commissioning_date": null,
+    "operating_notes": ""
+  },
+  "site_attributes": {},
+  "process_units": [
+    {
+      "process_unit_id": "ETP",
+      "name": "Effluent treatment plant",
+      "process_category": "ETP",
+      "attributes": {},
+      "capacity": null,
+      "capacity_unit": ""
+    },
+    {
+      "process_unit_id": "BOILER1",
+      "name": "Boiler 1 (5 TPH, briquette)",
+      "process_category": "BOILER",
+      "attributes": {},
+      "capacity": null,
+      "capacity_unit": ""
+    }
+  ],
+  "monitoring_points": [
+    {
+      "monitoring_point_id": "ETP_OUTLET",
+      "name": "Final treated effluent outlet",
+      "medium": "EFFLUENT",
+      "point_type": "outlet",
+      "process_unit_id": "ETP",
+      "location": "",
+      "monitoring_method": "OCEMS",
+      "attributes": {},
+      "discharge_destination": ""
+    },
+    {
+      "monitoring_point_id": "BOILER1_STACK",
+      "name": "Boiler 1 stack",
+      "medium": "AIR",
+      "point_type": "stack",
+      "process_unit_id": "BOILER1",
+      "location": "",
+      "monitoring_method": "OCEMS",
+      "attributes": {},
+      "discharge_destination": ""
+    }
+  ],
+  "evaluation": {
+    "as_of": null,
+    "include_statuses": null
+  },
+  "decisions": {},
+  "not_monitored": {},
+  "limit_choice": {},
+  "confirmed_limits": {},
+  "limit_changes": {},
+  "assignments": [],
+  "site_limits": [
+    {
+      "monitoring_point_id": "ETP_OUTLET",
+      "parameter": "pH",
+      "limit_type": "range",
+      "min": 6.5,
+      "max": 8.5,
+      "unit": "pH",
+      "averaging": "",
+      "source": "CTO MPCB/TEST/2026/001 (test consent, not real)",
+      "rule_code": "",
+      "version_no": null,
+      "monitored": true
+    },
+    {
+      "monitoring_point_id": "ETP_OUTLET",
+      "parameter": "BOD",
+      "limit_type": "max",
+      "min": null,
+      "max": 30.0,
+      "unit": "mg/L",
+      "averaging": "",
+      "source": "CTO MPCB/TEST/2026/001 (test consent, not real)",
+      "rule_code": "",
+      "version_no": null,
+      "monitored": true
+    },
+    {
+      "monitoring_point_id": "ETP_OUTLET",
+      "parameter": "COD",
+      "limit_type": "max",
+      "min": null,
+      "max": 250.0,
+      "unit": "mg/L",
+      "averaging": "",
+      "source": "CTO MPCB/TEST/2026/001 (test consent, not real)",
+      "rule_code": "",
+      "version_no": null,
+      "monitored": true
+    },
+    {
+      "monitoring_point_id": "ETP_OUTLET",
+      "parameter": "TSS",
+      "limit_type": "max",
+      "min": null,
+      "max": 100.0,
+      "unit": "mg/L",
+      "averaging": "",
+      "source": "CTO MPCB/TEST/2026/001 (test consent, not real)",
+      "rule_code": "",
+      "version_no": null,
+      "monitored": true
+    },
+    {
+      "monitoring_point_id": "ETP_OUTLET",
+      "parameter": "OIL_GREASE",
+      "limit_type": "max",
+      "min": null,
+      "max": 10.0,
+      "unit": "mg/L",
+      "averaging": "",
+      "source": "CTO MPCB/TEST/2026/001 (test consent, not real)",
+      "rule_code": "",
+      "version_no": null,
+      "monitored": true
+    },
+    {
+      "monitoring_point_id": "BOILER1_STACK",
+      "parameter": "PM",
+      "limit_type": "max",
+      "min": null,
+      "max": 150.0,
+      "unit": "mg/Nm3",
+      "averaging": "",
+      "source": "CTO MPCB/TEST/2026/001 (test consent, not real)",
+      "rule_code": "",
+      "version_no": null,
+      "monitored": true
+    }
+  ],
+  "custom_parameters": [],
+  "devices": [
+    {
+      "device_id": "DAS1",
+      "name": "ETP DAS (simulated)",
+      "model": "",
+      "simulated": true,
+      "protocol": "tcp",
+      "host": "127.0.0.1",
+      "port": 5020,
+      "serial_port": "COM1",
+      "baudrate": 9600,
+      "parity": "N",
+      "stopbits": 1,
+      "unit_id": 1,
+      "timeout_s": 3.0,
+      "register": "holding",
+      "address_base": 0,
+      "interval_s": 10.0,
+      "retries": 3,
+      "backoff_s": 1.0,
+      "das_type": "das_averages",
+      "status_type": "code",
+      "status_bits": "",
+      "ts_format": "unix",
+      "period_minutes": ""
+    },
+    {
+      "device_id": "DAS2",
+      "name": "Boiler stack DAS (simulated)",
+      "model": "",
+      "simulated": true,
+      "protocol": "tcp",
+      "host": "127.0.0.1",
+      "port": 5021,
+      "serial_port": "COM1",
+      "baudrate": 9600,
+      "parity": "N",
+      "stopbits": 1,
+      "unit_id": 1,
+      "timeout_s": 3.0,
+      "register": "holding",
+      "address_base": 0,
+      "interval_s": 10.0,
+      "retries": 3,
+      "backoff_s": 1.0,
+      "das_type": "das_averages",
+      "status_type": "code",
+      "status_bits": "",
+      "ts_format": "unix",
+      "period_minutes": ""
+    }
+  ],
+  "channels": [
+    {
+      "device_id": "DAS1",
+      "channel_id": "ETP_OUTLET_pH",
+      "minute_addr": 0,
+      "minute_status_addr": 2,
+      "minute_ts_addr": 3,
+      "block_addr": 5,
+      "block_status_addr": 7,
+      "block_ts_addr": 8,
+      "datatype": "float32",
+      "word_order": "ABCD",
+      "status_map": "0:U,1:C,2:M,3:F,4:Z,5:D",
+      "address_source": "synthetic_simulator"
+    },
+    {
+      "device_id": "DAS1",
+      "channel_id": "ETP_OUTLET_BOD",
+      "minute_addr": 10,
+      "minute_status_addr": 12,
+      "minute_ts_addr": 13,
+      "block_addr": 15,
+      "block_status_addr": 17,
+      "block_ts_addr": 18,
+      "datatype": "float32",
+      "word_order": "ABCD",
+      "status_map": "0:U,1:C,2:M,3:F,4:Z,5:D",
+      "address_source": "synthetic_simulator"
+    },
+    {
+      "device_id": "DAS1",
+      "channel_id": "ETP_OUTLET_COD",
+      "minute_addr": 20,
+      "minute_status_addr": 22,
+      "minute_ts_addr": 23,
+      "block_addr": 25,
+      "block_status_addr": 27,
+      "block_ts_addr": 28,
+      "datatype": "float32",
+      "word_order": "ABCD",
+      "status_map": "0:U,1:C,2:M,3:F,4:Z,5:D",
+      "address_source": "synthetic_simulator"
+    },
+    {
+      "device_id": "DAS1",
+      "channel_id": "ETP_OUTLET_TSS",
+      "minute_addr": 30,
+      "minute_status_addr": 32,
+      "minute_ts_addr": 33,
+      "block_addr": 35,
+      "block_status_addr": 37,
+      "block_ts_addr": 38,
+      "datatype": "float32",
+      "word_order": "ABCD",
+      "status_map": "0:U,1:C,2:M,3:F,4:Z,5:D",
+      "address_source": "synthetic_simulator"
+    },
+    {
+      "device_id": "DAS1",
+      "channel_id": "ETP_OUTLET_OIL_GREASE",
+      "minute_addr": 40,
+      "minute_status_addr": 42,
+      "minute_ts_addr": 43,
+      "block_addr": 45,
+      "block_status_addr": 47,
+      "block_ts_addr": 48,
+      "datatype": "float32",
+      "word_order": "ABCD",
+      "status_map": "0:U,1:C,2:M,3:F,4:Z,5:D",
+      "address_source": "synthetic_simulator"
+    },
+    {
+      "device_id": "DAS2",
+      "channel_id": "BOILER1_STACK_PM",
+      "minute_addr": 0,
+      "minute_status_addr": 2,
+      "minute_ts_addr": 3,
+      "block_addr": 5,
+      "block_status_addr": 7,
+      "block_ts_addr": 8,
+      "datatype": "float32",
+      "word_order": "ABCD",
+      "status_map": "0:U,1:C,2:M,3:F,4:Z,5:D",
+      "address_source": "synthetic_simulator"
+    }
+  ],
+  "mappings": [
+    {
+      "device_id": "DAS1",
+      "channel_id": "ETP_OUTLET_pH",
+      "monitoring_point_id": "ETP_OUTLET",
+      "parameter": "pH",
+      "unit": "pH"
+    },
+    {
+      "device_id": "DAS1",
+      "channel_id": "ETP_OUTLET_BOD",
+      "monitoring_point_id": "ETP_OUTLET",
+      "parameter": "BOD",
+      "unit": "mg/L"
+    },
+    {
+      "device_id": "DAS1",
+      "channel_id": "ETP_OUTLET_COD",
+      "monitoring_point_id": "ETP_OUTLET",
+      "parameter": "COD",
+      "unit": "mg/L"
+    },
+    {
+      "device_id": "DAS1",
+      "channel_id": "ETP_OUTLET_TSS",
+      "monitoring_point_id": "ETP_OUTLET",
+      "parameter": "TSS",
+      "unit": "mg/L"
+    },
+    {
+      "device_id": "DAS1",
+      "channel_id": "ETP_OUTLET_OIL_GREASE",
+      "monitoring_point_id": "ETP_OUTLET",
+      "parameter": "OIL_GREASE",
+      "unit": "mg/L"
+    },
+    {
+      "device_id": "DAS2",
+      "channel_id": "BOILER1_STACK_PM",
+      "monitoring_point_id": "BOILER1_STACK",
+      "parameter": "PM",
+      "unit": "mg/Nm3"
+    }
+  ],
+  "review": {
+    "reviewer": "",
+    "role": "",
+    "approved": false,
+    "approved_at": null,
+    "notes": ""
+  },
+  "history": [
+    {
+      "at": "2026-12-24T08:41:04+00:00",
+      "event": "created",
+      "note": "test draft: Other plant category, limits from consent, 2 DAS"
+    }
+  ],
+  "saved_at": "2026-12-24T08:41:05+00:00"
+}

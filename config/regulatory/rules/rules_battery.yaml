@@ -1,0 +1,144 @@
+# Battery manufacturing industry - stack emissions and effluent.
+# Source: Environment (Protection) Rules, 1986, Schedule I, S.No. 81 (pp. 479-480), inserted by
+# G.S.R. 7(E), 22.12.1998. status: draft until each row is checked against the official text.
+#
+# Plant categories: (i) LEAD_ACID, (ii) DRY_CELL, (iii) SECONDARY_LEAD_SMELTER.
+# Lead acid PM depends on the source, so each source is its own process category: grid casting,
+# oxide manufacturing, paste mixing and assembling 25 mg/Nm3, PVC section 150 mg/Nm3. Dry cell
+# and smelter emissions are one source each (DRY_CELL_PROCESS, LEAD_SMELTING). The notification
+# gives no effluent standards for secondary lead smelters.
+#
+# Encoded: PM, pH, suspended solids (what CEMS / OCEMS measures). Left out by the owner's
+# decision, because they are periodic lab tests and not online data: lead (stack and effluent),
+# manganese (stack and effluent), mercury and zinc.
+# Not encoded (no monitored value): minimum stack height 30 m (the platform does not assess
+# stack height), routing through hood + fan, recommended bag filter / venturi scrubber.
+
+rules:
+  - rule_code: BATT-LA-PM
+    title: "Battery manufacturing - Lead acid - grid casting / oxide manufacturing / paste mixing / assembling - Particulate matter"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [BATTERY], plant_categories: [LEAD_ACID], process_categories: [BATTERY_GRID_CASTING, BATTERY_OXIDE_MFG, BATTERY_PASTE_MIXING, BATTERY_ASSEMBLING],
+            media: [AIR], point_types: [stack]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "E(P) Rules 1986, Sch. I, S.No. 81 (Battery manufacturing industry, inserted by G.S.R. 7(E), 22.12.1998), (i) Lead acid, emission standards: grid casting, oxide manufacturing, paste mixing, assembling: Particulate matter 25 mg/Nm3"
+        effective_from: null
+        conditions: {all: []}
+        requirements:
+          - {parameter: PM, kind: limit, operator: LTE, value: 25, unit: mg/Nm3}
+
+  - rule_code: BATT-LA-PVC-PM
+    title: "Battery manufacturing - Lead acid - PVC section - Particulate matter"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [BATTERY], plant_categories: [LEAD_ACID], process_categories: [BATTERY_PVC_SECTION],
+            media: [AIR], point_types: [stack]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "E(P) Rules 1986, Sch. I, S.No. 81 (Battery manufacturing industry, inserted by G.S.R. 7(E), 22.12.1998), (i) Lead acid, emission standards: PVC section: Particulate matter 150 mg/Nm3"
+        effective_from: null
+        conditions: {all: []}
+        requirements:
+          - {parameter: PM, kind: limit, operator: LTE, value: 150, unit: mg/Nm3}
+
+  - rule_code: BATT-LA-PH
+    title: "Battery manufacturing - Lead acid - liquid effluent - pH"
+    rule_type: discharge_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [BATTERY], plant_categories: [LEAD_ACID], process_categories: [ETP],
+            media: [EFFLUENT], point_types: [outlet]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "E(P) Rules 1986, Sch. I, S.No. 81 (Battery manufacturing industry, inserted by G.S.R. 7(E), 22.12.1998), (i) Lead acid, liquid effluent discharge standards: pH 6.5-8.5"
+        effective_from: null
+        conditions: {all: []}
+        requirements:
+          - {parameter: pH, kind: range, min: 6.5, max: 8.5, unit: pH}
+
+  - rule_code: BATT-LA-TSS
+    title: "Battery manufacturing - Lead acid - liquid effluent - Suspended solids"
+    rule_type: discharge_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [BATTERY], plant_categories: [LEAD_ACID], process_categories: [ETP],
+            media: [EFFLUENT], point_types: [outlet]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "E(P) Rules 1986, Sch. I, S.No. 81 (Battery manufacturing industry, inserted by G.S.R. 7(E), 22.12.1998), (i) Lead acid, liquid effluent discharge standards: Suspended solids 50 mg/l"
+        effective_from: null
+        conditions: {all: []}
+        requirements:
+          - {parameter: TSS, kind: limit, operator: LTE, value: 50, unit: mg/L}
+
+  - rule_code: BATT-DC-PM
+    title: "Battery manufacturing - Dry cell - Particulate matter"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [BATTERY], plant_categories: [DRY_CELL], process_categories: [DRY_CELL_PROCESS],
+            media: [AIR], point_types: [stack]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "E(P) Rules 1986, Sch. I, S.No. 81 (Battery manufacturing industry, inserted by G.S.R. 7(E), 22.12.1998), (ii) Dry cell, emission standards: Particulate matter 50 mg/Nm3"
+        effective_from: null
+        conditions: {all: []}
+        requirements:
+          - {parameter: PM, kind: limit, operator: LTE, value: 50, unit: mg/Nm3}
+
+  - rule_code: BATT-DC-PH
+    title: "Battery manufacturing - Dry cell - effluent - pH"
+    rule_type: discharge_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [BATTERY], plant_categories: [DRY_CELL], process_categories: [ETP],
+            media: [EFFLUENT], point_types: [outlet]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "E(P) Rules 1986, Sch. I, S.No. 81 (Battery manufacturing industry, inserted by G.S.R. 7(E), 22.12.1998), (ii) Dry cell, effluent standards: pH 6.5-8.5"
+        effective_from: null
+        conditions: {all: []}
+        requirements:
+          - {parameter: pH, kind: range, min: 6.5, max: 8.5, unit: pH}
+
+  - rule_code: BATT-DC-TSS
+    title: "Battery manufacturing - Dry cell - effluent - Total suspended solids"
+    rule_type: discharge_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [BATTERY], plant_categories: [DRY_CELL], process_categories: [ETP],
+            media: [EFFLUENT], point_types: [outlet]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "E(P) Rules 1986, Sch. I, S.No. 81 (Battery manufacturing industry, inserted by G.S.R. 7(E), 22.12.1998), (ii) Dry cell, effluent standards: Total suspended solids 100 mg/l"
+        effective_from: null
+        conditions: {all: []}
+        requirements:
+          - {parameter: TSS, kind: limit, operator: LTE, value: 100, unit: mg/L}
+
+  - rule_code: BATT-SLS-PM
+    title: "Battery manufacturing - Secondary lead smelter - Particulate matter"
+    rule_type: emission_limit
+    authority_level: central_statutory
+    jurisdiction: IN
+    scope: {industries: [BATTERY], plant_categories: [SECONDARY_LEAD_SMELTER], process_categories: [LEAD_SMELTING],
+            media: [AIR], point_types: [stack]}
+    versions:
+      - version_no: 1
+        status: draft
+        table_ref: "E(P) Rules 1986, Sch. I, S.No. 81 (Battery manufacturing industry, inserted by G.S.R. 7(E), 22.12.1998), (iii) Secondary lead smelters: Particulate matter 50 mg/Nm3"
+        effective_from: null
+        conditions: {all: []}
+        requirements:
+          - {parameter: PM, kind: limit, operator: LTE, value: 50, unit: mg/Nm3}

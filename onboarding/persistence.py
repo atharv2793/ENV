@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 
+from onboarding.models import plant_category_label
 from regulatory.conditions import iter_leaves
 
 REQUIRED_TABLES = ("companies", "compliance_rules", "compliance_assignments", "process_units",
@@ -179,7 +180,7 @@ def persist_activation(conn, *, draft: dict, catalogue, assignments: list[dict],
                    production_capacity=%s, production_capacity_unit=%s, identifiers=%s::jsonb,
                    consents=%s::jsonb, site_attributes=%s::jsonb, onboarding_status='active', updated_at=now()
                WHERE site_id=%s""",
-            (company["company_id"], site.get("authority") or None, ind.get("plant_category") or None,
+            (company["company_id"], site.get("authority") or None, plant_category_label(ind) or None,
              ind.get("commissioning_date") or None, ind.get("production_capacity"),
              ind.get("production_capacity_unit") or None, _j(site.get("identifiers") or {}),
              _j(site.get("consents") or []), _j(draft.get("site_attributes") or {}), site_id))

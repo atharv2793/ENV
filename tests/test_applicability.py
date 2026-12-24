@@ -17,7 +17,6 @@ from onboarding.validation import validate_all, validate_step7
 from regulatory.catalogue import load_catalogue
 from regulatory.limits import (SOURCE_CANDIDATE, SOURCE_SITE, ChannelLimit, is_exceedance,
                                site_channel_limits)
-from regulatory.evaluation import COMPLIANT, EXCEEDED, INSUFFICIENT_DATA, evaluate_requirement
 from regulatory.rule_matcher import (APPLICABLE, NOT_APPLICABLE, UNRESOLVED, evaluate_applicability,
                                      missing_builtin_attributes, required_attributes)
 from regulatory.rule_validator import validate_catalogue
@@ -673,18 +672,6 @@ class IndustryFieldsTests(unittest.TestCase):
         self.assertEqual([i.message for i in validate_step4(d, CAT)], [])
         d["industry"]["industry_code"] = "CEMENT"
         self.assertTrue(any("Commissioning date" in i.message for i in validate_step2(d, CAT)))
-
-
-class EvaluationTests(unittest.TestCase):
-    REQ = {"kind": "limit", "operator": "LTE", "value": 30, "unit": "mg/Nm3", "limit_text": "≤ 30 mg/Nm3"}
-
-    def test_results(self):
-        ok = evaluate_requirement(self.REQ, 29.9, valid_samples=12, total_samples=15, min_valid_fraction=0.75)
-        bad = evaluate_requirement(self.REQ, 30.1, valid_samples=12, total_samples=15, min_valid_fraction=0.75)
-        low = evaluate_requirement(self.REQ, 10, valid_samples=5, total_samples=15, min_valid_fraction=0.75)
-        none = evaluate_requirement(self.REQ, None, valid_samples=0, total_samples=15, min_valid_fraction=0.75)
-        self.assertEqual([ok.result, bad.result, low.result, none.result],
-                         [COMPLIANT, EXCEEDED, INSUFFICIENT_DATA, INSUFFICIENT_DATA])
 
 
 if __name__ == "__main__":

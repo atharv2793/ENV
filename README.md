@@ -12,7 +12,7 @@ collector: it reads those completed values, stores them in PostgreSQL, audits th
              -> gateway/collector.py  (read-only, every 10 s)
              -> PostgreSQL (minute_values, das_block_values)
              -> audit block_15min_readings + v_block_compare
-             -> tools/receiver_ui.py  /  PGAdmin  /  gateway/uploader.py
+             -> tools/receiver_ui.py  /  reports  /  PGAdmin
 
 For a DAS that publishes its own averages (every site today) the gateway never averages;
 it stores what the DAS sent. Other kinds of DAS are supported too (see "Kinds of DAS"
@@ -67,8 +67,7 @@ No Python changes are needed for a standard DAS.
     │   ├── collector.py             the service: adapter -> ingester, health, labels
     │   ├── aggregator.py            15-min / 1-hour values the DAS does not publish (needs migration 003)
     │   ├── rollup.py                15-minute audit blocks from the DAS's own minutes
-    │   ├── metadata_reader.py       station labels from the site file
-    │   └── uploader.py              submits DAS 15-minute values to the portal
+    │   └── metadata_reader.py       station labels from the site file
     ├── sql/schema.sql               tables, indexes, views (drops and recreates)
     └── tools/
         ├── validate_site.py         offline + live validation gate
@@ -164,16 +163,31 @@ Limit values are checked against the government text before they are entered in
 
 ### Where limits come from (one place)
 
-Every compliance limit is defined in `config/regulatory/rules/*.yaml` and nowhere else.
-Onboarding never asks for a limit (the old one-page "Legacy quick wizard", where limits
-were typed per channel, was removed). Site and device channel files carry no limits.
-Reports and the General simulator read them through
-`regulatory/limits.py`:
+Reports, the dashboard and the General simulator use **exactly the limits entered in
+onboarding Step 6** (stored in the site's active configuration; `regulatory/limits.py`).
+The standards library (`config/regulatory`) only **suggests** them: it never blocks a
+factory and never picks a value by itself.
 
-1. a channel with a confirmed assignment uses that exact rule version from the catalogue;
-2. an older site with no confirmed assignment uses the applicable catalogue rule, labelled
-   "not yet confirmed" in reports (re-run it through guided onboarding to confirm);
-3. otherwise the report says there is no limit; it never falls back to channel values.
+- **From the library:** Step 6 offers the limits of the rules that apply; reports show
+  "Site limit (library rule <code> v<n>)".
+- **Typed from the factory's consent:** for anything the library does not know (an
+  industry, plant category or answer that is not listed); reports show "Site limit (entered
+  in onboarding)". Step 6 does not show or ask for a source.
+- **Cross-check:** a typed limit that differs from a library suggestion for the same point
+  and parameter is shown: *looser* = warning, *stricter* = a
+  note. The value is never changed.
+- **Not in the list = "Other":** Step 2 plant category and every Step 5 answer list have
+  **Other (not in the list)** with a box for the real name ("Dairy"). Rules that need one of
+  the listed values are then not suggested; nothing becomes an error. "Other industry" works
+  the same way (plant details are still asked, for the record). Missing catalogue knowledge
+  is only ever a warning or an info line: a factory can always be activated once its points,
+  channels and limits are entered.
+- A parameter without a limit in Step 6 is shown in reports without a compliance check
+  ("No limit entered"); an unticked one is "Not monitored".
+
+Older sites activated before Step 6 held the limits: a channel with a confirmed assignment
+uses that rule version; otherwise the applicable catalogue rule, labelled "not yet
+confirmed" (re-run onboarding to confirm).
 
 Channel `range_min` / `range_max` (optional) is only the instrument's plausible range
 used by the collector to flag faulty readings. Old `min` / `max` keys on channels or
@@ -501,28 +515,16 @@ A minute is valid when valid samples / expected samples >= the minute threshold
 (75%). A 15-minute audit block is valid when valid minutes >= the block threshold
 (75% of 15, so 12 minutes). Both come from `config/data_rules.yaml`, one file for every site.
 
-## Uploader (MPCB / CPCB portal)
+## Settings
 
-    python -m gateway.uploader <site_id> [--once] [--dry-run]
-
-Submits `das_block_values` (the DAS's own completed 15-minute values, never recomputed)
-as JSON to the portal endpoint. Each block is retried until accepted or
-`UPLOAD_MAX_ATTEMPTS` is reached; results are recorded in `upload_log`. `--dry-run` prints
-the payload without sending.
+The platform does not upload to the MPCB / CPCB portal: the industry does that. The old
+`upload_log` table is kept in the database (migrations are never undone) but nothing
+writes to it.
 
 | Variable | Default | Purpose |
 |---|---|---|
 | `DB_DSN` | postgresql://ocems:ocems@localhost:5432/ocems | Database connection |
 | `BLOCK_LOOKBACK_HOURS` | 2 | Hours of audit blocks rebuilt each cycle |
-| `UPLOAD_URL` | *(empty)* | Portal POST endpoint |
-| `UPLOAD_API_KEY` | *(empty)* | Optional token |
-| `UPLOAD_AUTH_HEADER` | Authorization | Auth header name |
-| `UPLOAD_AUTH_PREFIX` | `Bearer ` | Auth header prefix |
-| `UPLOAD_INTERVAL_S` | 900 | Upload period |
-| `UPLOAD_LAG_MINUTES` | 2 | Wait after block end before sending |
-| `UPLOAD_TIMEOUT_S` | 20 | HTTP timeout |
-| `UPLOAD_BATCH_SIZE` | 200 | Blocks per request |
-| `UPLOAD_MAX_ATTEMPTS` | 5 | Retries before giving up on a block |
 
 ## Known limitations
 
@@ -544,7 +546,5 @@ the payload without sending.
 - **No O2 normalisation.** The DAS is expected to send O2-normalised values where the limit
   needs them; the collector stores values exactly as the DAS sends them. The simulator does
   not normalise either.
-- **Reports.** Compliance report generation is deferred. The uploader submits raw DAS
-  15-minute values only.
-- **Not yet built.** Run-as-service / process supervision. Run the collector and uploader
+- **Not yet built.** Run-as-service / process supervision. Run the collector
   under Windows Task Scheduler / systemd / NSSM.

@@ -37,7 +37,8 @@ def new_draft() -> dict:
             "timezone": "Asia/Kolkata", "standard": "india_cpcb", "identifiers": {}, "consents": [],
         },
         "industry": {
-            "industry_code": "", "industry_name": "", "plant_category": "", "production_capacity": None,
+            "industry_code": "", "industry_name": "", "plant_category": "", "plant_category_other": "",
+            "production_capacity": None,
             "production_capacity_unit": "", "commissioning_date": None, "operating_notes": "",
         },
         "site_attributes": {},
@@ -58,6 +59,30 @@ def new_draft() -> dict:
         "review": {"reviewer": "", "role": "", "approved": False, "approved_at": None, "notes": ""},
         "history": [],
     }
+
+
+# "Other (not in the list)": an answer or plant category the catalogue does not know. Rules that
+# depend on it are simply not suggested (the catalogue helps, it never blocks); the typed text
+# is kept next to it (plant_category_other, or <attribute>__other in the attributes).
+OTHER_CHOICE = "OTHER"
+OTHER_NAME_MAX = 50          # "Other: <name>" fits sites.plant_category VARCHAR(60)
+
+
+def other_key(attribute: str) -> str:
+    return f"{attribute}__other"
+
+
+def plant_category_label(industry: dict, catalogue=None) -> str:
+    """What the plant category is, in words: the catalogue name, 'Other: <typed>', or ''."""
+    code = (industry or {}).get("plant_category") or ""
+    if code == OTHER_CHOICE:
+        name = ((industry or {}).get("plant_category_other") or "").strip()
+        return f"Other: {name}" if name else "Other"
+    if code and catalogue is not None:
+        for p in catalogue.plant_categories((industry or {}).get("industry_code") or ""):
+            if p["code"] == code:
+                return p["name"]
+    return code
 
 
 def normalize_draft(draft: dict | None) -> dict:

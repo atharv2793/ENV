@@ -151,7 +151,8 @@ def row_from_requirement(mp_id: str, req: dict, cand) -> dict | None:
     unit = str(req.get("unit") or "")
     if kind == "range":
         lo, hi, ltype = _num(req.get("min")), _num(req.get("max")), "range"
-    elif kind == "limit":
+    elif kind == "limit" or (kind == "calculated" and req.get("resolved") and req.get("value") is not None):
+        # A calculated requirement, once worked out from the site's answers, is a plain limit.
         op = str(req.get("operator") or "LTE").upper()
         value = _num(req.get("value"))
         lo, hi, ltype = (None, value, "max") if op in ("LTE", "LT") else (value, None, "min")
@@ -186,6 +187,68 @@ def library_suggestions(draft: dict, report: ApplicabilityReport) -> list[dict]:
         out.append({"monitoring_point_id": r["monitoring_point_id"], "parameter": r["parameter"],
                     "parameter_name": r["parameter_name"], "state": state, "options": options,
                     "missing_attributes": r["missing_attributes"]})
+    return out
+
+
+def _unit_key(u) -> str:
+    return str(u or "").replace(" ", "").lower()
+
+
+def compare_with_library(row: dict, lib: dict) -> str:
+    """'same', 'stricter', 'looser', 'differs' (different kind, e.g. max vs range) or
+    'not comparable' (different units) for an entered limit against a library limit."""
+    if _unit_key(row.get("unit")) != _unit_key(lib.get("unit")):
+        return "not comparable"
+    if _same_values(row, lib):
+        return "same"
+    rt, lt = row.get("limit_type"), lib.get("limit_type")
+    looser = stricter = False
+    if rt == lt or (rt == "range" and lt in ("max", "min")):
+        if lt in ("max", "range"):
+            if row.get("max") is None or lib.get("max") is None:
+                return "differs"
+            looser |= row["max"] > lib["max"]
+            stricter |= row["max"] < lib["max"]
+        if lt in ("min", "range"):
+            if row.get("min") is None or lib.get("min") is None:
+                return "differs"
+            looser |= row["min"] < lib["min"]
+            stricter |= row["min"] > lib["min"]
+        if rt == "range" and lt != "range":
+            stricter = True          # a range adds a bound the library does not have
+    else:
+        return "differs"
+    if looser:
+        return "looser"
+    return "stricter" if stricter else "same"
+
+
+def cross_check(draft: dict, report: ApplicabilityReport) -> list[tuple[str, str]]:
+    """(severity, message) for limits entered by hand that differ from what the library suggests
+    for the same point and parameter. Never changes or picks a value: the person decides.
+    Looser than the library = warning; stricter = info."""
+    out = []
+    library = {(s["monitoring_point_id"], s["parameter"]): s["options"]
+               for s in library_suggestions(draft, report) if s["options"]}
+    for row in monitored_rows(draft):
+        r = clean_row(row)
+        if r.get("rule_code"):
+            continue                 # taken from the library unchanged
+        for lib in library.get((r["monitoring_point_id"], r["parameter"])) or []:
+            where = f"{r['monitoring_point_id']} {r['parameter']}"
+            verdict = compare_with_library(r, lib)
+            ref = f"library {limit_text(lib)} ({lib.get('rule_code')})"
+            if verdict == "looser":
+                out.append(("warning", f"{where}: {limit_text(r)} is looser than the {ref}; check the factory's "
+                                       "consent"))
+            elif verdict == "stricter":
+                out.append(("info", f"{where}: {limit_text(r)} is stricter than the {ref}: fine when the "
+                                    "consent says so"))
+            elif verdict == "differs":
+                out.append(("warning", f"{where}: {limit_text(r)} is a different kind of limit than the {ref}; "
+                                       "check it"))
+            elif verdict == "not comparable":
+                out.append(("info", f"{where}: unit {r.get('unit')} differs from the {ref}; not compared"))
     return out
 
 
@@ -351,5 +414,6 @@ def issues(draft: dict, catalogue) -> list[tuple[str, str]]:
 __all__ = ["LIMIT_TYPES", "LIMIT_TYPE_LABELS", "AVERAGING_OPTIONS", "FIELDS", "CUSTOM_INDUSTRY", "blank_row",
            "is_monitored", "monitored_rows", "clean_row", "custom_parameters", "resolve_parameter", "parameter_options", "parameter_name",
            "parameter_unit", "add_custom_parameter", "limit_text", "row_from_requirement",
-           "library_suggestions", "rows_for", "add_row", "fill_from_library", "detach_edited_rows",
+           "library_suggestions", "compare_with_library", "cross_check", "rows_for", "add_row",
+           "fill_from_library", "detach_edited_rows",
            "from_assignments", "library_assignments", "prepare", "issues"]

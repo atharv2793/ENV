@@ -349,6 +349,76 @@ is for viewing only).
   version, DAS removed -> stop, activation writes no file, change list, DAS table, collector of
   a DAS, Collector page header / next action, simulators of several sites). Full suite 248 OK.
 
+### K. Flexible onboarding: the catalogue suggests, never blocks (branch env-22)
+
+Plan: `PLAN_FLEXIBLE_ONBOARDING.md` (owner 2026-12-24: results come from what is entered;
+categories only help; country standards are for showing results only, no rule filtering).
+
+- **"Other (not in the list)":** Step 2 plant category (`plant_category: OTHER` +
+  `plant_category_other`, stored in `sites.plant_category` as "Other: <name>",
+  `models.plant_category_label`) and every Step 5 answer list (`<attribute>: OTHER` +
+  `<attribute>__other`, `models.other_key`). The rule matcher needs no change: OTHER matches
+  none of the listed values, so category-scoped rules are not applicable (not "unresolved").
+  Checked on the Food draft: listed category 4 library limits, Other none and nothing
+  unresolved, empty category 8 unresolved. "Other industry" asks capacity / commissioning
+  date too (for the record).
+- **Never blocked:** a missing / removed plant category is a warning, "Other" an info line
+  (new severity `info`, shown in the checks table, not counted in the step marks).
+- **Step 6:** `site_limits.compare_with_library` / `cross_check`: a typed limit looser than
+  the library suggestion = warning, stricter = info, different kind = warning; never changes a
+  value. Shown under the table and in the checks. The **source** is not shown or asked for in
+  Step 6 (owner, 2026-12-24); library rows still store their table reference.
+- **Tests:** `tests/test_flexible_onboarding.py` (12). Full suite 260 OK. AppTest: Food draft
+  with its category and with "Other: Dairy" at Steps 2, 5, 6, 8: no exceptions; looser BOD
+  (500 vs 30) shows the warning.
+- **Not done (owner to decide):** the catalogue gaps list (plan part 6).
+
+### L. Textile industry (branch env-22)
+
+Source: G.S.R. 978(E), 10.10.2016 (E(P) Rules Sch. I S.No. 6 substituted; S.No. 7, 92
+omitted), PDF supplied by the owner on 2026-12-24.
+
+- `industries.yaml` TEXTILE (no plant categories: one set of limits for all unit types; ETP
+  template, final treated effluent outlet). `rules/rules_textile.yaml` (draft): TEXTILE-PH
+  6.5-8.5, -TSS 100, -BOD 30 (BOD3 at 27 C), -OIL-GREASE 10, -COD 250, -TDS, all mg/l at
+  ETP outlets.
+- Owner's decision: colour, total Cr, sulphide, phenolics, SAR and NH3-N are lab tests, not
+  OCEMS, so they are not encoded. Notes 1, 3-6 (consent / CETP / ZLD / records) set no number
+  and are not encoded; a stricter consent limit is typed in Step 6.
+- TDS: not for sea discharge (note 2, `receiving_environment NOT_IN [Sea]`); limit from the new
+  attribute `intake_water_tds` (note 7) via the new reviewed calculation
+  `intake_increment_cap_v1` (2100, or intake + 1000 above 1100, cap 3100). Without the intake
+  the TDS row says "answer it in Step 5". `site_limits.row_from_requirement` now turns a
+  worked-out calculated requirement into a normal max limit.
+- **Tests:** `tests/test_textile.py` (5). Full suite 265 OK. AppTest of a textile draft:
+  Step 2 no messages, Step 5 asks the intake TDS and receiving environment, Step 6 offers all
+  six (TDS 2500 for intake 1500) and "Use" adds the row with rule TEXTILE-TDS.
+
+### M. Battery manufacturing industry (branch env-22)
+
+Source: E(P) Rules 1986 Sch. I S.No. 81 (pp. 479-480, G.S.R. 7(E), 22.12.1998), PDF and
+reference table supplied by the owner on 2026-12-24.
+
+- `industries.yaml` BATTERY with plant categories LEAD_ACID, DRY_CELL, SECONDARY_LEAD_SMELTER;
+  new process categories BATTERY_GRID_CASTING / _OXIDE_MFG / _PASTE_MIXING / _ASSEMBLING /
+  _PVC_SECTION, DRY_CELL_PROCESS, LEAD_SMELTING (the lead acid PM limit depends on the source).
+  Template: ETP only (stacks are added in Step 3 from the list).
+- `rules/rules_battery.yaml` (draft, 8 rules): BATT-LA-PM 25, BATT-LA-PVC-PM 150, BATT-LA-PH,
+  BATT-LA-TSS 50, BATT-DC-PM 50, BATT-DC-PH, BATT-DC-TSS 100, BATT-SLS-PM 50.
+- Owner's decision: Pb, Mn, Hg, Zn are periodic lab tests, not encoded. Stack height 30 m and
+  the hood / fan / bag filter wording are not encoded.
+- **Tests:** `tests/test_battery.py` (5). Full suite 270 OK. AppTest of a lead acid draft:
+  Step 2 lists the three categories, Step 6 offers PM 25 / PM 150 / pH / TSS 50.
+
+### N. Unused files removed (2026-12-24, owner approved)
+
+`gateway/uploader.py` (no regulator upload), `core/rule_packs.py`, `core/quality.py`,
+`regulatory/evaluation.py` (and its one test), `config/devices/new.yaml`,
+`config/devices/new_site1.yaml`; README uploader section dropped. Database untouched: tables
+`upload_log`, `rule_packs`, `rule_pack_versions` stay (migrations are never undone). Local
+only: old `.runtime` logs / temp folders of sites that no longer exist. Full suite 269 OK;
+all five pages open without exceptions.
+
 ## 3. Important invariants / constraints
 
 When extending, preserve these:
